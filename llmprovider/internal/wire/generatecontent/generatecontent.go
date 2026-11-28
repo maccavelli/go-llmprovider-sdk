@@ -225,10 +225,19 @@ type replyError struct {
 
 // response is raw as a Response, or the error its candidate makes it.
 func (raw reply) response() (*llmprovider.Response, error) {
+	resp, _, err := raw.responseParts()
+	return resp, err
+}
+
+// responseParts is response, with the place among the candidate's parts of
+// the part each message item of the Response was made from, in order: a
+// stream's message item carries that part's key (0097-MADR IK6). A cut drops
+// only calls, so the k-th message item is the k-th made.
+func (raw reply) responseParts() (*llmprovider.Response, []int, error) {
 	// A blocked prompt has no candidate; its block reason says why
 	// (0026-MADR F25).
 	if len(raw.Candidates) == 0 {
-		return nil, wire.EmptyAnswer("generatecontent", llmprovider.FinishReason(raw.PromptFeedback.BlockReason))
+		return nil, nil, wire.EmptyAnswer("generatecontent", llmprovider.FinishReason(raw.PromptFeedback.BlockReason))
 	}
 	hasCall := false
 	for _, part := range raw.Candidates[0].Content.Parts {
@@ -236,7 +245,7 @@ func (raw reply) response() (*llmprovider.Response, error) {
 	}
 	finish := wire.Finish(raw.Candidates[0].FinishReason, finishReasons, hasCall)
 	if len(raw.Candidates[0].Content.Parts) == 0 {
-		return nil, wire.EmptyAnswer("generatecontent", finish)
+		return nil, nil, wire.EmptyAnswer("generatecontent", finish)
 	}
 	// A reply MAX_TOKENS cut keeps its text and its calls: a functionCall
 	// part arrives whole, so none is cut (0088-MADR ST76, ST78, which replace
@@ -247,7 +256,8 @@ func (raw reply) response() (*llmprovider.Response, error) {
 		result.Usage = raw.Usage.counts()
 	}
 	calls := 0
-	for _, part := range raw.Candidates[0].Content.Parts {
+	var messageParts []int
+	for i, part := range raw.Candidates[0].Content.Parts {
 		// A thought summary is flagged thought: true, with its text in text.
 		if part.Thought {
 			if part.Text != "" {
@@ -257,12 +267,13 @@ func (raw reply) response() (*llmprovider.Response, error) {
 		}
 		if part.Text != "" {
 			result.Output = append(result.Output, llmprovider.MessageItem{Role: wire.RoleAssistant, Text: part.Text})
+			messageParts = append(messageParts, i)
 		}
 		if part.FunctionCall != nil {
 			// A tool without parameters sends no args: "{}".
 			args, err := wire.CompactArguments(part.FunctionCall.Args)
 			if err != nil {
-				return nil, fmt.Errorf("generatecontent: functionCall args: %w", err)
+				return nil, nil, fmt.Errorf("generatecontent: functionCall args: %w", err)
 			}
 			result.Output = append(result.Output, llmprovider.FunctionCallItem{
 				CallID:    callID(part.FunctionCall.ID, part.FunctionCall.Name, calls),
@@ -278,12 +289,13 @@ func (raw reply) response() (*llmprovider.Response, error) {
 	// A functionCall part arrives whole, plain and streamed, so a last call
 	// with no arguments is one that takes none (ST107).
 	if finish == llmprovider.FinishLength {
-		return wire.CutAnswer("generatecontent", result, finish, false)
+		resp, err := wire.CutAnswer("generatecontent", result, finish, false)
+		return resp, messageParts, err
 	}
 	if len(result.Output) == 0 {
-		return nil, wire.EmptyAnswer("generatecontent", finish)
+		return nil, nil, wire.EmptyAnswer("generatecontent", finish)
 	}
-	return result, nil
+	return result, messageParts, nil
 }
 
 // Events reads a generateContent event stream (:streamGenerateContent?alt=sse)
@@ -294,7 +306,10 @@ func (raw reply) response() (*llmprovider.Response, error) {
 // yielded as a delta: none was seen streaming (0031-PLAN-native-streaming-on-
 // the-other-wires, Phase 1). A function call arrives whole, as an item.
 // Consecutive text parts, and consecutive thought parts, are one part, as a
-// whole reply sends them. Google's error body in the stream is classified by
+// whole reply sends them; a text delta and the message item made from its
+// joined part carry that part's ItemKey, part:<n>, its place among the
+// joined parts, and no other event carries one (0097-MADR D3, IK6). Google's
+// error body in the stream is classified by
 // the status its code names, and a blocked prompt is Decode's error. It
 // returns nil once EventDone is yielded or yield returns false, and otherwise
 // the error that ended the stream; what it yielded before an error is not a
@@ -328,7 +343,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 		for _, part := range next.Content.Parts {
 			parts.add(part)
 			if part.Text != "" && !part.Thought && part.FunctionCall == nil &&
-				!yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: part.Text}) {
+				!yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: part.Text, ItemKey: parts.lastKey()}) {
 				return true, nil
 			}
 		}
@@ -337,12 +352,18 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 		}
 		raw.Candidates[0].FinishReason = next.FinishReason
 		raw.Candidates[0].Content.Parts = parts.all()
-		resp, err := raw.response()
+		resp, messageParts, err := raw.responseParts()
 		if err != nil {
 			return false, err
 		}
+		message := 0
 		for _, item := range resp.Output {
-			if !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}) {
+			key := ""
+			if _, ok := item.(llmprovider.MessageItem); ok {
+				key = parts.keys[messageParts[message]]
+				message++
+			}
+			if !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: key}) {
 				return true, nil
 			}
 		}
@@ -359,6 +380,10 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 type streamParts struct {
 	parts []replyPart
 	tail  strings.Builder // text joining parts[len(parts)-1], not yet in it
+	// keys are each part's key, part:<n>, made once as the part is added: a
+	// text part's deltas and the message item made from it carry it
+	// (0097-MADR D3, IK6).
+	keys []string
 }
 
 // add adds one streamed part.
@@ -372,7 +397,14 @@ func (p *streamParts) add(part replyPart) {
 		return
 	}
 	p.flush()
+	p.keys = append(p.keys, "part:"+strconv.Itoa(len(p.parts)))
 	p.parts = append(p.parts, part)
+}
+
+// lastKey is the key of the last part, the one a part just added joined or
+// made.
+func (p *streamParts) lastKey() string {
+	return p.keys[len(p.keys)-1]
 }
 
 // flush writes the held text into the last part.

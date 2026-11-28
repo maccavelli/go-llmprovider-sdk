@@ -170,6 +170,15 @@ type stepText struct {
 
 // response is raw as a Response, or the error its status makes it.
 func (raw interaction) response() (*llmprovider.Response, error) {
+	resp, _, err := raw.responseSteps()
+	return resp, err
+}
+
+// responseSteps is response, with the index of the step each message item of
+// the Response was made from, in order: a stream's message item carries that
+// step's key (0097-MADR IK7). A cut drops only calls, so the k-th message
+// item is the k-th made.
+func (raw interaction) responseSteps() (*llmprovider.Response, []int, error) {
 	cut := false
 	switch raw.Status {
 	case "completed", "requires_action":
@@ -177,12 +186,13 @@ func (raw interaction) response() (*llmprovider.Response, error) {
 		// An Interaction gives no reason (measured at max_output_tokens).
 		cut = true
 	default:
-		return nil, fmt.Errorf("%w: gemini interaction %s", llmprovider.ErrProviderUnavailable, raw.Status)
+		return nil, nil, fmt.Errorf("%w: gemini interaction %s", llmprovider.ErrProviderUnavailable, raw.Status)
 	}
 	result := &llmprovider.Response{ID: raw.ID, Model: raw.Model, Usage: raw.Usage.counts()}
 	signature := ""
 	noDeltaAt := -1 // the output index of the last call no non-empty arguments_delta piece came for
-	for _, step := range raw.Steps {
+	var messageSteps []int
+	for i, step := range raw.Steps {
 		switch step.Type {
 		case interactionStepThought:
 			signature = step.Signature
@@ -203,6 +213,7 @@ func (raw interaction) response() (*llmprovider.Response, error) {
 			if sb.Len() > 0 {
 				result.Output = append(result.Output,
 					llmprovider.MessageItem{Role: llmprovider.RoleAssistant, Text: sb.String()})
+				messageSteps = append(messageSteps, i)
 			}
 		case interactionStepFunctionCall:
 			// Compact, as the generateContent decoder returns arguments. A
@@ -214,7 +225,7 @@ func (raw interaction) response() (*llmprovider.Response, error) {
 				continue
 			}
 			if err != nil {
-				return nil, fmt.Errorf("gemini: function_call arguments: %w", err)
+				return nil, nil, fmt.Errorf("gemini: function_call arguments: %w", err)
 			}
 			result.Output = append(result.Output, llmprovider.FunctionCallItem{CallID: step.ID, Name: step.Name,
 				Arguments: args, Signature: signature})
@@ -229,10 +240,11 @@ func (raw interaction) response() (*llmprovider.Response, error) {
 		// last call no non-empty arguments_delta piece came for is read as one
 		// cut before its first piece (ST110, OQ21).
 		inPieces := noDeltaAt >= 0 && noDeltaAt == len(result.Output)-1
-		return wire.CutAnswer("gemini interaction", result, statusIncomplete, inPieces)
+		resp, err := wire.CutAnswer("gemini interaction", result, statusIncomplete, inPieces)
+		return resp, messageSteps, err
 	}
 	if len(result.Output) == 0 {
-		return nil, wire.EmptyAnswer("gemini interaction", "")
+		return nil, nil, wire.EmptyAnswer("gemini interaction", "")
 	}
 	// Stop, or tool_calls when the model wants a tool (0020-MADR F11).
 	result.FinishReason = llmprovider.FinishStop
@@ -241,7 +253,7 @@ func (raw interaction) response() (*llmprovider.Response, error) {
 			result.FinishReason = llmprovider.FinishToolCalls
 		}
 	}
-	return result, nil
+	return result, messageSteps, nil
 }
 
 // interactionEvent is the part of one Interactions stream event the reader
@@ -272,6 +284,7 @@ type interactionStream struct {
 	args     []*strings.Builder // each step's argument fragments
 	sig      []*strings.Builder // each step's signature deltas (0053-MADR D1)
 	argDelta []bool             // whether a non-empty arguments_delta piece reached each step (0088-MADR ST110, OQ21)
+	keys     []string           // each step's key, step:<index>, made once (0097-MADR D3, IK7)
 	yield    func(llmprovider.Event) bool
 }
 
@@ -279,7 +292,9 @@ type interactionStream struct {
 // as they arrive (0031-MADR E3): a model_output step's text delta as
 // EventTextDelta, and at interaction.completed the items decodeInteraction
 // returns for the same interaction, in its order, then EventDone, carrying
-// that Response. A thought step's signature and a call's arguments_delta are
+// that Response. A model_output step's text delta and its message item carry
+// the step's ItemKey, step:<index>; no other event carries one (0097-MADR
+// D3, IK7). A thought step's signature and a call's arguments_delta are
 // assembled into their items; no thought summary delta was seen streaming, so
 // none is yielded (0031-PLAN-native-streaming-on-the-other-wires, Phase 1). A
 // call's arguments may arrive as text fragments or as an object. An error
@@ -333,6 +348,7 @@ func (s *interactionStream) step(index int) (*interactionStep, error) {
 		s.args = append(s.args, &strings.Builder{})
 		s.sig = append(s.sig, &strings.Builder{})
 		s.argDelta = append(s.argDelta, false)
+		s.keys = append(s.keys, "step:"+strconv.Itoa(len(s.keys)))
 	}
 	return &s.raw.Steps[index], nil
 }
@@ -347,7 +363,7 @@ func (s *interactionStream) delta(ev interactionEvent) (bool, error) {
 	case jsonKeyText:
 		s.text[ev.Index].WriteString(ev.Delta.Text)
 		if step.Type == interactionStepModelOutput {
-			return !s.yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: ev.Delta.Text}), nil
+			return !s.yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: ev.Delta.Text, ItemKey: s.keys[ev.Index]}), nil
 		}
 	case "thought_signature":
 		s.sig[ev.Index].WriteString(ev.Delta.Signature)
@@ -391,12 +407,18 @@ func (s *interactionStream) completed(final interaction) (bool, error) {
 		step.noDelta = !s.argDelta[i]
 		step.Signature += s.sig[i].String()
 	}
-	resp, err := s.raw.response()
+	resp, messageSteps, err := s.raw.responseSteps()
 	if err != nil {
 		return false, err
 	}
+	message := 0
 	for _, item := range resp.Output {
-		if !s.yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}) {
+		key := ""
+		if _, ok := item.(llmprovider.MessageItem); ok {
+			key = s.keys[messageSteps[message]]
+			message++
+		}
+		if !s.yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: key}) {
 			return true, nil
 		}
 	}

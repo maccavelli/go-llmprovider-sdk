@@ -473,7 +473,13 @@ for a session, from the store.
   generateContent and Interactions stream none. It yields each item as
   `EventItem`, and `EventDone` carries the `Response` that wire's `Decode`
   returns for the same answer. A call's arguments arrive only in its item
-  (0031-MADR D2, E3). A Chat Completions stream asks for its usage
+  (0031-MADR D2, E3). Each text delta and the `EventItem` of the message
+  item it builds carry one `Event.ItemKey`, opaque and per stream: from the
+  item's id or `output_index` on Responses, the content block's index on
+  Messages, the step's index on Interactions, the joined part's place on
+  generateContent, the one choice on Chat Completions, and the message's
+  place in the output on `Stream`'s fallback; every other event carries
+  none (0097-MADR D1 to D3). A Chat Completions stream asks for its usage
   (`stream_options.include_usage`, E5). A Responses stream also takes, at
   its terminal event, completed or cut, each item the terminal response
   carries that no `output_item.done` delivered, paired by id, then by

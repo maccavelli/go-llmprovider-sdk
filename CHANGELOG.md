@@ -19,6 +19,15 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Added
+
+- `Event.ItemKey`: within one stream, each text delta and the `EventItem` of
+  the message item it builds carry the same non-empty key, on every built-in
+  provider and on `Stream`'s fallback, so a caller can tell a message item no
+  delta showed, such as one a Responses stream recovered from its terminal
+  response
+  ([0097-MADR](docs/decisions/0097-MADR-tie-each-text-delta-to-its-message-item.md)).
+
 ### Changed
 
 - A Gemini refusal of a tool's schema, in the form the Interactions API

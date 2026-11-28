@@ -147,9 +147,11 @@ func StructuredCall(req *llmprovider.Request, f Forcing, resp *llmprovider.Respo
 
 // StructuredStream is seq, the stream of req, with a structured-outputs answer
 // turned into the call: its text deltas are not yielded, its text item is
-// yielded as the FunctionCallItem, and its done Response holds the call
-// (0034-MADR D8). Whether the request was sent so is asked at the first event,
-// after any resend.
+// yielded as the FunctionCallItem, with no ItemKey, and its done Response
+// holds the call (0034-MADR D8; 0097-MADR IK13). A text item that is not the
+// call stays a message, with its key, which no yielded delta carried.
+// Whether the request was sent so is asked at the first event, after any
+// resend.
 func StructuredStream(req *llmprovider.Request, f Forcing, seq iter.Seq2[llmprovider.Event, error]) iter.Seq2[llmprovider.Event, error] {
 	return func(yield func(llmprovider.Event, error) bool) {
 		decided, structured, name := false, false, ""
@@ -165,7 +167,8 @@ func StructuredStream(req *llmprovider.Request, f Forcing, seq iter.Seq2[llmprov
 				case llmprovider.EventItem:
 					if m, ok := ev.Item.(llmprovider.MessageItem); ok && m.Role == llmprovider.RoleAssistant {
 						if call, ok := structuredItem(req, name, m.Text); ok {
-							ev.Item = call
+							// A call carries no key (0097-MADR IK9, IK13).
+							ev.Item, ev.ItemKey = call, ""
 						}
 					}
 				case llmprovider.EventDone:

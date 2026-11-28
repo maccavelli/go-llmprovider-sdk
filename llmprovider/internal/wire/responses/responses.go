@@ -753,8 +753,15 @@ func ReadStream(provider string, body io.Reader) (*llmprovider.Response, error) 
 // terminal response, which no output_item.done delivered, are yielded after
 // the held calls and before EventDone, with no delta of their own (0092-MADR
 // D1). A call-argument delta and every other event yield nothing (0031-MADR
-// Q4). It returns nil once EventDone is yielded or yield returns false, and
-// otherwise the error that ended the stream, as ReadStream's, among them
+// Q4). Each text delta and the EventItem of each message item, a .done's or
+// a taken one, carry the message's ItemKey, resolved from the item_id or id
+// and the output_index or the terminal place by 0097-MADR IK2's rule as its
+// Amendment 3 amends it (past the bound by position; a message named by
+// nothing by an anonymous key its item adopts), so a taken message whose key
+// no delta carried is one no delta showed; no other
+// event carries one. It returns nil once EventDone is yielded or yield
+// returns false, and otherwise the error that ended the stream, as
+// ReadStream's, among them
 // ErrProviderUnavailable naming item_not_finished, for an announced item
 // never delivered (0092-MADR ST11); what it yielded before an error is not a
 // response (0031-MADR D4).
@@ -773,13 +780,16 @@ func readEvents(provider string, body io.Reader, handled map[string]bool, d Deco
 			return false, nil
 		}
 		if deltaType, ok := deltaEvents[string(eventType(payload))]; ok {
-			var delta struct {
-				Delta string `json:"delta"`
-			}
-			if err := json.Unmarshal(payload, &delta); err != nil {
+			delta := &s.delta
+			*delta = deltaEvent{ItemID: delta.ItemID[:0], OutputIndex: delta.OutputIndex[:0]}
+			if err := json.Unmarshal(payload, delta); err != nil {
 				return false, fmt.Errorf("%s: decode stream event: %w", provider, err)
 			}
-			return !yield(llmprovider.Event{Type: deltaType, Text: delta.Delta}), nil
+			ev := llmprovider.Event{Type: deltaType, Text: delta.Delta}
+			if deltaType == llmprovider.EventTextDelta {
+				ev.ItemKey = s.keys.key(delta.id(), outputIndex(delta.OutputIndex))
+			}
+			return !yield(ev), nil
 		}
 		var event streamEvent
 		if err := json.Unmarshal(payload, &event); err != nil {
@@ -796,6 +806,9 @@ func readEvents(provider string, body io.Reader, handled map[string]bool, d Deco
 				s.open = append(s.open, event.Item)
 			}
 			s.announce(event.Item, outputIndex(event.OutputIndex))
+			if event.Item.Type == itemTypeMessage {
+				s.keys.announce([]byte(event.Item.ID), outputIndex(event.OutputIndex))
+			}
 		case "response.output_item.done":
 			return s.itemDone(event.Item, outputIndex(event.OutputIndex), yield), nil
 		case "response.failed":
@@ -835,6 +848,214 @@ type streamState struct {
 	// ST38).
 	announcedKeys map[string]bool
 	held          wire.HeldCalls
+	// keys are the message items' keys (0097-MADR IK2), and delta is the
+	// text delta being read, reused from delta to delta (IK19).
+	keys  itemKeys
+	delta deltaEvent
+}
+
+// deltaEvent is the part of a delta event the reader uses: its text, and the
+// item it builds, by item_id and output_index (0097-MADR IK2). The two are
+// kept raw, in buffers reused from delta to delta, so that a delta's key
+// costs no allocation (IK19).
+type deltaEvent struct {
+	Delta       string          `json:"delta"`
+	ItemID      json.RawMessage `json:"item_id"`
+	OutputIndex json.RawMessage `json:"output_index"`
+}
+
+// id is the delta's item_id, nil for none. A plain JSON string is read in
+// place; one with an escape is decoded; anything else is none.
+func (d *deltaEvent) id() []byte {
+	raw := bytes.TrimSpace(d.ItemID)
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return nil
+	}
+	if !bytes.ContainsRune(raw, '\\') {
+		return raw[1 : len(raw)-1]
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	return []byte(s)
+}
+
+// itemKeys gives each message item of a stream its key, and each text delta
+// its item's, by 0097-MADR IK2's rule as its Amendment 3 amends it: find,
+// else adopt, else make. The maps and the list of open anonymous keys are
+// bounded as 0092's pairing is (IK3).
+type itemKeys struct {
+	// byID binds an item id to its key; byIndex binds an output_index to
+	// one, and says whether an event with no id made it.
+	byID    map[string]string
+	byIndex map[int]indexKey
+	// open is the key of the message open now, which a delta naming neither
+	// id nor index takes: the latest announced message's, or the anonymous
+	// key such a delta made; "" for none. A delivered message item closes
+	// it.
+	open string
+	// anon are the open anonymous keys, oldest first, which a message item
+	// that finds no binding adopts; made counts the anonymous keys made.
+	anon []string
+	made int
+}
+
+// indexKey is an output_index's key, and whether an event with no id bound
+// it.
+type indexKey struct {
+	key    string
+	idless bool
+}
+
+// key is the key of a text delta, with its item_id and output_index; id is
+// nil, and index -1, for none. It finds or makes one; with neither, it takes
+// the open message's key, or makes an anonymous one and opens it (0097-MADR
+// IK25). A bound key is made once and reused, so a delta adds no allocation
+// for it (IK19).
+func (k *itemKeys) key(id []byte, index int) string {
+	if key, ok := k.find(id, index); ok {
+		return key
+	}
+	if len(id) == 0 && index < 0 {
+		if k.open == "" {
+			k.open = k.anonymous()
+		}
+		return k.open
+	}
+	return k.make(id, index)
+}
+
+// announce opens the message an output_item.added announces, with its id
+// and output_index: its key is found or made as a delta's, but one naming
+// neither makes an anonymous key of its own (0097-MADR IK26).
+func (k *itemKeys) announce(id []byte, index int) {
+	if len(id) == 0 && index < 0 {
+		k.open = k.anonymous()
+		return
+	}
+	key, ok := k.find(id, index)
+	if !ok {
+		key = k.make(id, index)
+	}
+	k.open = key
+}
+
+// item is the key of a message item an output_item.done delivers, with its
+// id and output_index, or one taken from the terminal response, with its id
+// and its place there. It finds one; else it adopts the oldest open
+// anonymous key, binding its id and index to it; else, naming neither, it
+// takes the open message's key; else it makes one. It closes its key
+// (0097-MADR Amendment 3).
+func (k *itemKeys) item(id []byte, index int) string {
+	key, ok := k.find(id, index)
+	switch {
+	case ok:
+	case len(k.anon) > 0:
+		key = k.anon[0]
+		if len(id) > 0 {
+			k.bindID(id, key)
+		}
+		if _, bound := k.byIndex[index]; !bound && index >= 0 {
+			k.bindIndex(index, indexKey{key: key, idless: len(id) == 0})
+		}
+	case len(id) == 0 && index < 0 && k.open != "":
+		key = k.open
+	case len(id) == 0 && index < 0:
+		key = k.anonymous()
+	default:
+		key = k.make(id, index)
+	}
+	if i := slices.Index(k.anon, key); i >= 0 {
+		k.anon = slices.Delete(k.anon, i, i+1)
+	}
+	if k.open == key {
+		k.open = ""
+	}
+	return key
+}
+
+// find is the key bound to an event: (1) its id's; (2) else its index's,
+// when the event has no id, or the index was bound by an event with no id,
+// or the ids are past the bound, binding the id to it while there is room.
+func (k *itemKeys) find(id []byte, index int) (string, bool) {
+	if len(id) > 0 {
+		if key, ok := k.byID[string(id)]; ok {
+			return key, true
+		}
+	}
+	if index < 0 {
+		return "", false
+	}
+	b, ok := k.byIndex[index]
+	switch {
+	case !ok:
+		return "", false
+	case len(id) == 0:
+	case b.idless || len(k.byID) >= wire.MaxStreamIndex:
+		k.bindID(id, b.key)
+	default:
+		return "", false
+	}
+	return b.key, true
+}
+
+// make makes the key of an event find gave none: (3) id:<id> when the event
+// has no index or indexes can still be bound, binding the id while there is
+// room, and the index when unbound, so the id form is made only where its
+// index is bound beside it; (4) else at:<n>, binding the index while there
+// is room, so that past the bound a delta and its item key by position on
+// both sides, whichever map filled first (0097-MADR IK3, Amendment 4). An
+// event with an id and no index takes id:<id> (IK23).
+func (k *itemKeys) make(id []byte, index int) string {
+	if len(id) > 0 && (index < 0 || len(k.byIndex) < wire.MaxStreamIndex) {
+		key := "id:" + string(id)
+		k.bindID(id, key)
+		if _, bound := k.byIndex[index]; !bound && index >= 0 {
+			k.bindIndex(index, indexKey{key: key})
+		}
+		return key
+	}
+	key := "at:" + strconv.Itoa(index)
+	if _, bound := k.byIndex[index]; !bound {
+		k.bindIndex(index, indexKey{key: key, idless: len(id) == 0})
+	}
+	return key
+}
+
+// anonymous makes a new anonymous key, new:<n>, and lists it as open while
+// fewer than wire.MaxStreamIndex are (0097-MADR IK25, IK26).
+func (k *itemKeys) anonymous() string {
+	key := "new:" + strconv.Itoa(k.made)
+	k.made++
+	if len(k.anon) < wire.MaxStreamIndex {
+		k.anon = append(k.anon, key)
+	}
+	return key
+}
+
+// bindID binds id to key, unless wire.MaxStreamIndex ids are bound: past it,
+// no more are (0097-MADR IK3).
+func (k *itemKeys) bindID(id []byte, key string) {
+	if len(k.byID) >= wire.MaxStreamIndex {
+		return
+	}
+	if k.byID == nil {
+		k.byID = map[string]string{}
+	}
+	k.byID[string(id)] = key
+}
+
+// bindIndex binds index to b, unless wire.MaxStreamIndex indexes are bound,
+// as bindID.
+func (k *itemKeys) bindIndex(index int, b indexKey) {
+	if len(k.byIndex) >= wire.MaxStreamIndex {
+		return
+	}
+	if k.byIndex == nil {
+		k.byIndex = map[int]indexKey{}
+	}
+	k.byIndex[index] = b
 }
 
 // ref is an item as pairing reads it: its id, "" for none; its place in the
@@ -950,8 +1171,12 @@ func (s *streamState) itemDone(item outputItem, index int, yield func(llmprovide
 	s.refused = appendOutput(s.result, item, s.d) || s.refused
 	done.empty = (item.Type == itemTypeMessage || item.Type == itemTypeReasoning) && len(s.result.Output) == n
 	s.done = append(s.done, done)
+	key := ""
+	if item.Type == itemTypeMessage {
+		key = s.keys.item([]byte(item.ID), index)
+	}
 	if len(s.result.Output) > n && !s.held.Hold(s.result.Output[n]) {
-		return !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: s.result.Output[n]})
+		return !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: s.result.Output[n], ItemKey: key})
 	}
 	return false
 }
@@ -1049,11 +1274,12 @@ func (s *streamState) doneRefs() []ref {
 // differing partner (ST7). Taken items go through appendOutput, after the
 // delivered ones, in the terminal's order (ST9). A call it takes is no
 // longer an open one; the cut rules then apply to it as to any other. It
-// returns the items it added, and their count by type. Past the bound,
-// nothing is taken (ST33).
-func (s *streamState) takeTerminal(output []outputItem) ([]llmprovider.Item, map[string]int) {
+// returns the items it added, the key of each (a message's, by its id and
+// its place in the terminal output, 0097-MADR IK2; "" for any other item),
+// and their count by type. Past the bound, nothing is taken (ST33).
+func (s *streamState) takeTerminal(output []outputItem) (taken []llmprovider.Item, keys []string, counts map[string]int) {
 	if !s.bounded(output) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	match, ambiguous := pairRefs(s.doneRefs(), terminalRefs(output), true)
 	take := make([]bool, len(output))
@@ -1066,7 +1292,6 @@ func (s *streamState) takeTerminal(output []outputItem) ([]llmprovider.Item, map
 		}
 	}
 	n := len(s.result.Output)
-	var counts map[string]int
 	for j, item := range output {
 		if !take[j] {
 			continue
@@ -1079,9 +1304,14 @@ func (s *streamState) takeTerminal(output []outputItem) ([]llmprovider.Item, map
 				counts = map[string]int{}
 			}
 			counts[item.Type]++
+			key := ""
+			if item.Type == itemTypeMessage {
+				key = s.keys.item([]byte(item.ID), j)
+			}
+			keys = append(keys, key)
 		}
 	}
-	return slices.Clone(s.result.Output[n:]), counts
+	return slices.Clone(s.result.Output[n:]), keys, counts
 }
 
 // bounded reports whether the items pairing reads are within
@@ -1172,7 +1402,7 @@ func (s *streamState) end(event streamEvent, cut bool, yield func(llmprovider.Ev
 		result.Model = event.Response.Model
 	}
 	result.Usage = event.Response.Usage.counts()
-	taken, counts := s.takeTerminal(event.Response.Output)
+	taken, keys, counts := s.takeTerminal(event.Response.Output)
 	s.logTaken(event.Type, counts)
 	// A completed stream at the limit sent is a cut, decided before the
 	// announced items' check (0091-MADR ST55, ST65); a refusal is read
@@ -1202,8 +1432,8 @@ func (s *streamState) end(event streamEvent, cut bool, yield func(llmprovider.Ev
 	if !s.held.Done(resp, yield) {
 		return true, nil
 	}
-	for _, item := range taken {
-		if slices.Contains(resp.Output, item) && !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}) {
+	for i, item := range taken {
+		if slices.Contains(resp.Output, item) && !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: keys[i]}) {
 			return true, nil
 		}
 	}

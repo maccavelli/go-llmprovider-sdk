@@ -439,9 +439,12 @@ type streamEvent struct {
 	} `json:"error"`
 }
 
-// blockText is a block's strings as its deltas arrive.
+// blockText is a block's strings as its deltas arrive, and the key of the
+// message item a text block makes, block:<index>, made once (0097-MADR D3,
+// IK4).
 type blockText struct {
 	text, thinking, signature, args strings.Builder
+	key                             string
 }
 
 // Events reads a Messages API event stream and yields its events as they
@@ -449,9 +452,11 @@ type blockText struct {
 // EventReasoningDelta, each content block as EventItem when it stops (a block
 // never stopped, when the answer kept it, at message_stop: 0095-MADR FU01), and
 // message_stop as EventDone, carrying the Response Decode returns for the
-// same answer. Signatures, a call's input_json_delta and a redacted block are
-// assembled into their items, not yielded. A tool_use block's item is held
-// until a later block starts, since the last block is the call a cut at the
+// same answer. A text_delta and the EventItem of its block's message item
+// carry the block's ItemKey, block:<index>; no other event carries one
+// (0097-MADR D3, IK4). Signatures, a call's input_json_delta and a redacted
+// block are assembled into their items, not yielded. A tool_use block's item
+// is held until a later block starts, since the last block is the call a cut at the
 // limit cut (0088-MADR ST103), and one whose input is not a whole object is
 // then held until the message stops (wire.HeldCalls), so a call the limit
 // cut is never yielded (ST80). The stream's error event is classified by its
@@ -470,7 +475,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 		}
 		for len(m.Content) <= i {
 			m.Content = append(m.Content, block{})
-			texts = append(texts, &blockText{})
+			texts = append(texts, &blockText{key: "block:" + strconv.Itoa(len(texts))})
 		}
 		return &m.Content[i], texts[i], nil
 	}
@@ -498,7 +503,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 			switch ev.Delta.Type {
 			case "text_delta":
 				t.text.WriteString(ev.Delta.Text)
-				return !yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: ev.Delta.Text}), nil
+				return !yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: ev.Delta.Text, ItemKey: t.key}), nil
 			case "thinking_delta":
 				t.thinking.WriteString(ev.Delta.Thinking)
 				return !yield(llmprovider.Event{Type: llmprovider.EventReasoningDelta, Text: ev.Delta.Thinking}), nil
@@ -521,7 +526,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 					hold.last = item
 					return false, nil
 				}
-				return !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}), nil
+				return !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: messageKey(item, t)}), nil
 			}
 		case "message_delta":
 			if ev.Delta.StopReason != "" {
@@ -542,7 +547,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 			if err != nil {
 				return false, err
 			}
-			if hold.done(resp, yield) && m.unstopped(resp, yield) {
+			if hold.done(resp, yield) && m.unstopped(resp, texts, yield) {
 				yield(llmprovider.Event{Type: llmprovider.EventDone, Response: resp})
 			}
 			return true, nil
@@ -569,10 +574,11 @@ func (m *message) finish(texts []*blockText) (*llmprovider.Response, error) {
 // unstopped yields, before resp's EventDone, the item of each block the
 // stream never stopped that resp kept, in block order: it is in the answer,
 // so it is passed on as an item, as a stopped block's is (0095-MADR FU01). A
-// call the limit cut, which resp dropped, is not yielded. It reports false
-// when yield stopped the stream.
-func (m *message) unstopped(resp *llmprovider.Response, yield func(llmprovider.Event) bool) bool {
-	for _, b := range m.Content {
+// call the limit cut, which resp dropped, is not yielded. A message item
+// carries its block's key, as its deltas did (0097-MADR IK4). It reports
+// false when yield stopped the stream.
+func (m *message) unstopped(resp *llmprovider.Response, texts []*blockText, yield func(llmprovider.Event) bool) bool {
+	for i, b := range m.Content {
 		if !b.open {
 			continue
 		}
@@ -580,11 +586,20 @@ func (m *message) unstopped(resp *llmprovider.Response, yield func(llmprovider.E
 		if err != nil || !ok || !slices.Contains(resp.Output, item) {
 			continue
 		}
-		if !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}) {
+		if !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: messageKey(item, texts[i])}) {
 			return false
 		}
 	}
 	return true
+}
+
+// messageKey is the key an item of the block whose strings are t carries:
+// the block's, for a message item; "" for any other (0097-MADR IK4, IK9).
+func messageKey(item llmprovider.Item, t *blockText) string {
+	if _, ok := item.(llmprovider.MessageItem); ok {
+		return t.key
+	}
+	return ""
 }
 
 // callHold is what a Messages stream holds back of its calls (0088-MADR

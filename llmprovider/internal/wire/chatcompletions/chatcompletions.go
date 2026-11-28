@@ -653,8 +653,11 @@ func (d *streamDetail) value() map[string]any {
 // arrive (0031-MADR E3): delta.content and delta.refusal as EventTextDelta,
 // delta.reasoning_content, else delta.reasoning, as EventReasoningDelta, and
 // at [DONE] the items Decode returns for the same answer, in its order, then
-// EventDone, carrying that Response. Calls, assembled from their fragments by
-// index, and reasoning_details, merged by index, arrive only as items. An
+// EventDone, carrying that Response. Each text delta and the one message
+// item carry the ItemKey choice:0, since the reader reads one choice; no
+// other event carries one (0097-MADR D3, IK5). Calls, assembled from their
+// fragments by index, and reasoning_details, merged by index, arrive only as
+// items. An
 // error inside the 200, in a chunk or its choice, is classified as Decode
 // classifies it (0021-MADR W5). It returns nil once EventDone is yielded or
 // yield returns false, and otherwise the error that ended the stream; what it
@@ -695,13 +698,21 @@ func (s *chatStream) done() (bool, error) {
 		return false, err
 	}
 	for _, item := range resp.Output {
-		if !s.yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item}) {
+		key := ""
+		if _, ok := item.(llmprovider.MessageItem); ok {
+			key = choiceKey
+		}
+		if !s.yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: key}) {
 			return true, nil
 		}
 	}
 	s.yield(llmprovider.Event{Type: llmprovider.EventDone, Response: resp})
 	return true, nil
 }
+
+// choiceKey is the key of the one message item a reply makes, and of each of
+// its text deltas: the reader reads one choice (0097-MADR D3, IK5).
+const choiceKey = "choice:0"
 
 // chunk reads one chunk: its error, its id, model and usage, and its choice.
 func (s *chatStream) chunk(payload []byte) (bool, error) {
@@ -782,7 +793,7 @@ func (s *chatStream) delta(delta chunkDelta) (bool, error) {
 			continue
 		}
 		part.to.WriteString(part.text)
-		if !s.yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: part.text}) {
+		if !s.yield(llmprovider.Event{Type: llmprovider.EventTextDelta, Text: part.text, ItemKey: choiceKey}) {
 			return true, nil
 		}
 	}

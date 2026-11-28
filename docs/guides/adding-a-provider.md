@@ -383,7 +383,11 @@ func TestConformance(t *testing.T) {
   `llmprovider.WithStreamRetry`, a 503 before the first event retried, a
   failure after it not, and the stream live. A failure before your
   stream's first event must be its first pair, classified as `Generate`'s
-  would be.
+  would be. A built-in provider's stream also gives each text delta and the
+  `EventItem` of the message item it builds one non-empty `Event.ItemKey`,
+  and every other event none (0097-MADR D2); `llmtest` does not check it,
+  so add the provider's wire to `TestItemKey_Wires_0097` when it is a new
+  one.
 - Some checks need no field: every HTTP failure must be an `*APIError`
   (R24), a 429's `Retry-After` must reach `RetryAfter`, a token that names
   its own `Header` must be sent there (R16), and, if your provider is a

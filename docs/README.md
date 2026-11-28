@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-203 records. Cite them by full filename.
+205 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -213,6 +213,8 @@ documents a reader follows to do something.
 | 0095 | PLAN | [Implement: Clear the SDK Follow-ups](decisions/0095-PLAN-clear-the-sdk-follow-ups.md) | in-progress |
 | 0096 | MADR | [Send the Model's Stated Output Limit on Together When the Caller Names None](decisions/0096-MADR-send-the-stated-output-limit-on-together.md) | accepted |
 | 0096 | PLAN | [Implement: Send the Model's Stated Output Limit on Together](decisions/0096-PLAN-send-the-stated-output-limit-on-together.md) | in-progress |
+| 0097 | MADR | [Tie Each Text Delta to Its Message Item: an Opaque Item Key on `Event`, Set on Every Wire](decisions/0097-MADR-tie-each-text-delta-to-its-message-item.md) | accepted |
+| 0097 | PLAN | [Implement: Tie Each Text Delta to Its Message Item](decisions/0097-PLAN-tie-each-text-delta-to-its-message-item.md) | in-progress |
 
 ## I want to…
 
