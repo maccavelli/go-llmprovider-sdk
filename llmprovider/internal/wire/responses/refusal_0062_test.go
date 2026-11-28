@@ -17,15 +17,16 @@ import (
 // matches no failure of another cause.
 func TestRefusal_Fixtures_0062(t *testing.T) {
 	all := []llmprovider.Effort{"low", "medium", "high", "xhigh", "max"}
+	// The lists keep none and minimal as the service lists them (0098-MADR EN16).
 	want := map[string]wire.Refusal{
 		"grok-4.3-max":                         {Effort: "max"},
 		"grok-build-0.1-high":                  {Field: true},
 		"grok-4.20-0309-non-reasoning-high":    {Field: true},
 		"grok-4.5-max":                         {Effort: "max"},
 		"openai-gpt-4.1-mini-low":              {Field: true},
-		"openai-gpt-6-luna-bogus":              {Effort: "bogus", Accepted: all, Listed: true},
-		"opencode-zen-responses-gpt-5.5-bogus": {Effort: "bogus", Accepted: all, Listed: true},
-		"opencode-zen-responses-gpt-5.5-max":   {Effort: "max", Accepted: all[:4], Listed: true},
+		"openai-gpt-6-luna-bogus":              {Effort: "bogus", Accepted: append([]llmprovider.Effort{"none", "minimal"}, all...), Listed: true},
+		"opencode-zen-responses-gpt-5.5-bogus": {Effort: "bogus", Accepted: append([]llmprovider.Effort{"none", "minimal"}, all...), Listed: true},
+		"opencode-zen-responses-gpt-5.5-max":   {Effort: "max", Accepted: append([]llmprovider.Effort{"none"}, all[:4]...), Listed: true},
 	}
 	seen := 0
 	for _, r := range refusalFixtures(t, filepath.Join("..", "testdata", "refusals-0062", "responses")) {

@@ -127,7 +127,8 @@ func WithLogger(logger *slog.Logger) Option {
 }
 
 // WithReasoning sets the reasoning a provider requests when a Request sets
-// none. Nil means none.
+// none. Nil asks for no reasoning setting, so the service's default applies;
+// EffortNone asks for the model's lowest (0098-MADR).
 func WithReasoning(r *Reasoning) Option {
 	return newOption("WithReasoning", func(s *settings) {
 		s.reasoning = nil

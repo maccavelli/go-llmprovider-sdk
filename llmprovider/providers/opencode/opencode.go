@@ -50,6 +50,13 @@
 //     routes and as function.strict on the chat_completions route, and not
 //     on the google route, which has no such field (0032-MADR D2;
 //     0034-MADR D4).
+//   - EffortNone: on the responses, chat and google routes it is an
+//     effort, none where the model's facts list it, else the lowest
+//     listed, with no summary at none on responses; the google route's
+//     budget shape sends no thinkingBudget. The messages route sends no
+//     thinking unless the facts state no toggle and list efforts. A model
+//     whose facts say it does not reason is sent nothing. EffortMinimal
+//     takes the low budget on a budget shape (0098-MADR).
 //   - Reasoning: the responses route takes an effort (medium when none is
 //     named); the messages and google routes take the effort or the budget,
 //     in the shape the model's facts give, else the request's: on the
@@ -533,6 +540,9 @@ func (p *provider) resolve(ctx context.Context, req *llmprovider.Request) call {
 	// are never waited for (0041-MADR D1).
 	c.facts, _ = catalog.CachedFacts(ctx, p.gateway, c.model, p.listing...)
 	c.route = p.requestRoute(ctx, c.model)
+	if c.reasoning != nil && c.reasoning.Effort == llmprovider.EffortNone && noneOff(c.route, c.facts) {
+		c.reasoning = nil
+	}
 	if c.route == RouteMessages || c.route == RouteChatCompletions || (p.maxGiven && req.MaxOutputTokens <= 0) {
 		// The model's limits: the messages and chat routes' output limit
 		// (0096-MADR OC1), and on another route the stated limit a given
@@ -694,8 +704,9 @@ func (p *provider) wireCall(c call, body map[string]any, stream bool, warnings [
 }
 
 // effectiveReasoning is the request's Reasoning, else WithReasoning's, with
-// an effort or budget the request leaves empty taken from WithReasoning; nil
-// for none.
+// an effort or budget the request leaves empty taken from WithReasoning,
+// EffortNone taking no budget, and a request's budget with no effort not
+// taking WithReasoning's EffortNone (0098-MADR EN5); nil for none.
 func (p *provider) effectiveReasoning(req *llmprovider.Request) *llmprovider.Reasoning {
 	r := req.Reasoning
 	if r == nil {
@@ -706,14 +717,26 @@ func (p *provider) effectiveReasoning(req *llmprovider.Request) *llmprovider.Rea
 	}
 	out := *r
 	if p.reasoning != nil {
-		if out.Effort == "" {
+		if out.Effort == "" && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning) {
 			out.Effort = p.reasoning.Effort
 		}
-		if out.Budget == 0 {
+		if out.Budget == 0 && out.Effort != llmprovider.EffortNone {
 			out.Budget = p.reasoning.Budget
 		}
 	}
 	return &out
+}
+
+// noneOff reports that EffortNone on route sends what no reasoning sends: on
+// a model whose facts say it does not reason (0098-MADR rule 5), and on the
+// messages route unless the facts say the model's thinking cannot be turned
+// off (EN21).
+func noneOff(route Route, facts catalog.ModelInfo) bool {
+	if facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported {
+		return true
+	}
+	return route == RouteMessages && !wire.CannotTurnOff(facts.Has(catalog.FieldReasoningToggle), facts.Reasoning.Toggle,
+		len(facts.Reasoning.Efforts))
 }
 
 // keyHeader is the header and scheme the Zen/Go server reads the key from on
@@ -805,9 +828,14 @@ func (p *provider) responsesBody(c call, learner *wire.Learner) (map[string]any,
 		var effort llmprovider.Effort
 		effort, warnings = learner.Effort(want, c.facts.Reasoning.Efforts, c.facts.Has(catalog.FieldReasoningEfforts))
 		if effort != "" {
-			// The summary makes reasoning items carry text, as for OpenAI
-			// (0020-MADR F24; 0021-MADR D4).
-			body["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
+			reasoning := map[string]any{"effort": effort}
+			if effort != llmprovider.EffortNone {
+				// The summary makes reasoning items carry text, as for OpenAI
+				// (0020-MADR F24; 0021-MADR D4); at none there is no reasoning
+				// to summarise (0098-MADR EN18).
+				reasoning["summary"] = "auto"
+			}
+			body["reasoning"] = reasoning
 		}
 	}
 	wire.AddPromptCacheKey(body, c.req.Cache, p.session) // 0039-MADR D3, D4
@@ -948,13 +976,17 @@ func (p *provider) chatBody(ctx context.Context, c call, learner *wire.Learner) 
 // published reasoning_options list in the document given to New. No
 // document, or one silent on the model, lists none, and the effort asked is
 // sent, and a refusal learned (0062-MADR D8, Q7 (a); it sent nothing, MADR
-// 0009 §6; 0093-MADR D2).
+// 0009 §6; 0093-MADR D2). The document's null, which reads as "", is none,
+// as on the facts path (0098-MADR EN19, amendment 4).
 func (p *provider) chatEffort(c call, learner *wire.Learner) (llmprovider.Effort, []llmprovider.Warning) {
 	if c.reasoning == nil || c.reasoning.Effort == "" {
 		return "", nil
 	}
 	var listed []llmprovider.Effort
 	for _, e := range p.meta.ReasoningEfforts(p.gateway, c.model) {
+		if e == "" {
+			e = string(llmprovider.EffortNone)
+		}
 		listed = append(listed, llmprovider.Effort(e))
 	}
 	return learner.Effort(c.reasoning.Effort, listed, len(listed) > 0)

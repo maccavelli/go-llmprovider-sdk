@@ -140,11 +140,11 @@ func TestEffortLists_0062(t *testing.T) {
 		ok   bool
 	}{
 		{"quoted", func() ([]e, bool) { return QuotedEfforts(`'none', 'Low', "high" or 'high'`) },
-			[]e{llmprovider.EffortLow, llmprovider.EffortHigh}, true},
+			[]e{"none", llmprovider.EffortLow, llmprovider.EffortHigh}, true}, // 0098-MADR EN16
 		{"quoted, another word", func() ([]e, bool) { return QuotedEfforts(`'auto' or 'detailed'`) }, nil, false},
 		{"quoted, none", func() ([]e, bool) { return QuotedEfforts("no list") }, nil, false},
 		{"plain", func() ([]e, bool) { return PlainEfforts(" minimal, medium, max.") },
-			[]e{llmprovider.EffortMedium, llmprovider.EffortMax}, true},
+			[]e{"minimal", llmprovider.EffortMedium, llmprovider.EffortMax}, true}, // 0098-MADR EN16
 		{"plain, another word", func() ([]e, bool) { return PlainEfforts("low, turbo") }, nil, false},
 	} {
 		got, ok := tc.got()

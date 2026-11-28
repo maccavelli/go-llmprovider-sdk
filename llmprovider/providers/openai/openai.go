@@ -31,6 +31,12 @@
 //   - A tool's Strict is sent as strict (0032-MADR D2).
 //   - Reasoning takes an effort. A Reasoning with only a Budget sends the
 //     default effort, medium; the budget is not sent.
+//   - EffortNone is sent as none where the model's facts list it, else as
+//     the lowest effort they list, with a WarningEffortDegraded; with no
+//     facts it is sent as none, and a refusal learned. At none no summary
+//     is asked for. A model whose facts say it does not reason is sent no
+//     reasoning. EffortMinimal is sent as minimal, else the next effort
+//     up (0098-MADR).
 //   - The effort, max included, is sent by the model's facts and what it
 //     refused (0062-MADR D2, D3): one the facts do not list, or the model
 //     refused, steps to the nearest it takes, lower first, with a
@@ -547,11 +553,19 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 	}
 	want, _ := p.effort(req)
 	// The effort by D3's ladder, over the model's refusals and facts; none
-	// left out leaves out reasoning (0062-MADR D2, D3).
+	// left out leaves out reasoning (0062-MADR D2, D3). A request for none on
+	// a model whose facts say it does not reason sends nothing (0098-MADR
+	// rule 5).
+	want = wire.Off(want, facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)
 	effort, warnings := learner.Effort(want, facts.Reasoning.Efforts, facts.Has(catalog.FieldReasoningEfforts))
 	if effort != "" {
-		// The summary makes reasoning items carry text (0020-MADR F24).
-		body["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
+		reasoning := map[string]any{"effort": effort}
+		if effort != llmprovider.EffortNone {
+			// The summary makes reasoning items carry text (0020-MADR F24);
+			// at none there is no reasoning to summarise (0098-MADR EN18).
+			reasoning["summary"] = "auto"
+		}
+		body["reasoning"] = reasoning
 	}
 	if req.PreviousResponseID != "" {
 		body["previous_response_id"] = req.PreviousResponseID

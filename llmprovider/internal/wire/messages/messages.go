@@ -740,10 +740,10 @@ func PreferredShape(facts Thinking, budget int) llmprovider.ThinkingShape {
 // thinking is thinking.type "adaptive", with output_config.effort when an
 // effort is set, unless the facts name adaptive thinking without one; a
 // budget does not apply to it. The budget shape is an enabled budget: the
-// request's, else wire.LowEffortThinkingBudget for "low", else
-// defaultThinkingBudget (R3), held to the facts' bounds and below the output
-// limit, with max_tokens raised above it when needed (Anthropic requires
-// max_tokens > budget_tokens).
+// request's, else wire.LowEffortThinkingBudget for "low" and "minimal"
+// (0098-MADR EN26), else defaultThinkingBudget (R3), held to the facts'
+// bounds and below the output limit, with max_tokens raised above it when
+// needed (Anthropic requires max_tokens > budget_tokens).
 func AddThinkingFor(body map[string]any, effort string, budget, maxTokens int, facts Thinking,
 	shape llmprovider.ThinkingShape) int {
 	if shape == llmprovider.ThinkingAdaptive {
@@ -757,7 +757,7 @@ func AddThinkingFor(body map[string]any, effort string, budget, maxTokens int, f
 	}
 	if budget <= 0 {
 		budget = defaultThinkingBudget
-		if effort == string(llmprovider.EffortLow) {
+		if effort == string(llmprovider.EffortLow) || effort == string(llmprovider.EffortMinimal) {
 			budget = wire.LowEffortThinkingBudget
 		}
 	}

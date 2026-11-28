@@ -152,8 +152,8 @@ type Refusal struct {
 type Matcher func(err error, sent llmprovider.Effort) (Refusal, bool)
 
 // effortWords are the words a service's list of efforts holds: the Effort
-// values, and the services' none and minimal (0062-MADR, amendment "Phase
-// 1's evidence").
+// values, none and minimal among them since 0098-MADR (0062-MADR, amendment
+// "Phase 1's evidence").
 var effortWords = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 // quotedWord is a word in single or double quotes.
@@ -219,6 +219,9 @@ type Learner struct {
 	sentShape llmprovider.ThinkingShape
 	// learned are the WarningReasoningLearned of this request.
 	learned []llmprovider.Warning
+	// thinking is whether the last build sent thinking, recorded when
+	// thinkingSet (SetThinking).
+	thinking, thinkingSet bool
 }
 
 // NewLearner is the Learner of one request to model, on provider at
@@ -272,7 +275,8 @@ func (l *Learner) Shape(preferred llmprovider.ThinkingShape) llmprovider.Thinkin
 // model refused and the efforts a refusal listed, else the facts' (listed,
 // known when they state them). Its warnings are the response's: each refusal
 // this request learned, and a WarningEffortDegraded when the effort sent is
-// not want. No want sends none, unwarned.
+// not want, except for llmprovider.EffortNone sent as nothing, which is off
+// (0098-MADR rule 6). No want sends none, unwarned.
 func (l *Learner) Effort(want llmprovider.Effort, listed []llmprovider.Effort, known bool) (llmprovider.Effort,
 	[]llmprovider.Warning) {
 	warnings := slices.Clone(l.learned)
@@ -287,10 +291,24 @@ func (l *Learner) Effort(want llmprovider.Effort, listed []llmprovider.Effort, k
 	if rungs := Ladder(want, listed, known, slices.Concat(refused, l.passed)); len(rungs) > 0 {
 		l.sent = rungs[0]
 	}
-	if l.sent != want {
+	if l.sent != want && (want != llmprovider.EffortNone || l.sent != "") {
 		warnings = append(warnings, DegradedWarning(l.model, want, l.sent))
 	}
 	return l.sent, warnings
+}
+
+// SetThinking records whether the last build sent thinking, for a wire whose
+// forced tool choice depends on it after the request is sent (0098-MADR
+// EN22).
+func (l *Learner) SetThinking(on bool) { l.thinking, l.thinkingSet = on, true }
+
+// Thinking is whether the last build sent thinking, or fallback when no build
+// recorded it.
+func (l *Learner) Thinking(fallback bool) bool {
+	if !l.thinkingSet {
+		return fallback
+	}
+	return l.thinking
 }
 
 // Check is a Retry: a refusal of the shape or the effort the last build

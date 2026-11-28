@@ -26,6 +26,11 @@
 //   - A tool result's IsError is not sent: the Responses API has no error
 //     field, so Output is sent as it is (0032-MADR D3).
 //   - A tool's Strict is sent as strict (0032-MADR D2).
+//   - EffortNone and EffortMinimal are sent only where the model's facts
+//     list efforts: none where listed, else the lowest listed, with a
+//     WarningEffortDegraded. With no listed efforts EffortNone sends no
+//     reasoning, so xAI's default applies, and EffortMinimal sends low;
+//     xAI refuses none in a form no matcher reads (0098-MADR EN34).
 //   - Reasoning takes an effort, high when none is named, the Grok CLI's
 //     default (MADR 0012 §6); a Budget is not sent. The effort, max
 //     included, is sent by the model's facts and what it refused (0062-MADR
@@ -422,7 +427,11 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 // else high, the Grok CLI's default (MADR 0012 §6); sent by D3's ladder over
 // the model's refusals and facts, with its warnings (0062-MADR D2, D3). A
 // model that takes no effort refuses it, and is sent none from then on
-// (0062-MADR, amendment "Phase 2's Grok cases").
+// (0062-MADR, amendment "Phase 2's Grok cases"). none and minimal go out only
+// when the facts list them: xAI refuses none in a form no matcher reads, so
+// with no listed efforts none sends nothing and minimal sends low (0098-MADR
+// EN34); a model whose facts say it does not reason is sent nothing for none
+// (rule 5).
 func (p *provider) effort(req *llmprovider.Request, facts catalog.ModelInfo, learner *wire.Learner) (string,
 	[]llmprovider.Warning) {
 	r := req.Reasoning
@@ -439,7 +448,17 @@ func (p *provider) effort(req *llmprovider.Request, facts catalog.ModelInfo, lea
 	if want == "" {
 		want = llmprovider.EffortHigh
 	}
-	sent, warnings := learner.Effort(want, facts.Reasoning.Efforts, facts.Has(catalog.FieldReasoningEfforts))
+	want = wire.Off(want, facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)
+	listed, known := facts.Reasoning.Efforts, facts.Has(catalog.FieldReasoningEfforts)
+	if !known {
+		switch want {
+		case llmprovider.EffortNone:
+			want = ""
+		case llmprovider.EffortMinimal:
+			listed, known = wire.AboveMinimal(), true
+		}
+	}
+	sent, warnings := learner.Effort(want, listed, known)
 	return string(sent), warnings
 }
 

@@ -39,9 +39,13 @@
 //   - A tool result's IsError is not sent: Chat Completions has no error
 //     field, so Output is sent as it is (0032-MADR D3).
 //   - A tool's Strict is sent as function.strict (0032-MADR D2).
+//   - EffortNone sends what no Reasoning sends where the model accepts
+//     "reasoning", so the service's default applies there, and is an
+//     effort, none or the lowest listed, on reasoning_effort (0098-MADR
+//     EN19, EN20).
 //   - Reasoning takes an effort: Kilo's reasoning object {effort}, or
 //     {enabled: true} with none, when the model accepts "reasoning"; else
-//     reasoning_effort (medium with none) when it accepts that. A Budget is
+//     reasoning_effort (medium when no effort is named) when it accepts that. A Budget is
 //     not sent.
 //   - The effort, max included, in either field, is sent by the model's
 //     facts and what it refused (0062-MADR D2, D3): one the facts do not
@@ -458,9 +462,12 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 // reasoningFields are one call's reasoning fields (MADR 0009 §6): with
 // reasoning requested, Kilo's reasoning object when the model accepts
 // "reasoning" — {effort} with an effort, else {enabled: true} — else
-// reasoning_effort, medium with none, when it accepts that. The effort is
+// reasoning_effort, medium when no effort is named, when it accepts that. The effort is
 // learner's, by D3's ladder over the model's refusals and facts, with its
-// warnings (0062-MADR D2, D3, D6).
+// warnings (0062-MADR D2, D3, D6). EffortNone sends what no reasoning sends
+// on the reasoning object's route, and on a model whose facts say it does
+// not reason (0098-MADR EN20, rule 5); on the reasoning_effort route it is an
+// effort (EN19).
 func (p *provider) reasoningFields(req *llmprovider.Request, facts catalog.ModelInfo, learner *wire.Learner) (effort string,
 	reasoning map[string]any, warnings []llmprovider.Warning) {
 	r := req.Reasoning
@@ -473,6 +480,10 @@ func (p *provider) reasoningFields(req *llmprovider.Request, facts catalog.Model
 	e := r.Effort
 	if e == "" && p.reasoning != nil {
 		e = p.reasoning.Effort
+	}
+	if e == llmprovider.EffortNone &&
+		(p.supports(paramReasoning) || (facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)) {
+		return "", nil, nil
 	}
 	switch {
 	case p.supports(paramReasoning):

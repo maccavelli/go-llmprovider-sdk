@@ -508,9 +508,10 @@ func PreferredShape(facts Thinking, budget int) llmprovider.ThinkingShape {
 // asking for thought summaries, as OpenCode's client asks
 // (transform.ts:1280-1288, MADR 0014 §3). The level is thinkingLevel, the
 // effort, with none leaving the model's default; the budget is
-// thinkingBudget, the request's, else wire.LowEffortThinkingBudget for "low",
-// else wire.DefaultThinkingBudget (R3). It replaces 0013-MADR B9's dynamic
-// budget for an effort.
+// thinkingBudget, the request's, else wire.LowEffortThinkingBudget for "low"
+// and "minimal", else wire.DefaultThinkingBudget (R3). It replaces 0013-MADR
+// B9's dynamic budget for an effort. The budget shape at "none" sends no
+// thinkingBudget, so the service's default applies (0098-MADR EN25, EN26).
 func ThinkingConfigFor(effort string, budget int, shape llmprovider.ThinkingShape) map[string]any {
 	cfg := map[string]any{"includeThoughts": true}
 	if shape == llmprovider.ThinkingAdaptive {
@@ -519,9 +520,12 @@ func ThinkingConfigFor(effort string, budget int, shape llmprovider.ThinkingShap
 		}
 		return cfg
 	}
+	if effort == string(llmprovider.EffortNone) {
+		return cfg
+	}
 	if budget <= 0 {
 		budget = wire.DefaultThinkingBudget
-		if effort == string(llmprovider.EffortLow) {
+		if effort == string(llmprovider.EffortLow) || effort == string(llmprovider.EffortMinimal) {
 			budget = wire.LowEffortThinkingBudget
 		}
 	}

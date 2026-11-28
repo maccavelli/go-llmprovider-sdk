@@ -27,9 +27,34 @@ listed under **Removed** below.)*
   delta showed, such as one a Responses stream recovered from its terminal
   response
   ([0097-MADR](docs/decisions/0097-MADR-tie-each-text-delta-to-its-message-item.md)).
+- `llmprovider.EffortNone` and `llmprovider.EffortMinimal`. `EffortNone`
+  asks for the model's lowest reasoning setting: `none` where the model's
+  facts list it, else the lowest effort they list, with a
+  `WarningEffortDegraded` naming what was sent; a model whose facts say it
+  does not reason is sent no reasoning setting. `EffortMinimal` asks for
+  `minimal`, and steps up to `low` where the model does not take it. With no
+  facts, either is sent as asked and a refusal is learned, as for any
+  effort. On the Messages wire, `EffortNone` sends no thinking where the
+  model can be off, and its lowest effort where its facts say it cannot be.
+  On Kilo's `reasoning` route and on Together it sends nothing, and the
+  service's default applies. OpenCode's google route sends no
+  `thinkingBudget` on a budget model. On Grok, `none` and `minimal` are sent
+  only when the model's facts list them; with no listed efforts,
+  `EffortNone` sends nothing, so the service's default applies, and
+  `EffortMinimal` sends `low`
+  ([0098-MADR](docs/decisions/0098-MADR-send-none-and-minimal-reasoning-efforts.md)).
 
 ### Changed
 
+- `Reasoning.Effort` values `"none"` and `"minimal"`, which request
+  validation and `WithReasoning` refused with `ErrInvalidRequest`, are now
+  accepted and sent as above; `"none"` with a `Budget` is refused. A request
+  with no `Reasoning` is unchanged: it sends no reasoning setting, and the
+  service's default applies, which on GPT-5.6 is `medium`, not off. A
+  refusal that lists `none` or `minimal` now keeps them among the efforts
+  learned for the model, and a `WarningReasoningLearned`'s `Refused` may name
+  either. A `minimal` effort on a thinking-budget shape takes the `low`
+  budget, 1,024 tokens (0098-MADR).
 - A Gemini refusal of a tool's schema, in the form the Interactions API
   sends (`Invalid schema in function tool '<name>'`, code
   `invalid_request`), is now `ErrToolSchemaRefused`, and the `gemini`

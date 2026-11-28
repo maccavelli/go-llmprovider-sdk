@@ -59,10 +59,16 @@
 //     ForcedChoiceDegrade, and otherwise returned as an error matching
 //     ErrUnsupported and wrapping the *APIError. The Response, or a stream's
 //     done event, carries a WarningForcedChoiceLearned naming the model (D3).
+//   - EffortNone sends no thinking, as no Reasoning does, unless the model's
+//     facts state no toggle and list efforts: then adaptive thinking at the
+//     lowest effort listed, with a WarningEffortDegraded. With no thinking
+//     sent, a forced tool choice is sent as asked. EffortNone takes no
+//     Budget, WithReasoning's included. EffortMinimal is an effort, with
+//     the low budget, 1024, on the budget shape (0098-MADR EN21, EN22).
 //   - Reasoning's shape is the model's facts', else an enabled budget when
 //     Reasoning.Budget is set, else adaptive thinking, with the effort as
 //     output_config.effort (0062-MADR D2). An enabled budget is
-//     Reasoning.Budget, else 1024 for EffortLow, else 4096, with the output
+//     Reasoning.Budget, else 1024 for EffortLow and EffortMinimal, else 4096, with the output
 //     limit raised above it. No rule of model names decides: a refusal of the
 //     shape sent, in a form 0062-PLAN Phase 1 recorded, is remembered as an
 //     effort's is, below, and the request sent again with the other shape; a
@@ -350,7 +356,7 @@ func (p *provider) Generate(ctx context.Context, req *llmprovider.Request) (*llm
 		// (0034-MADR D8); a refusal learned, and a forced choice sent as
 		// auto, are reported (D3, D7).
 		messages.StructuredCall(req, f, resp)
-		for _, warn := range []func() (llmprovider.Warning, bool){retry.Warning, func() (llmprovider.Warning, bool) { return p.toolChoiceWarning(req) }} {
+		for _, warn := range []func() (llmprovider.Warning, bool){retry.Warning, func() (llmprovider.Warning, bool) { return p.toolChoiceWarning(req, effort) }} {
 			if w, ok := warn(); ok {
 				resp.Warnings = append(resp.Warnings, w)
 			}
@@ -361,9 +367,11 @@ func (p *provider) Generate(ctx context.Context, req *llmprovider.Request) (*llm
 	return resp, limit.Finish(resp, err, p.observe(req, false))
 }
 
-// toolChoiceWarning is the warning req's tool choice earns, if any.
-func (p *provider) toolChoiceWarning(req *llmprovider.Request) (llmprovider.Warning, bool) {
-	thinking := req.Reasoning != nil || p.reasoning != nil
+// toolChoiceWarning is the warning req's tool choice earns, if any: with
+// thinking as the last build sent it, which EffortNone may leave out
+// (0098-MADR EN22), else as the request asks.
+func (p *provider) toolChoiceWarning(req *llmprovider.Request, effort *wire.Learner) (llmprovider.Warning, bool) {
+	thinking := effort.Thinking(req.Reasoning != nil || p.reasoning != nil)
 	return messages.ToolChoiceWarning(req, thinking, p.forcingFor(req))
 }
 
@@ -400,7 +408,7 @@ func (p *provider) Stream(ctx context.Context, req *llmprovider.Request) iter.Se
 		stream = messages.StructuredStream(req, f, stream)
 		stream = limit.FinishStream(stream, p.observe(req, true))
 		for ev, err := range messages.WarnOnDone(stream, retry.Warning,
-			func() (llmprovider.Warning, bool) { return p.toolChoiceWarning(req) }) {
+			func() (llmprovider.Warning, bool) { return p.toolChoiceWarning(req, effort) }) {
 			if !yield(ev, err) {
 				return
 			}
@@ -548,7 +556,13 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, effor
 // WithReasoning's, in the shape and at the effort learner chooses, from what
 // the model refused, its facts and the request, and reports whether it did,
 // with the effort's warnings (0062-MADR D2, D3, D6). Each of effort and budget
-// falls back to WithReasoning's.
+// falls back to WithReasoning's, except that EffortNone takes no budget, and
+// a request's budget with no effort does not take WithReasoning's EffortNone
+// (0098-MADR EN5, the owner's ruling). The Messages wire has no "none":
+// EffortNone sends no thinking, unless the model's facts say its thinking
+// cannot be turned off, when it sends the lowest effort they list (0098-MADR
+// EN21). learner records whether thinking was sent, for the forced tool
+// choice's warning (EN22).
 func (p *provider) addReasoning(body map[string]any, req *llmprovider.Request, maxTokens int, info catalog.ModelInfo,
 	learner *wire.Learner) (bool, []llmprovider.Warning) {
 	r := req.Reasoning
@@ -556,21 +570,29 @@ func (p *provider) addReasoning(body map[string]any, req *llmprovider.Request, m
 		r = p.reasoning
 	}
 	if r == nil {
+		learner.SetThinking(false)
 		return false, nil
 	}
 	effort, budget := r.Effort, r.Budget
 	if p.reasoning != nil {
-		if effort == "" {
+		if effort == "" && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning) {
 			effort = p.reasoning.Effort
 		}
-		if budget == 0 {
+		if budget == 0 && effort != llmprovider.EffortNone {
 			budget = p.reasoning.Budget
 		}
+	}
+	if effort == llmprovider.EffortNone && !wire.CannotTurnOff(info.Has(catalog.FieldReasoningToggle),
+		info.Reasoning.Toggle, len(info.Reasoning.Efforts)) {
+		learner.SetThinking(false)
+		_, warnings := learner.Effort("", nil, false)
+		return false, warnings
 	}
 	effort, warnings := learner.Effort(effort, info.Reasoning.Efforts, info.Has(catalog.FieldReasoningEfforts))
 	facts := thinkingFacts(info)
 	shape := learner.Shape(messages.PreferredShape(facts, budget))
 	body["max_tokens"] = messages.AddThinkingFor(body, string(effort), budget, maxTokens, facts, shape)
+	learner.SetThinking(true)
 	return true, warnings
 }
 

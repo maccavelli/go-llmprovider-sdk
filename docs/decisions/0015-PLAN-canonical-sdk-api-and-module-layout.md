@@ -1729,6 +1729,11 @@ Built on the openai commit's pattern; only what differs is recorded here.
   * `WithThinkingBudget` and `WithReasoningEffort` are `Reasoning`'s
     `Budget` and `Effort`. A request's `Reasoning` falls back to
     `WithReasoning`'s, field by field.
+    *(2026-11-28, one exception, by the owner's ruling recorded in
+    0098-MADR-send-none-and-minimal-reasoning-efforts.md amendment 5: a
+    request that names a `Budget` and no `Effort` does not inherit
+    `WithReasoning`'s `EffortNone`. Everything else falls back field by
+    field as before.)*
   * `Instructions` go before the system items in the system field.
   * `ToolChoiceRequired` is `any` and `ToolChoiceNone` is `none`. Auto sends
     no `tool_choice`.
@@ -2276,6 +2281,11 @@ follows the amendment "the OpenCode family".
   * `WithReasoningEffort` and `WithThinkingBudget` are `Reasoning`'s
     `Effort` and `Budget`. A request's `Reasoning` falls back to
     `WithReasoning`'s, field by field.
+    *(2026-11-28, one exception, by the owner's ruling recorded in
+    0098-MADR-send-none-and-minimal-reasoning-efforts.md amendment 5: a
+    request that names a `Budget` and no `Effort` does not inherit
+    `WithReasoning`'s `EffortNone`. Everything else falls back field by
+    field as before.)*
   * Every tool in `Request.Tools` is offered. `ChatCompletionsBody` takes
     one tool, so the chat route's tools and `tool_choice` are built in the
     provider.

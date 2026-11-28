@@ -17,12 +17,13 @@ import (
 // matches no failure of another cause.
 func TestRefusal_Fixtures_0062(t *testing.T) {
 	all := []llmprovider.Effort{"low", "medium", "high", "xhigh", "max"}
+	// The lists keep minimal as the service lists it (0098-MADR EN16).
 	want := map[string]wire.Refusal{
 		"gemini-2.5-flash-lite-low":    {Effort: "low"},
 		"gemini-2.5-flash-lite-medium": {Effort: "medium", Accepted: []llmprovider.Effort{"low", "high"}, Listed: true},
-		"gemini-3.8-flash-bogus":       {Effort: "bogus", Accepted: all[:3], Listed: true},
-		"gemini-3.8-flash-max":         {Effort: "max", Accepted: all[:3], Listed: true},
-		"gemini-3.8-flash-xhigh":       {Effort: "xhigh", Accepted: all[:3], Listed: true},
+		"gemini-3.8-flash-bogus":       {Effort: "bogus", Accepted: append([]llmprovider.Effort{"minimal"}, all[:3]...), Listed: true},
+		"gemini-3.8-flash-max":         {Effort: "max", Accepted: append([]llmprovider.Effort{"minimal"}, all[:3]...), Listed: true},
+		"gemini-3.8-flash-xhigh":       {Effort: "xhigh", Accepted: append([]llmprovider.Effort{"minimal"}, all[:3]...), Listed: true},
 	}
 	seen := 0
 	for _, r := range refusalFixtures(t, filepath.Join("..", "..", "internal", "wire", "testdata", "refusals-0062", "interactions")) {

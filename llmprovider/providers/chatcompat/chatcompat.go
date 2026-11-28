@@ -85,7 +85,10 @@
 // above:
 //   - A tool result's IsError is not sent: Chat Completions has no error
 //     field, so Output is sent as it is (0032-MADR D3).
-//   - Reasoning takes an effort, sent as reasoning_effort (medium with none),
+//   - EffortNone and EffortMinimal are efforts, sent as none and minimal
+//     where the facts list them or there are none, else the next effort
+//     up; a refusal is learned (0098-MADR).
+//   - Reasoning takes an effort, sent as reasoning_effort (medium when no effort is named),
 //     or with WithResponses as reasoning.effort; a Budget is not sent.
 //   - The effort, max included, is sent as asked, the server's model having
 //     no facts here. A refusal of the effort sent, in a form 0062-PLAN Phase 1
@@ -428,8 +431,10 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 	if req.Instructions != "" {
 		input = append([]llmprovider.Item{llmprovider.MessageItem{Role: llmprovider.RoleSystem, Text: req.Instructions}}, input...)
 	}
-	// By D3's ladder over the model's refusals and facts (0062-MADR D2, D3).
-	effort, warnings := learner.Effort(llmprovider.Effort(p.effort(req)), facts.Reasoning.Efforts,
+	// By D3's ladder over the model's refusals and facts (0062-MADR D2, D3);
+	// none on a model the facts say does not reason sends nothing (0098-MADR
+	// rule 5).
+	effort, warnings := learner.Effort(p.want(req, facts), facts.Reasoning.Efforts,
 		facts.Has(catalog.FieldReasoningEfforts))
 	// Deferred tools are appended as loaded (0040-MADR D6).
 	return chatcompletions.Body(model, maxTokens, input, chatcompletions.Opts{ReasoningEffort: string(effort),
@@ -479,6 +484,12 @@ func (p *provider) effort(req *llmprovider.Request) string {
 	default:
 		return string(llmprovider.EffortMedium)
 	}
+}
+
+// want is the effort to ask the ladder for: effort's, with none dropped on a
+// model whose facts say it does not reason (0098-MADR rule 5).
+func (p *provider) want(req *llmprovider.Request, facts catalog.ModelInfo) llmprovider.Effort {
+	return wire.Off(llmprovider.Effort(p.effort(req)), facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)
 }
 
 // ListModels returns the models catalog.List lists of the server, in its

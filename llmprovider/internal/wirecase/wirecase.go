@@ -306,14 +306,13 @@ var scenarios = []scenario{
 	}},
 	// effort-max shows each wire's EffortMax with no facts, and the warning
 	// where the wire has no max (0061-MADR D3).
-	{"effort-max", func(ctx context.Context, _ Case, p llmprovider.Provider) (any, error) {
-		resp, err := p.Generate(ctx, &llmprovider.Request{Input: []llmprovider.Item{user(Prompt)},
-			Reasoning: &llmprovider.Reasoning{Effort: llmprovider.EffortMax}})
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"response": result(resp), "warnings": resp.Warnings}, nil
-	}},
+	{"effort-max", atEffort(llmprovider.EffortMax)},
+	// effort-none and effort-minimal show each wire's EffortNone and
+	// EffortMinimal with no facts: sent as asked where the wire carries an
+	// effort, no thinking on the Messages wire, nothing on Kilo's reasoning
+	// route, Together and Grok, and minimal as low on Grok (0098-MADR EN28).
+	{"effort-none", atEffort(llmprovider.EffortNone)},
+	{"effort-minimal", atEffort(llmprovider.EffortMinimal)},
 	// image shows each wire's form for the user's text, a PNG by its bytes
 	// and an image by URL, joined in one turn, and the warning where one is
 	// dropped (0061-MADR D5, D11).
@@ -368,6 +367,19 @@ func deferLoadItems() []llmprovider.Item {
 		llmprovider.FunctionCallItem{CallID: searchCall, Name: "tool_search", Arguments: `{"query":"stock"}`},
 		llmprovider.FunctionCallOutputItem{CallID: searchCall, Output: "Loaded lookup_stock."},
 		llmprovider.ToolLoadItem{CallID: searchCall, Name: "lookup_stock"},
+	}
+}
+
+// atEffort is a scenario that asks for effort with no facts, and records the
+// response and its warnings (0061-MADR D3; 0098-MADR EN28).
+func atEffort(effort llmprovider.Effort) func(context.Context, Case, llmprovider.Provider) (any, error) {
+	return func(ctx context.Context, _ Case, p llmprovider.Provider) (any, error) {
+		resp, err := p.Generate(ctx, &llmprovider.Request{Input: []llmprovider.Item{user(Prompt)},
+			Reasoning: &llmprovider.Reasoning{Effort: effort}})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"response": result(resp), "warnings": resp.Warnings}, nil
 	}
 }
 

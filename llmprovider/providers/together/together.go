@@ -34,6 +34,8 @@
 //   - A tool result's IsError is not sent: Chat Completions has no error
 //     field, so Output is sent as it is (0032-MADR D3).
 //   - A tool's Strict is sent as function.strict (0032-MADR D2).
+//   - EffortNone sends what no Reasoning sends, so the service's default
+//     applies (0098-MADR EN20). EffortMinimal is an effort.
 //   - Reasoning sends reasoning {"enabled": true}, which Together's toggleable
 //     models read, and reasoning_effort only when an effort is set: Together
 //     accepts it for some models only (openai/gpt-oss-*, DeepSeek-V4-Pro). A
@@ -346,7 +348,9 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 	o := chatcompletions.Opts{Tools: deferral.Tools(req, deferral.ForRequest(deferral.Other, model, req)),
 		ToolChoice: req.ToolChoice, SendStrict: true}
 	var warnings []llmprovider.Warning
-	if r := p.reasoningFor(req); r != nil {
+	// EffortNone sends what no reasoning sends: off runs at the service's
+	// default here (0098-MADR EN20).
+	if r := p.reasoningFor(req); r != nil && llmprovider.Effort(p.effort(r)) != llmprovider.EffortNone {
 		o.Reasoning = map[string]any{"enabled": true}
 		// By D3's ladder over the model's refusals and facts (0062-MADR D2,
 		// D3). Together accepts a value it does not take (0062-MADR F4, as

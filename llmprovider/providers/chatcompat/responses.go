@@ -101,7 +101,7 @@ func (p *provider) responsesBody(req *llmprovider.Request, facts catalog.ModelIn
 		body["max_output_tokens"] = outLimit.Tokens
 	}
 	wire.AddResponsesTools(body, deferral.Tools(req, deferral.ForRequest(deferral.Other, model, req)), req.ToolChoice)
-	effort, warnings := learner.Effort(llmprovider.Effort(p.effort(req)), facts.Reasoning.Efforts,
+	effort, warnings := learner.Effort(p.want(req, facts), facts.Reasoning.Efforts,
 		facts.Has(catalog.FieldReasoningEfforts))
 	if effort != "" {
 		body["reasoning"] = map[string]any{"effort": string(effort)}

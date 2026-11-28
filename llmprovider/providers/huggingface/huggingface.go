@@ -36,7 +36,11 @@
 //   - A tool result's IsError is not sent: Chat Completions has no error
 //     field, so Output is sent as it is (0032-MADR D3).
 //   - A tool's Strict is sent as function.strict (0032-MADR D2).
-//   - Reasoning takes an effort, sent as reasoning_effort (medium with none);
+//   - EffortNone and EffortMinimal are efforts, sent as none and minimal
+//     where the facts list them or there are none, else the next effort
+//     up; a model whose facts say it does not reason is sent no
+//     reasoning_effort for EffortNone (0098-MADR).
+//   - Reasoning takes an effort, sent as reasoning_effort (medium when no effort is named);
 //     a Budget is not sent.
 //   - The effort, max included, is sent by the model's facts and what it
 //     refused (0062-MADR D2, D3): one the facts do not list, or the model
@@ -350,9 +354,11 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 		// tool_use_failed, so none is kept by offering no tools (0023-MADR).
 		tools, choice = nil, llmprovider.ToolChoiceAuto
 	}
-	// By D3's ladder over the model's refusals and facts (0062-MADR D2, D3).
-	effort, warnings := learner.Effort(llmprovider.Effort(p.effort(req)), facts.Reasoning.Efforts,
-		facts.Has(catalog.FieldReasoningEfforts))
+	// By D3's ladder over the model's refusals and facts (0062-MADR D2, D3);
+	// none on a model the facts say does not reason sends nothing (0098-MADR
+	// rule 5).
+	want := wire.Off(llmprovider.Effort(p.effort(req)), facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)
+	effort, warnings := learner.Effort(want, facts.Reasoning.Efforts, facts.Has(catalog.FieldReasoningEfforts))
 	return chatcompletions.Body(model, maxTokens, input, chatcompletions.Opts{ReasoningEffort: string(effort),
 		ReplayReasoningField: replayField(input, facts),
 		Tools:                tools, ToolChoice: choice, SendStrict: true}), warnings

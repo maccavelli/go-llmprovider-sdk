@@ -42,7 +42,11 @@
 //     has not been measured (0032-MADR D2).
 //   - No tool choice is sent: a named tool and ToolChoiceRequired offer the
 //     tools unforced, and ToolChoiceNone sends no tools (0020-MADR F40).
-//   - Reasoning takes an effort, sent as reasoning_effort (medium with none).
+//   - EffortNone and EffortMinimal are efforts, sent as none and minimal
+//     where the facts list them or there are none, else the next effort
+//     up; a model whose facts say it does not reason is sent no
+//     reasoning_effort for EffortNone (0098-MADR).
+//   - Reasoning takes an effort, sent as reasoning_effort (medium when no effort is named).
 //     A Budget is not sent.
 //   - The effort, xhigh and max included, is sent by the model's facts and
 //     what it refused (0062-MADR D2, D3): one the facts do not list, or the
@@ -378,6 +382,9 @@ func (p *provider) effort(req *llmprovider.Request, facts catalog.ModelInfo, lea
 	case p.reasoning != nil && p.reasoning.Effort != "":
 		effort = p.reasoning.Effort
 	}
+	// none on a model the facts say does not reason sends nothing (0098-MADR
+	// rule 5).
+	effort = wire.Off(effort, facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported)
 	sent, warnings := learner.Effort(effort, facts.Reasoning.Efforts, facts.Has(catalog.FieldReasoningEfforts))
 	return string(sent), warnings
 }

@@ -26,11 +26,13 @@ const (
 
 // Reasoning effort level values shared across providers.
 const (
-	effortLow    = "low"
-	effortMedium = "medium"
-	effortHigh   = "high"
-	effortXHigh  = "xhigh"
-	effortMax    = "max"
+	effortNone    = "none"
+	effortMinimal = "minimal"
+	effortLow     = "low"
+	effortMedium  = "medium"
+	effortHigh    = "high"
+	effortXHigh   = "xhigh"
+	effortMax     = "max"
 )
 
 // Item envelope types for Responses API and canonical item models.

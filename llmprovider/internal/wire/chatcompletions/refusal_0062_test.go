@@ -21,9 +21,10 @@ import (
 // amendment "Ollama's refusal of thinking, learned").
 func TestRefusal_Fixtures_0062(t *testing.T) {
 	all := []llmprovider.Effort{"low", "medium", "high", "xhigh", "max"}
+	// The lists keep none and minimal as the service lists them (0098-MADR EN16).
 	want := map[string]wire.Refusal{
-		"huggingface-deepseek-v4.1-flash-bogus": {Effort: "bogus", Accepted: all, Listed: true},
-		"kilo-gpt-6-luna-bogus":                 {Effort: "bogus", Accepted: all, Listed: true},
+		"huggingface-deepseek-v4.1-flash-bogus": {Effort: "bogus", Accepted: append(append([]llmprovider.Effort{"minimal"}, all...), "none"), Listed: true},
+		"kilo-gpt-6-luna-bogus":                 {Effort: "bogus", Accepted: append([]llmprovider.Effort{"none", "minimal"}, all...), Listed: true},
 	}
 	seen, ollama := 0, 0
 	for _, r := range refusalFixtures(t, filepath.Join("..", "testdata", "refusals-0062", "chatcompletions")) {

@@ -27,6 +27,11 @@
 //     (0032-MADR D3).
 //   - A tool's Strict is not sent: the Interactions API has no such field
 //     (0032-MADR D2).
+//   - EffortNone is sent as the lowest level the model's facts list, none
+//     where listed; with no facts it is sent as none, which Gemini refuses
+//     with its levels, so the request is sent again at the lowest, learned.
+//     A model whose facts say it does not reason is sent no thinking
+//     setting (0098-MADR EN23).
 //   - Reasoning takes an effort, sent as thinking_level; the Interactions API
 //     has no thinking budget, so Reasoning.Budget is not sent. The level,
 //     xhigh and max included, is sent by the model's facts and what it
@@ -334,7 +339,10 @@ func (p *provider) body(req *llmprovider.Request, facts catalog.ModelInfo, learn
 	maxTokens := outLimit.Tokens
 	gen := map[string]any{"max_output_tokens": maxTokens}
 	var warnings []llmprovider.Warning
-	if r := p.effectiveReasoning(req); r != nil {
+	// none on a model whose facts say it does not reason asks for nothing
+	// (0098-MADR rule 5).
+	if r := p.effectiveReasoning(req); r != nil &&
+		wire.Off(r.Effort, facts.Has(catalog.FieldReasoning) && !facts.Reasoning.Supported) == r.Effort {
 		// Without it a thought step carries only its signature.
 		gen["thinking_summaries"] = interactionSummariesAuto
 		// The level by D3's ladder over what the model refused and the levels

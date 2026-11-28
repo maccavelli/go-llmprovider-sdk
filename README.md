@@ -229,6 +229,18 @@ functions over any provider, and `Stream` streams from every one.
   `WithReasoningRefusals` passes back on the next start.
   `llmprovider.ProbeReasoning` finds a model's refusals before use, with one
   billed generation.
+  No `Reasoning` sends no reasoning setting, so the service's default
+  applies, which is not off on every model (GPT-5.6 reasons at `medium`).
+  `EffortNone` asks for the model's lowest setting: `none` where its facts
+  list it, else the lowest effort they list, with a
+  `WarningEffortDegraded`. Where a wire has no `none`, each provider's
+  package doc says what it sends; the Messages wire sends no thinking
+  unless the facts say the model cannot be off. Kilo's `reasoning` route
+  and Together send nothing for `EffortNone`, and Grok sends nothing when
+  the facts list no efforts, so the service's default applies there.
+  `EffortMinimal` asks for
+  `minimal`, else the next effort up
+  ([0098-MADR](docs/decisions/0098-MADR-send-none-and-minimal-reasoning-efforts.md)).
   - A `Catalog`'s `Menu` holds every usable model with its facts, its rank
     and its caveats: deprecated, no tools, no text output, expiring, or
     failing at request. A caveat sinks a model and never removes it.
