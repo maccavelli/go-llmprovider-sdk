@@ -210,13 +210,13 @@ documents a reader follows to do something.
 | 0094 | MADR | [Refuse an Edit to a Released CHANGELOG Section: `changelog-check` Compares Each Released Section With Its Text at Release](decisions/0094-MADR-refuse-an-edit-to-a-released-changelog-section.md) | accepted |
 | 0094 | PLAN | [Implement: Refuse an Edit to a Released CHANGELOG Section](decisions/0094-PLAN-refuse-an-edit-to-a-released-changelog-section.md) | complete |
 | 0095 | MADR | [Clear the SDK Follow-ups: Sort Every Unbuilt One, Build the Records-and-Tests Ones, Put the Behaviour and Live Ones to the Owner](decisions/0095-MADR-clear-the-sdk-follow-ups.md) | accepted |
-| 0095 | PLAN | [Implement: Clear the SDK Follow-ups](decisions/0095-PLAN-clear-the-sdk-follow-ups.md) | in-progress |
+| 0095 | PLAN | [Implement: Clear the SDK Follow-ups](decisions/0095-PLAN-clear-the-sdk-follow-ups.md) | complete |
 | 0096 | MADR | [Send the Model's Stated Output Limit on Together When the Caller Names None](decisions/0096-MADR-send-the-stated-output-limit-on-together.md) | accepted |
-| 0096 | PLAN | [Implement: Send the Model's Stated Output Limit on Together](decisions/0096-PLAN-send-the-stated-output-limit-on-together.md) | in-progress |
+| 0096 | PLAN | [Implement: Send the Model's Stated Output Limit on Together](decisions/0096-PLAN-send-the-stated-output-limit-on-together.md) | complete |
 | 0097 | MADR | [Tie Each Text Delta to Its Message Item: an Opaque Item Key on `Event`, Set on Every Wire](decisions/0097-MADR-tie-each-text-delta-to-its-message-item.md) | accepted |
-| 0097 | PLAN | [Implement: Tie Each Text Delta to Its Message Item](decisions/0097-PLAN-tie-each-text-delta-to-its-message-item.md) | in-progress |
+| 0097 | PLAN | [Implement: Tie Each Text Delta to Its Message Item](decisions/0097-PLAN-tie-each-text-delta-to-its-message-item.md) | complete |
 | 0098 | MADR | [Send None and Minimal Reasoning Efforts](decisions/0098-MADR-send-none-and-minimal-reasoning-efforts.md) | accepted |
-| 0098 | PLAN | [Implement: Send None and Minimal Reasoning Efforts](decisions/0098-PLAN-send-none-and-minimal-reasoning-efforts.md) | in-progress |
+| 0098 | PLAN | [Implement: Send None and Minimal Reasoning Efforts](decisions/0098-PLAN-send-none-and-minimal-reasoning-efforts.md) | complete |
 
 ## I want to…
 

@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-27
+status: complete
+date: 2026-11-28
 associated-madr: "0097-MADR-tie-each-text-delta-to-its-message-item.md"
 decision-makers: repository owner
 ---
@@ -315,3 +315,7 @@ Pass 2's scope:
 | R31 | IK16: the structured stream test | `llmprovider/internal/wire/messages/structured_0034_test.go:105` | `func TestStructuredStream_0034(t *testing.T) {` |
 | R32 | IK16: the fallback tests | `llmprovider/stream_test.go:24` | `func TestStream_FallbackEmitsTheResponse(t *testing.T) {` |
 | R33 | IK21: the architecture's stream paragraph | `docs/architecture.md:476` | `(0031-MADR D2, E3). A Chat Completions stream asks for its usage` |
+
+### Release and post-release checks for v1.35.0 (2026-11-28)
+
+`v1.35.0` is tagged on `89b6242`. Its tag CI passed: run 46214728039, with validate on ubuntu, windows and macos, and release, all succeeded. The GitHub Release was published at 2026-11-29T02:23:12Z (the 2026-11-28 evening, local). v1.29.0's Release was then deleted under the keep-six rule (R53); its tag stays. `run-heavy -- python3 -B tools/consumer.py v1.35.0 --dependent <gitrepos>/gobble-cli` on this Mac: exit 0, "consumer: every step passed" (scratch consumer of every public package on six platforms; the dependent built, vetted for three platforms, tested, tested with `-race`, and linted with 0 issues). The dependent was gobble-cli's working tree as it stands, copied by the tool without its `.git`; the tool never changes the source, and no clean clone was needed. `python3 -B tools/offline.py v1.35.0` on this Mac: exit 0, "offline: every step passed", its one plant caught (`FAIL: the counting transport saw 1 request(s), want 0`). The rollout clause (the owner tags `v1.35.0` with 0095, 0096 and this change under it) is met; gobble-cli's 0073 pass 3 is that record's work. Status set `complete`.

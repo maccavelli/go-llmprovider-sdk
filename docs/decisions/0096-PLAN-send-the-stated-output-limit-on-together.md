@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-27
+status: complete
+date: 2026-11-28
 associated-madr: "0096-MADR-send-the-stated-output-limit-on-together.md"
 decision-makers: repository owner
 ---
@@ -291,3 +291,11 @@ Pass 1 met its exit: no blocker, every decided row tested, every plant caught. T
 | the redact dry run | this Mac | 0 (would edit 0 files) |
 
 Pass 2 met Phase 2's exit: no blocker, all 37 decided rows tested, every plant caught. Not done: the independent review of pass 2 is the coordinator's to run. Nothing is staged.
+
+### Release and post-release checks for v1.35.0 (2026-11-28)
+
+`v1.35.0` is tagged on `89b6242`. Its tag CI passed: run 46214728039, with validate on ubuntu, windows and macos, and release, all succeeded. The GitHub Release was published at 2026-11-29T02:23:12Z (the 2026-11-28 evening, local). v1.29.0's Release was then deleted under the keep-six rule (R53); its tag stays. `run-heavy -- python3 -B tools/consumer.py v1.35.0 --dependent <gitrepos>/gobble-cli` on this Mac: exit 0, "consumer: every step passed" (scratch consumer of every public package on six platforms; the dependent built, vetted for three platforms, tested, tested with `-race`, and linted with 0 issues). The dependent was gobble-cli's working tree as it stands, copied by the tool without its `.git`; the tool never changes the source, and no clean clone was needed. `python3 -B tools/offline.py v1.35.0` on this Mac: exit 0, "offline: every step passed", its one plant caught (`FAIL: the counting transport saw 1 request(s), want 0`). Status left `in-progress`: this PLAN records no result for the independent review of pass 2 (its Verification list names one), so its clause is not shown met.
+
+### Independent review of pass 2, recorded (2026-11-28, relayed by the coordinator)
+
+Relayed by the coordinator, not run by this agent: a delta check of pass 2 by the `code-reviewer` agent returned **READY**. Its findings: the Hugging Face cold rule holds; a listing keyed to a different base URL or credential misses; the warm case is held to the smallest live window; the changelog names the three measured wires; the Together `WithMetadata` case exercises the handed-in path. Its two minor notes were folded into the v1.35.0 prep (README and api-standards say Go's chat route is not measured) or recorded as a follow-up (a test showing the live window beating a larger document window). This fills the one clause the entry above left open. Every Verification item now has a recorded result, so the closing condition is met and the status is set `complete`.

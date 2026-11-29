@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-27
+status: complete
+date: 2026-11-28
 associated-madr: "0095-MADR-clear-the-sdk-follow-ups.md"
 decision-makers: repository owner
 ---
@@ -204,3 +204,7 @@ FU24 ran once, on the owner's word, in this session, with the owner's new key (t
 
 * **FU13.** `CHANGELOG.md`'s FU13 bullet adds that `APIError.Limit.PerDay` is now true on every service whose error lists a per-day violation, past the 32nd violation too (`api_error.go:875`, `api_limit.go:147`). `api_error.go`'s comment on `apiErrorQuotaLimit` now says it bounds the kept `Limit.Quotas` list, and that every violation of a read entry is still checked for a per-day quota.
 * **FU20.** `tools/test_tools.py` gains `test_changed_record_with_no_marker_is_checked_under_rev`, the case for `claims.py:312`'s `not revs` branch: under `--changed --rev`, a changed record with no marker is checked, not passed over. Its plant drops `not revs and` from that line. `tools/plant.py` ran it on a scratch clone and caught it: `AssertionError: 0 != 1 : claims: …/record.md: no evidence index (no claims marker), passed over`. `tools/README.md`'s `claims.py` row documents the `--rev` exception. Its Tests section says how to run `test_tools` without `make`: from `tools/`, or with `-s tools`.
+
+### Release and post-release checks for v1.35.0 (2026-11-28)
+
+`v1.35.0` is tagged on `89b6242`. Its tag CI passed: run 46214728039, with validate on ubuntu, windows and macos, and release, all succeeded. The GitHub Release was published at 2026-11-29T02:23:12Z (the 2026-11-28 evening, local). v1.29.0's Release was then deleted under the keep-six rule (R53); its tag stays. `run-heavy -- python3 -B tools/consumer.py v1.35.0 --dependent <gitrepos>/gobble-cli` on this Mac: exit 0, "consumer: every step passed" (scratch consumer of every public package on six platforms; the dependent built, vetted for three platforms, tested, tested with `-race`, and linted with 0 issues). The dependent was gobble-cli's working tree as it stands, copied by the tool without its `.git`; the tool never changes the source, and no clean clone was needed. `python3 -B tools/offline.py v1.35.0` on this Mac: exit 0, "offline: every step passed", its one plant caught (`FAIL: the counting transport saw 1 request(s), want 0`). The PLAN's rollout is the owner's next tag, and its rows are ruled and closed (FU21 (ii) part (2) a stated limit; FU24 closed): status set `complete`.

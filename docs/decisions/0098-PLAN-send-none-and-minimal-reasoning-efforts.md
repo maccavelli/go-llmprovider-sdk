@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-28
 associated-madr: "0098-MADR-send-none-and-minimal-reasoning-efforts.md"
 decision-makers: repository owner
@@ -329,3 +329,17 @@ The coordinator read the owner's EN5 ruling as naming OpenCode, not only its mes
   * `:82: chat, a budget, no effort: reasoning_effort none sent; want no reasoning setting`
   * `:94: google, budget shape, a budget, no effort: thinkingConfig map[includeThoughts:true]; want thinkingBudget 2000`
 * **Docs checked.** `README.md`, `opencode.go`'s package doc and the CHANGELOG bullet already say what each route sends. The only follow-up left is the other providers' wires (MADR amendment 5).
+
+### Release and post-release checks for v1.35.0 (2026-11-28)
+
+`v1.35.0` is tagged on `89b6242`. Its tag CI passed: run 46214728039, with validate on ubuntu, windows and macos, and release, all succeeded. The GitHub Release was published at 2026-11-29T02:23:12Z (the 2026-11-28 evening, local). v1.29.0's Release was then deleted under the keep-six rule (R53); its tag stays. `run-heavy -- python3 -B tools/consumer.py v1.35.0 --dependent <gitrepos>/gobble-cli` on this Mac: exit 0, "consumer: every step passed" (scratch consumer of every public package on six platforms; the dependent built, vetted for three platforms, tested, tested with `-race`, and linted with 0 issues). The dependent was gobble-cli's working tree as it stands, copied by the tool without its `.git`; the tool never changes the source, and no clean clone was needed. `python3 -B tools/offline.py v1.35.0` on this Mac: exit 0, "offline: every step passed", its one plant caught (`FAIL: the counting transport saw 1 request(s), want 0`). Status left `in-progress`: the build entry names the new doc-comment sentences as having no claims rows, and no later entry closes that; the review fixes are recorded, but that item stays open.
+
+### Claims rows for the new doc-comment sentences (2026-11-28)
+
+The build entry's open item is closed. Its pins needed a commit; `b808763` and `89b6242` now exist. 0098-MADR Amendment 7 adds rows F1 to F12 (contract.go, settings.go, README.md, and the claude, opencode and kilo package docs), pinned at `89b6242`, which holds each sentence's final wording (the release prep reworded the Reasoning comments and added the EN5 sentences). The marker gains `go-llmprovider-sdk=89b6242`; `self` stays at `277fc9d`. `python3 -B tools/claims.py` on the MADR: exit 0, 67 of 67 pass. `tools/claims.py --plants`, two plants (F4's text made false; F9's line moved to 20): exit 0, 2 of 2 caught (`FAIL F4 ...settings.go:130: line 130 is "// none. Nil asks for no reasoning setting, so the service's default applies;"`).
+
+Status left `in-progress`: Verification names an independent `code-reviewer` review of the build. This PLAN records its first result (FIX REQUIRED, with the fixes of pass 2 and the owner-authorised pass 3) and no later READY for the fixed tree. The coordinator's relayed READY covers 0096's pass 2 only. When that result is relayed, one dated entry closes this PLAN.
+
+### Independent review of passes 2 and 3, recorded (2026-11-28, relayed by the coordinator)
+
+Relayed by the coordinator, not run by this agent: the `code-reviewer` delta check of passes 2 and 3 returned **READY** on the fixed tree. It confirmed: OpenCode chat reads the document's null as none, and `TestEffortNone_Chat_0098` fails without the fix; the docs fixes for Grok, Kilo and Together, the stale "Nil means none", and "(medium when no effort is named)"; EN21's note is accurate and pinned by `TestEffortNone_Fallback_0098`; EN5 is built on Claude and OpenCode, the rest of the merge is unchanged, and `TestEffortNone_BudgetOverridesOff_0098` fails without it; nothing new found. Its three minor doc-wording notes (EN5 missing from public docs, nil-Reasoning wording, `kilo.go:47`) were fixed in the v1.35.0 prep at `89b6242`. A second delta check on the prep found two EN5 wording errors, fixed before commit. With the claims rows recorded above, every Verification item has a result: the closing condition is met and the status is set `complete`.

@@ -240,7 +240,7 @@ The task brief's `llm/provider/provider.go:836-845` and `:838` are the lines in 
 
 ### Evidence index
 
-<!-- claims: self=277fc9d gobble-cli=68cc159 -->
+<!-- claims: self=277fc9d gobble-cli=68cc159 go-llmprovider-sdk=89b6242 -->
 
 | Id | Claim | Where | Text |
 | :--- | :--- | :--- | :--- |
@@ -437,3 +437,22 @@ The owner's ruling, "A request's budget overrides a default 'off' (Recommended)"
 | Row | Input or state | Status | Outcome | Decided by | Test, and its plant |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | EN5 | OpenCode's responses, chat and google routes: a request's `Reasoning` names a `Budget` and no `Effort`, while `WithReasoning` names `EffortNone` | decided *(2026-11-28: the coordinator's reading of the owner's ruling)* | the request does not inherit the option's `none`, as on the messages route. The responses route sends its default effort, `medium`. The chat route sends no reasoning setting. The google route sends the request's budget as `thinkingBudget` on a budget shape | "A request's budget overrides a default 'off' (Recommended)" | `TestEffortNone_BudgetOverridesOff_OpenCodeRoutes_0098`. One plant per route restores the inherited `none`, and each is caught |
+
+## Amendment 7 (2026-11-28): claims rows for the new doc-comment sentences
+
+Additions only; the sections above are unchanged. The build entry of 0098-PLAN said the doc-comment sentences written in Phases 2 to 4 had no claims rows, because their pins needed a commit. The commits exist: `b808763` and `89b6242` (release prep, which holds the final wording of every sentence below). The marker above gains `go-llmprovider-sdk=89b6242`: a name the tool finds as a directory beside this checkout, so this repository's own files can be pinned at a second revision while `self` stays at `277fc9d`. The rows below use that name.
+
+| Id | Claim | Where | Text |
+| :--- | :--- | :--- | :--- |
+| F1 | EffortNone's comment limits the nil case to no WithReasoning | `go-llmprovider-sdk:llmprovider/contract.go:76` | `WithReasoning, sends, and the Messages wire sends no thinking` |
+| F2 | Reasoning's comment: nil with no WithReasoning sends no setting | `go-llmprovider-sdk:llmprovider/contract.go:110` | `A nil *Reasoning on a Request, with no WithReasoning, sends` |
+| F3 | Request.Reasoning's comment: the same | `go-llmprovider-sdk:llmprovider/contract.go:240` | `Reasoning requests extended reasoning. Nil, with no WithReasoning,` |
+| F4 | WithReasoning's comment: nil asks for no setting | `go-llmprovider-sdk:llmprovider/settings.go:130` | `none. Nil asks for no reasoning setting, so the service's default applies;` |
+| F5 | README: no Reasoning with no WithReasoning sends no setting | `go-llmprovider-sdk:README.md:232` | `sends no reasoning setting, so` |
+| F6 | README: a budget-only request does not inherit EffortNone | `go-llmprovider-sdk:README.md:246` | `does not inherit` |
+| F7 | README: other wires still inherit EffortNone | `go-llmprovider-sdk:README.md:250` | `that is a recorded follow-up.` |
+| F8 | Claude's package doc: a budget-only request does not inherit EffortNone | `go-llmprovider-sdk:llmprovider/providers/claude/claude.go:67` | `Budget and no Effort does not inherit WithReasoning's EffortNone:` |
+| F9 | OpenCode's package doc: no inheritance on every route | `go-llmprovider-sdk:llmprovider/providers/opencode/opencode.go:58` | `whose facts say it does not reason is sent nothing. On every route, a` |
+| F10 | OpenCode's package doc: the responses route sends medium | `go-llmprovider-sdk:llmprovider/providers/opencode/opencode.go:63` | `responses route its default effort, medium, and the chat route no` |
+| F11 | Kilo's package doc: EffortNone sends what no Reasoning sends | `go-llmprovider-sdk:llmprovider/providers/kilo/kilo.go:42` | `EffortNone sends what no Reasoning sends where the model accepts` |
+| F12 | Kilo's package doc: enabled with no effort named | `go-llmprovider-sdk:llmprovider/providers/kilo/kilo.go:47` | `{enabled: true} with no effort named, when the model accepts "reasoning"; else` |
