@@ -204,7 +204,7 @@ Today, at `message_stop`, `callHold.done` yields the held calls, `hold.last` inc
 
 ### Evidence index
 
-<!-- claims: self=c2dfd89 gobble-cli=12240d6 -->
+<!-- claims: self=c2dfd89 gobble-cli=12240d6 go-llmprovider-sdk=4b6810b -->
 
 | Id | Claim | Where | Text |
 | :--- | :--- | :--- | :--- |
@@ -319,6 +319,7 @@ Additions only; the sections above are unchanged except the claims marker, which
 | E66 | gobble's request names an effort alone | `gobble-cli:llm/provider/provider.go:846` | `return &llmprovider.Reasoning{Effort: effort}` |
 | E67 | gobble's loop takes text deltas | `gobble-cli:agent/agent.go:986` | `case llm.TextDelta:` |
 | E68 | and calls, separately | `gobble-cli:agent/agent.go:1010` | `r.calls = append(r.calls, ev)` |
+| E69 | *(2026-11-29, F05's built README sentence; the row waited for a revision, 0099-PLAN)* the README says OpenCode Go's chat route was not measured | `go-llmprovider-sdk:README.md:283` | `OpenCode Go's chat route was not measured), and` |
 
 Counts after this amendment: 18 rows, 18 decided, 0 open. The record is `accepted`.
 

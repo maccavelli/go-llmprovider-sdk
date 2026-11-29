@@ -396,3 +396,11 @@ No build-cache miss in this pass. Nothing is staged, tagged or pushed.
 | `tools/claims.py --changed`; `tools/recordlint.py --changed` | 0: 0098-MADR 67 of 67, 0099-MADR 68 of 68; no rule rose |
 | `run-heavy -- tools/gate.py --markdown` | 1, "nothing run". It refuses because the uncommitted tree holds the Go changes of passes 1 and 2, and pass 3's two Go doc comments; such a change needs the full gate |
 | `run-heavy -- tools/gate.py`, the full gate, in its place | 0, "gate: 30 of 30 passed" |
+
+### 2026-11-29: the commit, and E69's pin
+
+The owner committed the build as `4b6810b` (`fix(llmprovider): resolve post-v1.35.0 SDK follow-ups`). The CI run on `main` for that commit, 46288079680, completed with conclusion success.
+
+E69 (F05, `README.md:283`) is pinned and indexed. 0099-MADR's marker gains `go-llmprovider-sdk=4b6810b` beside `self=c2dfd89`, as 0098-MADR amendment 7 did for `89b6242`: moving `self` itself to `4b6810b` fails 22 of the older rows, whose code lines the commit moved (checked, then reverted). The new row is `go-llmprovider-sdk:README.md:283`. `tools/claims.py` on the MADR with `--repo gobble-cli=<gitrepos>/go/gobble-cli --repo go-llmprovider-sdk=<this checkout>`: exit 0, 69 of 69 pass, E69 included. The open docs row of the Docs list above is closed.
+
+Not done: Phase 3, the release, which waits for the owner's word. This PLAN stays `in-progress`.
