@@ -41,7 +41,9 @@
 //     up; a model whose facts say it does not reason is sent no
 //     reasoning_effort for EffortNone (0098-MADR).
 //   - Reasoning takes an effort, sent as reasoning_effort (medium when no effort is named);
-//     a Budget is not sent.
+//     a Budget is not sent. A Reasoning with only a Budget sends medium,
+//     under WithReasoning's EffortNone too, which it does not inherit
+//     (0099-MADR F14).
 //   - The effort, max included, is sent by the model's facts and what it
 //     refused (0062-MADR D2, D3): one the facts do not list, or the model
 //     refused, steps to the nearest it takes, lower first, with a
@@ -378,7 +380,9 @@ func (p *provider) effort(req *llmprovider.Request) string {
 	switch {
 	case r.Effort != "":
 		return string(r.Effort)
-	case p.reasoning != nil && p.reasoning.Effort != "":
+	case p.reasoning != nil && p.reasoning.Effort != "" && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning):
+		// A budget-only request does not inherit WithReasoning's EffortNone
+		// (0098-MADR EN5; 0099-MADR F14).
 		return string(p.reasoning.Effort)
 	default:
 		return string(llmprovider.EffortMedium)

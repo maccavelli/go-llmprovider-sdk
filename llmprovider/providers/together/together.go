@@ -40,7 +40,10 @@
 //     models read, and reasoning_effort only when an effort is set: Together
 //     accepts it for some models only (openai/gpt-oss-*, DeepSeek-V4-Pro). A
 //     Budget is not sent. A request with no reasoning sends neither, so the
-//     model's own default applies.
+//     model's own default applies. A Reasoning with only a Budget takes
+//     WithReasoning's effort when the option sets one other than EffortNone
+//     (low, say). With no option, or under EffortNone, which it does not
+//     inherit, it sends {"enabled": true} and no effort (0099-MADR F14).
 //   - The effort, max included, is sent by the model's facts (0062-MADR D2,
 //     D3): one the facts do not list steps to the nearest they list, lower
 //     first, with a WarningEffortDegraded naming what was sent. Together
@@ -375,12 +378,13 @@ func (p *provider) reasoningFor(req *llmprovider.Request) *llmprovider.Reasoning
 }
 
 // effort is reasoning_effort for r: its effort, else WithReasoning's, else ""
-// (not sent).
+// (not sent). A budget-only r does not inherit WithReasoning's EffortNone
+// (0098-MADR EN5; 0099-MADR F14).
 func (p *provider) effort(r *llmprovider.Reasoning) string {
 	switch {
 	case r.Effort != "":
 		return string(r.Effort)
-	case p.reasoning != nil:
+	case p.reasoning != nil && !wire.BudgetOverridesOff(r, p.reasoning):
 		return string(p.reasoning.Effort)
 	default:
 		return ""

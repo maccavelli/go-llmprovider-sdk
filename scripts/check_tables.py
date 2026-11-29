@@ -20,9 +20,12 @@ in 0046-PLAN Phase 1. It fails when:
     carries a record's number (_NNNN_ or a final _NNNN) and a record numbered
     NNNN names it as a whole word (0090-MADR T13). The literal, not
     os.Getenv, is read, since the tests read these through constants; an
-    interpreted ("...") or a raw (`...`) literal (0095-MADR FU19);
+    interpreted ("...") or a raw (`...`) literal (0095-MADR FU19). Go
+    comments are blanked first, so a name a test file holds only inside a
+    comment is not held, and need not be named (0099-MADR F16);
   * AGENTS.md names a *_TEST_* variable that no test file holds as such a
-    literal, as after its test is gone (0095-MADR FU18).
+    literal, as after its test is gone (0095-MADR FU18), or as when it is
+    written only in a comment (0099-MADR F16).
 
 The imports are `go list`'s, for the host and for GOOS=windows, merged; only
 the module's own packages and golang.org/x/ are compared. The packages of a
@@ -236,13 +239,47 @@ def go_test_files() -> list[Path]:
     return sorted(ROOT / rel for rel in set(filter(None, proc.stdout.decode().split("\0"))) if (ROOT / rel).is_file())
 
 
+def without_comments(src: str) -> str:
+    """src, Go source, with each // and /* */ comment blanked: a line comment
+    up to its line feed, a general comment to a space. Interpreted, raw and
+    rune literals are kept whole, so a // or /* inside one opens no comment
+    (0099-MADR F16)."""
+    out: list[str] = []
+    i, n = 0, len(src)
+    while i < n:
+        if src.startswith("//", i):
+            end = src.find("\n", i)
+            i = n if end < 0 else end
+        elif src.startswith("/*", i):
+            end = src.find("*/", i + 2)
+            out.append(" ")
+            i = n if end < 0 else end + 2
+        elif src[i] in "\"'":
+            quote, j = src[i], i + 1
+            while j < n and src[j] not in (quote, "\n"):
+                j += 2 if src[j] == "\\" else 1
+            out.append(src[i:j + 1])
+            i = j + 1
+        elif src[i] == "`":
+            end = src.find("`", i + 1)
+            end = n - 1 if end < 0 else end
+            out.append(src[i:end + 1])
+            i = end + 1
+        else:
+            out.append(src[i])
+            i += 1
+    return "".join(out)
+
+
 def check_test_variables() -> list[str]:
     """Each *_TEST_* string literal in a test file is named by AGENTS.md, or
     by a record of the number its name carries (0090-MADR T13); and each
-    *_TEST_* name AGENTS.md gives is held by a test file (0095-MADR FU18)."""
+    *_TEST_* name AGENTS.md gives is held by a test file (0095-MADR FU18).
+    A name inside a comment is not a literal, so it is not held (0099-MADR
+    F16)."""
     held: dict[str, set[str]] = {}
     for path in go_test_files():
-        for m in TEST_VAR.finditer(path.read_text(encoding="utf-8")):
+        for m in TEST_VAR.finditer(without_comments(path.read_text(encoding="utf-8"))):
             held.setdefault(m.group(2), set()).add(path.relative_to(ROOT).as_posix())
     agents = (ROOT / AGENTS).read_text(encoding="utf-8")
     records = sorted((ROOT / "docs/decisions").glob("*.md")) + sorted((ROOT / "docs/reports").glob("*.md"))

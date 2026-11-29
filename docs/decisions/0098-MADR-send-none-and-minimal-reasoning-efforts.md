@@ -456,3 +456,5 @@ Additions only; the sections above are unchanged. The build entry of 0098-PLAN s
 | F10 | OpenCode's package doc: the responses route sends medium | `go-llmprovider-sdk:llmprovider/providers/opencode/opencode.go:63` | `responses route its default effort, medium, and the chat route no` |
 | F11 | Kilo's package doc: EffortNone sends what no Reasoning sends | `go-llmprovider-sdk:llmprovider/providers/kilo/kilo.go:42` | `EffortNone sends what no Reasoning sends where the model accepts` |
 | F12 | Kilo's package doc: enabled with no effort named | `go-llmprovider-sdk:llmprovider/providers/kilo/kilo.go:47` | `{enabled: true} with no effort named, when the model accepts "reasoning"; else` |
+
+*(2026-11-29: amendment 5's follow-up, EN5 on the eight wires that send no budget, is built by [0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md](0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md) F14, on the owner's ruling "Send what it would without the default (Recommended)": a budget-only request there sends what it would with no WithReasoning.)*

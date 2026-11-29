@@ -33,7 +33,9 @@
 //     A model whose facts say it does not reason is sent no thinking
 //     setting (0098-MADR EN23).
 //   - Reasoning takes an effort, sent as thinking_level; the Interactions API
-//     has no thinking budget, so Reasoning.Budget is not sent. The level,
+//     has no thinking budget, so Reasoning.Budget is not sent. A Reasoning
+//     with only a Budget sends no level, under WithReasoning's EffortNone
+//     too, which it does not inherit (0099-MADR F14). The level,
 //     xhigh and max included, is sent by the model's facts and what it
 //     refused (0062-MADR D2, D3): one the facts do not list, or the model
 //     refused, steps to the nearest it takes, lower first, with a
@@ -405,7 +407,9 @@ func (p *provider) effectiveReasoning(req *llmprovider.Request) *llmprovider.Rea
 		return nil
 	}
 	out := *r
-	if out.Effort == "" && p.reasoning != nil {
+	// A budget-only request does not inherit WithReasoning's EffortNone
+	// (0098-MADR EN5; 0099-MADR F14).
+	if out.Effort == "" && p.reasoning != nil && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning) {
 		out.Effort = p.reasoning.Effort
 	}
 	return &out

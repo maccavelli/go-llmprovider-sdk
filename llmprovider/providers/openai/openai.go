@@ -30,7 +30,9 @@
 //     field, so Output is sent as it is (0032-MADR D3).
 //   - A tool's Strict is sent as strict (0032-MADR D2).
 //   - Reasoning takes an effort. A Reasoning with only a Budget sends the
-//     default effort, medium; the budget is not sent.
+//     default effort, medium; the budget is not sent. It does so under
+//     WithReasoning's EffortNone too, which it does not inherit (0099-MADR
+//     F14).
 //   - EffortNone is sent as none where the model's facts list it, else as
 //     the lowest effort they list, with a WarningEffortDegraded; with no
 //     facts it is sent as none, and a refusal learned. At none no summary
@@ -586,7 +588,9 @@ func (p *provider) effort(req *llmprovider.Request) (llmprovider.Effort, bool) {
 	switch {
 	case r.Effort != "":
 		return r.Effort, true
-	case p.reasoning != nil && p.reasoning.Effort != "":
+	case p.reasoning != nil && p.reasoning.Effort != "" && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning):
+		// A budget-only request does not inherit WithReasoning's EffortNone
+		// (0098-MADR EN5; 0099-MADR F14).
 		return p.reasoning.Effort, true
 	default:
 		return llmprovider.EffortMedium, true

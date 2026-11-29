@@ -246,8 +246,10 @@ functions over any provider, and `Stream` streams from every one.
   names a `Budget` and no `Effort` does not inherit `WithReasoning`'s
   `EffortNone`: thinking is sent, with the budget on a budget shape
   (0098-MADR EN5). OpenCode's other routes do not inherit it either, as its
-  package doc says. On the other providers' wires such a request still
-  inherits `EffortNone`; that is a recorded follow-up.
+  package doc says. On every other provider, whose wire sends no budget, such
+  a request sends what it would with no `WithReasoning`: each wire's own
+  default for a request that names no effort, as its package doc says
+  (0099-MADR F14).
   - A `Catalog`'s `Menu` holds every usable model with its facts, its rank
     and its caveats: deprecated, no tools, no text output, expiring, or
     failing at request. A caveat sinks a model and never removes it.
@@ -276,7 +278,9 @@ functions over any provider, and `Stream` streams from every one.
   models, else the request is refused with a message saying how to state
   it), Kilo, Together, Hugging Face and OpenCode's chat route send the
   model's stated output limit when one is stated (Hugging Face only once
-  its cached listing states a live provider's window to hold it to), and
+  its cached listing states a live provider's window to hold it to;
+  measured on Together, Hugging Face and OpenCode Zen's chat route, while
+  OpenCode Go's chat route was not measured), and
   every other wire sends none, so the service's default applies; the
   ChatGPT routes never send
   one. A limit the SDK chose is held to the room the model's stated window

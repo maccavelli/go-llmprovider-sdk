@@ -767,8 +767,12 @@ for a session, from the store.
   `WarningToolCallCut`, and `ErrEmptyAnswer` with the service's reason when
   nothing usable is left; on Messages a `tool_use` that is the last block is
   the cut call, and the Messages and Responses streams hold back a call a
-  cut could drop (`wire.HeldCalls`), so none is yielded (0088-MADR ST75 to
-  ST81, ST93, ST94, ST103). A last call with `{}` is the cut one only where
+  cut could drop (`wire.HeldCalls` on Responses, its own hold on
+  Messages), so none is yielded (0088-MADR ST75 to ST81, ST93, ST94,
+  ST103). On Messages, once a call is held, the item of each later block
+  waits behind it, its text deltas still yielded as they arrive, and at
+  `message_stop` the items not yet yielded come out in block order, so the
+  `EventItem`s follow `Response.Output` (0099-MADR F17). A last call with `{}` is the cut one only where
   a call's arguments arrive in pieces, Messages, Responses and Chat
   Completions; on generateContent and an Interaction's plain reply, whose
   calls arrive whole, it is a call that takes none and is kept, and on an

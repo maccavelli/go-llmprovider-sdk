@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-207 records. Cite them by full filename.
+209 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -217,6 +217,8 @@ documents a reader follows to do something.
 | 0097 | PLAN | [Implement: Tie Each Text Delta to Its Message Item](decisions/0097-PLAN-tie-each-text-delta-to-its-message-item.md) | complete |
 | 0098 | MADR | [Send None and Minimal Reasoning Efforts](decisions/0098-MADR-send-none-and-minimal-reasoning-efforts.md) | accepted |
 | 0098 | PLAN | [Implement: Send None and Minimal Reasoning Efforts](decisions/0098-PLAN-send-none-and-minimal-reasoning-efforts.md) | complete |
+| 0099 | MADR | [Clear the SDK Follow-ups Left After v1.35.0: Close What Landed, Build the Mechanical Ones, Put Three Behaviour Questions to the Owner](decisions/0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md) | accepted |
+| 0099 | PLAN | [Implement: Clear the SDK Follow-ups Left After v1.35.0](decisions/0099-PLAN-clear-the-sdk-follow-ups-after-v1-35-0.md) | in-progress |
 
 ## I want to…
 

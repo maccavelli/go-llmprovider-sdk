@@ -19,6 +19,33 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Changed
+
+- On `openai`, `chatcompat`, `grok`, `gemini`, `kilo`, `together`,
+  `huggingface` and `ollama`, a request's `Reasoning` that names a `Budget`
+  and no `Effort` no longer inherits `WithReasoning`'s `EffortNone`. It sends
+  what it sends with no `WithReasoning`: each wire's default for a request
+  that names no effort (`openai`, `chatcompat`, `huggingface`, `ollama` and
+  Kilo's `reasoning_effort` route `medium`, `grok` `high`, `gemini` no level, Kilo's reasoning route and
+  `together` `reasoning: {enabled: true}`). A request with no `Reasoning`
+  still inherits `EffortNone`, and an option naming any other effort is still
+  inherited. Claude and OpenCode already did this in v1.35.0
+  ([0099-MADR](docs/decisions/0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md)
+  F14).
+
+### Fixed
+
+- On the Messages wire (`claude`, OpenCode's messages route), the
+  `EventItem`s a stream yields at `message_stop` now come out in the reply's
+  block order, as `EventDone`'s `Response.Output` holds them. A block left
+  open before a later call that stopped yielded the call first; and when a
+  call was held for its input, a later block's item was yielded at its own
+  stop and the call after it, at `message_stop`. Text deltas still stream as they
+  arrive, and only the finished-item event of a block after such a held call
+  waits until `message_stop`
+  ([0099-MADR](docs/decisions/0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md)
+  F17).
+
 ## [v1.35.0] - 2026-11-28
 
 ### Added

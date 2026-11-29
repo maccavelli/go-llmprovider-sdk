@@ -46,7 +46,11 @@
 //   - Reasoning takes an effort: Kilo's reasoning object {effort}, or
 //     {enabled: true} with no effort named, when the model accepts "reasoning"; else
 //     reasoning_effort (medium when no effort is named) when it accepts that. A Budget is
-//     not sent.
+//     not sent. A Reasoning with only a Budget takes WithReasoning's effort
+//     when the option sets one other than EffortNone (low, say). With no
+//     option, or under EffortNone, which it does not inherit, it sends
+//     {enabled: true} on the reasoning route and medium on the
+//     reasoning_effort route (0099-MADR F14).
 //   - The effort, max included, in either field, is sent by the model's
 //     facts and what it refused (0062-MADR D2, D3): one the facts do not
 //     list, or the model refused, steps to the nearest it takes, lower
@@ -478,7 +482,9 @@ func (p *provider) reasoningFields(req *llmprovider.Request, facts catalog.Model
 		return "", nil, nil
 	}
 	e := r.Effort
-	if e == "" && p.reasoning != nil {
+	// A budget-only request does not inherit WithReasoning's EffortNone
+	// (0098-MADR EN5; 0099-MADR F14).
+	if e == "" && p.reasoning != nil && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning) {
 		e = p.reasoning.Effort
 	}
 	if e == llmprovider.EffortNone &&

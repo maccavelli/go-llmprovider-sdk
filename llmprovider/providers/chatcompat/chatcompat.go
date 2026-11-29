@@ -89,7 +89,9 @@
 //     where the facts list them or there are none, else the next effort
 //     up; a refusal is learned (0098-MADR).
 //   - Reasoning takes an effort, sent as reasoning_effort (medium when no effort is named),
-//     or with WithResponses as reasoning.effort; a Budget is not sent.
+//     or with WithResponses as reasoning.effort; a Budget is not sent. A
+//     Reasoning with only a Budget sends medium, under WithReasoning's
+//     EffortNone too, which it does not inherit (0099-MADR F14).
 //   - The effort, max included, is sent as asked, the server's model having
 //     no facts here. A refusal of the effort sent, in a form 0062-PLAN Phase 1
 //     recorded for the Chat Completions wire, or with WithResponses for the
@@ -479,7 +481,9 @@ func (p *provider) effort(req *llmprovider.Request) string {
 	switch {
 	case r.Effort != "":
 		return string(r.Effort)
-	case p.reasoning != nil && p.reasoning.Effort != "":
+	case p.reasoning != nil && p.reasoning.Effort != "" && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning):
+		// A budget-only request does not inherit WithReasoning's EffortNone
+		// (0098-MADR EN5; 0099-MADR F14).
 		return string(p.reasoning.Effort)
 	default:
 		return string(llmprovider.EffortMedium)

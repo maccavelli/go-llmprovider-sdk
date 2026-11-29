@@ -342,7 +342,9 @@ writes in its own temporary directory, so a value left set in a shell is
 ignored and the test runs as the parent (0090-MADR T13).
 `scripts/check_tables.py` checks that every string literal of the form
 `*_TEST_*` in a test file is named, as a whole word, here or by a record
-whose number the variable's name carries.
+whose number the variable's name carries. A name written only inside a Go
+comment is not such a literal, so it need not be named here, and one named
+here that only a comment holds is reported (0099-MADR F16).
 
 ## Recorded fixtures
 

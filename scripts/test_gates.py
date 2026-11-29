@@ -439,6 +439,35 @@ class GateSelfTest(unittest.TestCase):
             encoding="utf-8")
         self.assertFails("tables-check", "FOO_TEST_RAW_X")
 
+    def test_tables_check_test_variable_in_comment_only(self) -> None:
+        """A *_TEST_* name a test file holds only inside a comment is not
+        held, so AGENTS.md naming it is reported (0099-MADR F16)."""
+        (self.tree / "llmprovider/zz_planted_0099_test.go").write_text(
+            "package llmprovider\n\n// zzPlanted0099 reads `ZZ_TEST_COMMENT_ONLY` here.\nconst zzPlanted0099 = 1\n",
+            encoding="utf-8")
+        with (self.tree / "AGENTS.md").open("a", encoding="utf-8") as fh:
+            fh.write("\nPlanted: ZZ_TEST_COMMENT_ONLY is read by a test.\n")
+        self.assertFails("tables-check", "AGENTS.md: ZZ_TEST_COMMENT_ONLY: named, and no test file holds it")
+
+    def assertHeldAfter(self, source: str, var: str) -> None:
+        """source, a test file, holds var as a literal after text that looks
+        like a comment opener; AGENTS.md names var, so the gate passes."""
+        (self.tree / "llmprovider/zz_planted_0099_test.go").write_text(source, encoding="utf-8")
+        with (self.tree / "AGENTS.md").open("a", encoding="utf-8") as fh:
+            fh.write(f"\nPlanted: {var} is read by a test.\n")
+        proc = run_gate(self.tree, "tables-check")
+        self.assertEqual(proc.returncode, 0, f"tables-check exit {proc.returncode}, want 0:\n{proc.stdout}{proc.stderr}")
+
+    def test_tables_check_test_variable_after_slashes_in_a_string(self) -> None:
+        """// inside a string literal opens no comment (0099-MADR B6)."""
+        self.assertHeldAfter('package llmprovider\n\nvar zzURL0099, zzVar0099 = "http://host", "ZZ_TEST_AFTER_URL"\n',
+                             "ZZ_TEST_AFTER_URL")
+
+    def test_tables_check_test_variable_after_comment_open_in_raw_string(self) -> None:
+        """/* inside a raw string literal opens no comment (0099-MADR B6)."""
+        self.assertHeldAfter("package llmprovider\n\nvar zzRaw0099 = `a /* b`\n\nconst zzVar0099 = \"ZZ_TEST_AFTER_RAW\"\n\n"
+                             "var zzEnd0099 = `*/`\n", "ZZ_TEST_AFTER_RAW")
+
     # 0047-PLAN Phase 1 step 6: each value below is made up; none may be printed.
     PLANT_FIXTURE = "llmprovider/catalog/testdata/zz_0047_plant.json"
 

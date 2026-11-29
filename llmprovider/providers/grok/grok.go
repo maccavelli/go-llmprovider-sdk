@@ -32,7 +32,9 @@
 //     reasoning, so xAI's default applies, and EffortMinimal sends low;
 //     xAI refuses none in a form no matcher reads (0098-MADR EN34).
 //   - Reasoning takes an effort, high when none is named, the Grok CLI's
-//     default (MADR 0012 §6); a Budget is not sent. The effort, max
+//     default (MADR 0012 §6); a Budget is not sent. A Reasoning with only
+//     a Budget sends high, under WithReasoning's EffortNone too, which it
+//     does not inherit (0099-MADR F14). The effort, max
 //     included, is sent by the model's facts and what it refused (0062-MADR
 //     D2, D3): one the facts do not list, or the model refused, steps to the
 //     nearest it takes, lower first, with a WarningEffortDegraded naming
@@ -442,7 +444,9 @@ func (p *provider) effort(req *llmprovider.Request, facts catalog.ModelInfo, lea
 		return "", nil
 	}
 	want := r.Effort
-	if want == "" && p.reasoning != nil {
+	// A budget-only request does not inherit WithReasoning's EffortNone
+	// (0098-MADR EN5; 0099-MADR F14).
+	if want == "" && p.reasoning != nil && !wire.BudgetOverridesOff(req.Reasoning, p.reasoning) {
 		want = p.reasoning.Effort
 	}
 	if want == "" {

@@ -4,6 +4,7 @@
 package messages
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -458,8 +459,11 @@ type blockText struct {
 // block are assembled into their items, not yielded. A tool_use block's item
 // is held until a later block starts, since the last block is the call a cut at the
 // limit cut (0088-MADR ST103), and one whose input is not a whole object is
-// then held until the message stops (wire.HeldCalls), so a call the limit
-// cut is never yielded (ST80). The stream's error event is classified by its
+// then held until the message stops, so a call the limit cut is never
+// yielded (ST80). Once a call is held, the item of each later block waits
+// behind it, its text deltas still yielded as they arrive; at message_stop
+// the items not yet yielded come out in block order, so the EventItems
+// follow the Response's output (0099-MADR F17, F17a). The stream's error event is classified by its
 // type. It returns nil once EventDone is yielded or yield returns false, and
 // otherwise the error that ended the stream; what it yielded before an error
 // is not a response (0031-MADR D4).
@@ -523,10 +527,10 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 			// gives its error, at message_stop, as Decode's.
 			if item, ok, err := b.item(); err == nil && ok {
 				if b.Type == blockToolUse {
-					hold.last = item
+					hold.last, hold.lastAt = item, ev.Index
 					return false, nil
 				}
-				return !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: messageKey(item, t)}), nil
+				return !hold.put(ev.Index, item, messageKey(item, t), yield), nil
 			}
 		case "message_delta":
 			if ev.Delta.StopReason != "" {
@@ -547,7 +551,7 @@ func Events(provider string, body io.Reader, yield func(llmprovider.Event) bool)
 			if err != nil {
 				return false, err
 			}
-			if hold.done(resp, yield) && m.unstopped(resp, texts, yield) {
+			if hold.done(resp, m.unstopped(texts), yield) {
 				yield(llmprovider.Event{Type: llmprovider.EventDone, Response: resp})
 			}
 			return true, nil
@@ -571,26 +575,21 @@ func (m *message) finish(texts []*blockText) (*llmprovider.Response, error) {
 	return m.response()
 }
 
-// unstopped yields, before resp's EventDone, the item of each block the
-// stream never stopped that resp kept, in block order: it is in the answer,
-// so it is passed on as an item, as a stopped block's is (0095-MADR FU01). A
-// call the limit cut, which resp dropped, is not yielded. A message item
-// carries its block's key, as its deltas did (0097-MADR IK4). It reports
-// false when yield stopped the stream.
-func (m *message) unstopped(resp *llmprovider.Response, texts []*blockText, yield func(llmprovider.Event) bool) bool {
+// unstopped is the item of each block the stream never stopped, by block: it
+// is in the answer, so it is passed on as an item at message_stop, as a
+// stopped block's is, when the response kept it (0095-MADR FU01). A message
+// item carries its block's key, as its deltas did (0097-MADR IK4).
+func (m *message) unstopped(texts []*blockText) []heldItem {
+	var out []heldItem
 	for i, b := range m.Content {
 		if !b.open {
 			continue
 		}
-		item, ok, err := b.item()
-		if err != nil || !ok || !slices.Contains(resp.Output, item) {
-			continue
-		}
-		if !yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: messageKey(item, texts[i])}) {
-			return false
+		if item, ok, err := b.item(); err == nil && ok {
+			out = append(out, heldItem{at: i, item: item, key: messageKey(item, texts[i])})
 		}
 	}
-	return true
+	return out
 }
 
 // messageKey is the key an item of the block whose strings are t carries:
@@ -602,18 +601,40 @@ func messageKey(item llmprovider.Item, t *blockText) string {
 	return ""
 }
 
-// callHold is what a Messages stream holds back of its calls (0088-MADR
-// ST80, ST103): last, the latest tool_use item, held until a later block
-// starts, since the last block is the call a cut at the limit cut; and held,
-// the calls whose input is not a whole object, held until the message stops.
+// heldItem is an item a Messages stream holds back, with the block it is
+// of, at, and the key its EventItem carries.
+type heldItem struct {
+	at   int
+	item llmprovider.Item
+	key  string
+}
+
+// callHold is what a Messages stream holds back of its items (0088-MADR
+// ST80, ST103; 0099-MADR F17, F17a): last, the latest tool_use item, of the
+// block lastAt, held until a later block starts, since the last block is the
+// call a cut at the limit cut; and waiting, held until the message stops,
+// each call whose input is not a whole object and, once one is held, the item
+// of every later block, so that the items come out in the reply's order.
 type callHold struct {
-	last llmprovider.Item
-	held wire.HeldCalls
+	last    llmprovider.Item
+	lastAt  int
+	waiting []heldItem
+}
+
+// put yields item, of the block at, now, or holds it until the message
+// stops while an earlier item waits (0099-MADR F17a). It reports false when
+// yield stopped the stream.
+func (h *callHold) put(at int, item llmprovider.Item, key string, yield func(llmprovider.Event) bool) bool {
+	if len(h.waiting) > 0 {
+		h.waiting = append(h.waiting, heldItem{at: at, item: item, key: key})
+		return true
+	}
+	return yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item, ItemKey: key})
 }
 
 // later handles a later block's start: the last call was not the last
-// block, so it is yielded, or held until the message stops when its input
-// is not whole. It reports false when yield stopped the stream.
+// block, so it is put, or held until the message stops when its input is not
+// whole. It reports false when yield stopped the stream.
 func (h *callHold) later(yield func(llmprovider.Event) bool) bool {
 	item := h.last
 	if item == nil {
@@ -621,20 +642,31 @@ func (h *callHold) later(yield func(llmprovider.Event) bool) bool {
 	}
 	h.last = nil
 	if call, ok := item.(llmprovider.FunctionCallItem); ok && wire.CutCall(call.Arguments, false) {
-		h.held.Hold(item)
+		h.waiting = append(h.waiting, heldItem{at: h.lastAt, item: item})
 		return true
 	}
-	return yield(llmprovider.Event{Type: llmprovider.EventItem, Item: item})
+	return h.put(h.lastAt, item, "", yield)
 }
 
-// done yields, before resp's EventDone, each held call resp kept. It reports
-// false when yield stopped the stream.
-func (h *callHold) done(resp *llmprovider.Response, yield func(llmprovider.Event) bool) bool {
-	if !h.held.Done(resp, yield) {
-		return false
+// done yields, before resp's EventDone, each item still held that resp
+// kept, in block order (0099-MADR F17): the waiting items, the last call, and
+// unstopped, the items of the blocks the stream never stopped. A call the
+// limit cut, which resp dropped, is not yielded. It reports false when yield
+// stopped the stream.
+func (h *callHold) done(resp *llmprovider.Response, unstopped []heldItem, yield func(llmprovider.Event) bool) bool {
+	var last []heldItem
+	if h.last != nil {
+		last = []heldItem{{at: h.lastAt, item: h.last}}
 	}
-	return h.last == nil || !slices.Contains(resp.Output, h.last) ||
-		yield(llmprovider.Event{Type: llmprovider.EventItem, Item: h.last})
+	held := slices.Concat(h.waiting, last, unstopped)
+	slices.SortStableFunc(held, func(a, b heldItem) int { return cmp.Compare(a.at, b.at) })
+	for _, it := range held {
+		if slices.Contains(resp.Output, it.item) &&
+			!yield(llmprovider.Event{Type: llmprovider.EventItem, Item: it.item, ItemKey: it.key}) {
+			return false
+		}
+	}
+	return true
 }
 
 // fold moves a streamed block's deltas, t, into b.
