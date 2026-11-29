@@ -50,7 +50,10 @@ type Event struct {
 	// alone, and past 4,096 items any event with an id and no index; and on
 	// Responses, messages that name neither id nor index whose items come out
 	// of the order they were announced in, or whose deltas come after a later
-	// such message is announced. The key is opaque: compare
+	// such message is announced, or two such messages with no
+	// output_item.added whose deltas interleave, where the second's deltas
+	// take the first's key until the first's item is delivered. The key is
+	// opaque: compare
 	// keys for equality, and do not parse them. It is not stable across
 	// streams, a resend or a retry, and it is not the service's id as sent.
 	// On every other event, reasoning deltas and calls included, it is empty.

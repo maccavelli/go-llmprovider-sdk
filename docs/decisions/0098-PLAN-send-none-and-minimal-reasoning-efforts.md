@@ -11,7 +11,7 @@ decision-makers: repository owner
 
 Associated MADR: [0098-MADR-send-none-and-minimal-reasoning-efforts.md](0098-MADR-send-none-and-minimal-reasoning-efforts.md)
 
-*(2026-11-28: the owner answered OQ1 to OQ4, and Phase 1 ran at the coordinator's instruction, in the records stage. See "Execution Record" at the end. The MADR has one open row, EN34 (OQ5), so it stays `proposed` and so does this PLAN. The text above the execution record is unchanged except where it is struck through and annotated.)*
+*(2026-11-28: the owner answered OQ1 to OQ4, and Phase 1 ran at the coordinator's instruction, in the records stage. See "Execution Record" at the end. The MADR has one open row, EN34 (OQ5), so it stays `proposed` and so does this PLAN. The text above the execution record is unchanged except where it is struck through and annotated.)* *(2026-11-28, release prep: "stays `proposed` and so does this PLAN" is superseded. The MADR is `accepted` (amendments 2 and 5), and this PLAN is `in-progress`, as the two notes below and the front matter say.)*
 
 *(2026-11-28, later: the owner answered OQ5, "Send 'none' only when listed (Recommended)". EN34 is decided and the MADR is `accepted`. This PLAN stays `proposed` until the owner approves it. The build waits for 0097 to land.)*
 
@@ -289,3 +289,43 @@ The MADR is set back to `proposed` while EN5's case stays open (the state-table 
 | `run-heavy -- go test -count=1 ./...` | this Mac | 0: 46 packages ok |
 | claims (54 of 54), recordlint (0098 pair and 0015-PLAN), denyscan, records-check, links-check | this Mac | 0 |
 | `python3 ~/.global-git-hooks/github-disclosure.py redact` | this Mac | 0: "would edit 0 file(s)" |
+
+### Release prep for v1.35.0 (2026-11-28, base `b808763`)
+
+**Deviation (2026-11-28), the joint review's checklist, at the coordinator's instruction.** Docs and records only, plus one tools test; no production code changes behaviour. The 0095 items are recorded in 0095-PLAN.
+
+* **EN5 in the docs.** `CHANGELOG.md` gains a **Changed** bullet. `README.md`'s reasoning section and the `claude` and `opencode` package docs say a request's `Reasoning` that names a `Budget` and no `Effort` does not inherit `WithReasoning`'s `EffortNone`, and that the other providers' wires do not apply this yet, the recorded follow-up of MADR amendment 5.
+* **Found while writing it.** OpenCode's `effectiveReasoning` (`opencode.go:713-731` at `b808763`) merges once for every route. So EN5's exception also holds on OpenCode's responses, chat and google routes, which the MADR's outcome does not name. The docs say what each route then sends: the responses route its default effort, `medium`; the chat route no reasoning setting; the google route the budget on a budget shape. This is read from the code, and no test pins those three routes. That is a follow-up, recorded in MADR amendment 6, not built. *(2026-11-28, later: superseded. The coordinator read the owner's ruling as covering every OpenCode route. MADR amendment 6 records that as an EN5 row, and the test gap is closed in the entry below.)*
+* **A nil `Reasoning` and `WithReasoning`.** "Nil sends no reasoning setting" now reads "nil, with no WithReasoning, sends no reasoning setting" in `contract.go` (the `EffortNone`, `Reasoning` and `Request.Reasoning` comments), `CHANGELOG.md` and `README.md`.
+* **EN21's 1,024.** The note in MADR amendment 4 and the changelog say the low budget is held to the model's stated bounds. The changelog limits this to the Messages wire: `generatecontent.ThinkingConfigFor` applies no bounds, so the bound does not hold on OpenCode's google route. The claims row is E55 (MADR amendment 6).
+* **0097 D2 and IK24.** `stream.go`'s `ItemKey` comment names the interleaved nameless case: two messages with no id, no index and no `output_item.added`, where the second's deltas take the first's open key (`responses.go:921-924`). 0097-MADR gains a dated note under D2 and on IK24. 0097-MADR keeps no evidence index, so no claims row is added.
+* **Wording.** `kilo.go`'s "with none" reads "with no effort named". `docs/guides/api-standards.md` says Zen's chat route was measured and Go's was not. `README.md`'s current release is `v1.35.0`.
+* **This PLAN's line 14.** A dated note says "stays `proposed`" is superseded.
+* **The date step.** `[Unreleased]` became `## [v1.35.0] - 2026-11-28` under an empty `[Unreleased]`. The compare links are `v1.34.0...v1.35.0` and `v1.35.0...HEAD`. A scratch check found `[v1.34.0]`'s section (5,721 bytes) and its link byte-identical to the `v1.34.0` tag's.
+
+**Gates (release prep).** All exits were captured before any filter.
+
+| Command | Host | Exit |
+| :--- | :--- | :--- |
+| `make changelog-check records-check docs-check links-check markdownlint tables-check`, `make tools-test` | this Mac | 0 each; changelog-check "49 release section(s) … 0 problem(s)"; tools-test 134 OK |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac | 0: "gate: 30 of 30 passed" |
+| `run-heavy --` CI make set plus `lint` and `vuln` (18 targets) | this Mac | 0: 18 of 18 |
+| `run-heavy -- go test -count=1 ./...` | this Mac | 0: 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine (not a fallback) | 0: 46 ok, no `FAIL`, no `DATA RACE` |
+| `tools/apidiff.py v1.34.0` | this Mac | 0: exactly `EffortMinimal`, `EffortNone`, `Event.ItemKey` added |
+| `tools/goldendiff.py --rev b808763` | this Mac | 0: changed 0, unchanged 360, new 0; 0 findings |
+| `tools/claims.py --changed`; the MADR with E55's two plants | this Mac | 0: 55 of 55; plants 2 of 2 caught |
+| `tools/plant.py`, the FU20 `--rev` plant | this Mac | 0: 1 of 1 caught |
+| `tools/recordlint.py --changed`, `tools/denyscan.py --changed` | this Mac | 0, 0 |
+| `python3 ~/.global-git-hooks/github-disclosure.py redact` | this Mac | 0: "would edit 0 file(s)" |
+
+### Release prep: EN5 on every OpenCode route (2026-11-28, the coordinator's instruction)
+
+The coordinator read the owner's EN5 ruling as naming OpenCode, not only its messages route, so this is not a new decision. It recorded the remaining test gap and ordered it closed before the commit. MADR amendment 6 states the scope as a dated EN5 row.
+
+* **New test.** `TestEffortNone_BudgetOverridesOff_OpenCodeRoutes_0098` is in `llmprovider/providers/effort_none_budget_0098_test.go`. Each case is a request with `Budget` 2000 and no `Effort`, under `WithReasoning{EffortNone}`. Responses (`gpt-5.5`) sends `reasoning.effort` `medium`. Chat (`glm-0098`) sends no `reasoning` and no `reasoning_effort`. Google (`gemini-2.5-flash`, budget facts) sends `thinkingBudget` 2000. It passes on the code as it stands, and takes its red from its plants.
+* **Plants.** `tools/plant.py` ran three, one per route, each restoring the inherited `none` in `resolve` for that route alone. It reported "all 3 plant(s) caught", each by its own line:
+  * `:71: responses, a budget, no effort: reasoning map[effort:none]; want effort medium, the route's default`
+  * `:82: chat, a budget, no effort: reasoning_effort none sent; want no reasoning setting`
+  * `:94: google, budget shape, a budget, no effort: thinkingConfig map[includeThoughts:true]; want thinkingBudget 2000`
+* **Docs checked.** `README.md`, `opencode.go`'s package doc and the CHANGELOG bullet already say what each route sends. The only follow-up left is the other providers' wires (MADR amendment 5).

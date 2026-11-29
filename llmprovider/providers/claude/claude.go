@@ -63,8 +63,12 @@
 //     facts state no toggle and list efforts: then adaptive thinking at the
 //     lowest effort listed, with a WarningEffortDegraded. With no thinking
 //     sent, a forced tool choice is sent as asked. EffortNone takes no
-//     Budget, WithReasoning's included. EffortMinimal is an effort, with
-//     the low budget, 1024, on the budget shape (0098-MADR EN21, EN22).
+//     Budget, WithReasoning's included. A request's Reasoning that names a
+//     Budget and no Effort does not inherit WithReasoning's EffortNone:
+//     thinking is sent, with the budget on a budget shape, and no effort
+//     (0098-MADR EN5). EffortMinimal is an
+//     effort, with the low budget, 1024, on the budget shape (0098-MADR
+//     EN21, EN22).
 //   - Reasoning's shape is the model's facts', else an enabled budget when
 //     Reasoning.Budget is set, else adaptive thinking, with the effort as
 //     output_config.effort (0062-MADR D2). An enabled budget is

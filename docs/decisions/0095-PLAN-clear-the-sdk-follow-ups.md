@@ -197,3 +197,10 @@ The owner's rulings are quoted in the MADR's fourth amendment. FU21 (ii) part (2
 ### 2026-11-27: FU24 measured; pass 1 finished
 
 FU24 ran once, on the owner's word, in this session, with the owner's new key (the coordinator's run; the result is in the MADR's fifth amendment): HTTP 200, the limit accepted, a `length` finish at 131,072 output tokens with 131,072 sent. The earlier cut at 128,000 with none sent is therefore what Kilo fills when no limit is sent, not the model. Checked against 0089-MADR DL65 and :972: the premise holds (Kilo keeps sending the discovered limit); no row changes. FU24 closed. The earlier 401s were the old key refused, as the SDK's own `kilo` provider's 401, classified as an auth failure, showed.
+
+### 2026-11-28: release prep for v1.35.0, the joint review's 0095 items
+
+**Deviation (2026-11-28), at the coordinator's instruction, base `b808763`.** Docs and one tools test; no production behaviour changes. The rest of the checklist is recorded in 0098-PLAN.
+
+* **FU13.** `CHANGELOG.md`'s FU13 bullet adds that `APIError.Limit.PerDay` is now true on every service whose error lists a per-day violation, past the 32nd violation too (`api_error.go:875`, `api_limit.go:147`). `api_error.go`'s comment on `apiErrorQuotaLimit` now says it bounds the kept `Limit.Quotas` list, and that every violation of a read entry is still checked for a per-day quota.
+* **FU20.** `tools/test_tools.py` gains `test_changed_record_with_no_marker_is_checked_under_rev`, the case for `claims.py:312`'s `not revs` branch: under `--changed --rev`, a changed record with no marker is checked, not passed over. Its plant drops `not revs and` from that line. `tools/plant.py` ran it on a scratch clone and caught it: `AssertionError: 0 != 1 : claims: …/record.md: no evidence index (no claims marker), passed over`. `tools/README.md`'s `claims.py` row documents the `--rev` exception. Its Tests section says how to run `test_tools` without `make`: from `tools/`, or with `-s tools`.

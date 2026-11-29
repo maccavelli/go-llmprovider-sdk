@@ -1261,6 +1261,17 @@ class TestClaims(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("--rev self=REV", out)
 
+    def test_changed_record_with_no_marker_is_checked_under_rev(self) -> None:
+        """0095-MADR FU20: --rev names the revisions a marker would, so under
+        --changed --rev a changed record with no marker is checked, not
+        passed over (claims.py's `not revs`)."""
+        rec = self.record(["| E1 | a findings table | `demo.go:3` | `not code` |"], marker="")
+        with mock.patch.object(claims, "changed_records", return_value=[rec]):
+            rc, out = self.claims("--changed", "--rev", f"self={self.rev}")
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("no evidence index", out)
+        self.assertIn("FAIL E1 demo.go:3", out)
+
     def plants(self, plants: list[dict]) -> tuple[int, str]:
         self.record(["| E1 | alpha | `demo.go:3` | `func Alpha() {}` |",
                      "| E2 | beta | `demo.go:5` | `func Beta() string` |"])

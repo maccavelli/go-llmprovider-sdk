@@ -55,8 +55,14 @@
 //     listed, with no summary at none on responses; the google route's
 //     budget shape sends no thinkingBudget. The messages route sends no
 //     thinking unless the facts state no toggle and list efforts. A model
-//     whose facts say it does not reason is sent nothing. EffortMinimal
-//     takes the low budget on a budget shape (0098-MADR).
+//     whose facts say it does not reason is sent nothing. On every route, a
+//     request's Reasoning that names a Budget and no Effort does not inherit
+//     WithReasoning's EffortNone (0098-MADR EN5): the messages route sends
+//     thinking, with the budget on a budget shape, the google route the
+//     budget on a budget shape, the
+//     responses route its default effort, medium, and the chat route no
+//     reasoning setting.
+//     EffortMinimal takes the low budget on a budget shape (0098-MADR).
 //   - Reasoning: the responses route takes an effort (medium when none is
 //     named); the messages and google routes take the effort or the budget,
 //     in the shape the model's facts give, else the request's: on the

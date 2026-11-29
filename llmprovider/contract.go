@@ -72,8 +72,8 @@ const (
 	// facts say it does not reason is sent no reasoning setting. With no
 	// facts it is sent as "none", and a refusal is learned as any effort's
 	// is, except on Grok, which then sends no reasoning setting. Kilo's
-	// reasoning route and Together always send what a nil Reasoning sends,
-	// and the Messages wire sends no thinking unless the facts say the model
+	// reasoning route and Together always send what a nil Reasoning, with no
+	// WithReasoning, sends, and the Messages wire sends no thinking unless the facts say the model
 	// cannot be off; each provider's package doc says what it sends. It
 	// takes no Budget.
 	EffortNone Effort = effortNone
@@ -107,8 +107,8 @@ func (e Effort) valid() bool {
 }
 
 // Reasoning requests extended reasoning with either an effort level or a
-// token budget. A nil *Reasoning on a Request sends no reasoning setting, so
-// the service's default applies, which is not off on every model (GPT-5.6
+// token budget. A nil *Reasoning on a Request, with no WithReasoning, sends
+// no reasoning setting, so the service's default applies, which is not off on every model (GPT-5.6
 // reasons at medium); EffortNone asks for the model's lowest setting
 // (0098-MADR). It is safe for concurrent use only while no goroutine changes
 // it.
@@ -237,9 +237,9 @@ type Request struct {
 	Tools []Tool
 	// ToolChoice says whether and how the model must call one of Tools.
 	ToolChoice ToolChoice
-	// Reasoning requests extended reasoning. Nil sends no reasoning setting,
-	// so the service's default applies; EffortNone asks for the model's
-	// lowest (0098-MADR).
+	// Reasoning requests extended reasoning. Nil, with no WithReasoning,
+	// sends no reasoning setting, so the service's default applies;
+	// EffortNone asks for the model's lowest (0098-MADR).
 	Reasoning *Reasoning
 	// MaxOutputTokens bounds the output, sent as given (the ChatGPT routes
 	// send none). Zero leaves it to the provider: WithMaxTokens' value, else

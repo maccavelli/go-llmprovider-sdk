@@ -19,6 +19,8 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+## [v1.35.0] - 2026-11-28
+
 ### Added
 
 - `Event.ItemKey`: within one stream, each text delta and the `EventItem` of
@@ -49,12 +51,23 @@ listed under **Removed** below.)*
 - `Reasoning.Effort` values `"none"` and `"minimal"`, which request
   validation and `WithReasoning` refused with `ErrInvalidRequest`, are now
   accepted and sent as above; `"none"` with a `Budget` is refused. A request
-  with no `Reasoning` is unchanged: it sends no reasoning setting, and the
-  service's default applies, which on GPT-5.6 is `medium`, not off. A
-  refusal that lists `none` or `minimal` now keeps them among the efforts
-  learned for the model, and a `WarningReasoningLearned`'s `Refused` may name
-  either. A `minimal` effort on a thinking-budget shape takes the `low`
-  budget, 1,024 tokens (0098-MADR).
+  with no `Reasoning` is unchanged: with no `WithReasoning`, it sends no
+  reasoning setting, and the service's default applies, which on GPT-5.6 is
+  `medium`, not off. A refusal that lists `none` or `minimal` now keeps them
+  among the efforts learned for the model, and a `WarningReasoningLearned`'s
+  `Refused` may name either. A `minimal` effort on a thinking-budget shape
+  takes the `low` budget, 1,024 tokens, held on the Messages wire to the
+  model's stated bounds (0098-MADR).
+- On `claude` and OpenCode's messages route, a request's `Reasoning` that
+  names a `Budget` and no `Effort` no longer inherits `WithReasoning`'s
+  `EffortNone`: thinking is sent, with the budget on a budget shape, and no
+  effort. OpenCode's other routes do not inherit it either: the google
+  route sends the budget on a budget shape, the responses route its default
+  effort, `medium`, and the chat route no reasoning setting. A request with
+  no `Reasoning` still inherits `EffortNone`, and an empty effort still
+  takes any other effort `WithReasoning` names (0098-MADR EN5). It is not
+  applied on the other providers' wires, where such a request still
+  inherits `EffortNone`; that is a recorded follow-up.
 - A Gemini refusal of a tool's schema, in the form the Interactions API
   sends (`Invalid schema in function tool '<name>'`, code
   `invalid_request`), is now `ErrToolSchemaRefused`, and the `gemini`
@@ -94,8 +107,9 @@ listed under **Removed** below.)*
   marked `incomplete`, no longer also drops an earlier whole call that takes
   no arguments: the incomplete call was the one cut (0095-MADR FU02).
 - A Gemini 429 whose quota details list a per-day violation after the 32nd
-  is now `ErrQuotaExhausted`; `Limit.Quotas` still keeps at most 32
-  (0095-MADR FU13).
+  is now `ErrQuotaExhausted`; `Limit.Quotas` still keeps at most 32. On
+  every service whose error lists a per-day violation, `APIError.Limit.PerDay`
+  is now true, past the 32nd violation too (0095-MADR FU13).
 - `auth.FileTokenStore.LoadClient` reports a client record that decodes but
   names a client id that is not printable text, such as bytes that were not
   UTF-8, as undecodable, so the plan sign-in replaces it with the client it
@@ -2039,7 +2053,8 @@ The release notes are in
   Phase 4), and released after the live identity gates of its Phase 8. From
   it on, `make api-check` fails on an incompatible change.
 
-[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.34.0...HEAD
+[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.0...HEAD
+[v1.35.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.34.0...v1.35.0
 [v1.34.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.33.0...v1.34.0
 [v1.33.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.32.0...v1.33.0
 [v1.32.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.31.0...v1.32.0

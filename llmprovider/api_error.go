@@ -126,9 +126,11 @@ const (
 	// leaves room for redaction to shorten what comes first (0028-MADR D-A10).
 	apiErrorRedactLimit = 2 << 10
 	// apiErrorDetailLimit bounds how many of an error's details entries are
-	// read, and apiErrorQuotaLimit how many quota violations in all: a body
-	// of up to 1 MiB can hold tens of thousands of each, which cost time and
-	// would be kept on the error (0084-MADR, ninth amendment, ST87).
+	// read, and apiErrorQuotaLimit how many quota violations are kept in
+	// Limit.Quotas: a body of up to 1 MiB can hold tens of thousands of each,
+	// which cost time and would be kept on the error (0084-MADR, ninth
+	// amendment, ST87). Every violation of a read entry is still checked for
+	// a per-day quota (0095-MADR FU13).
 	apiErrorDetailLimit = 32
 	apiErrorQuotaLimit  = 32
 )

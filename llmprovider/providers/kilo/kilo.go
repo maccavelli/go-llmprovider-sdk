@@ -44,7 +44,7 @@
 //     effort, none or the lowest listed, on reasoning_effort (0098-MADR
 //     EN19, EN20).
 //   - Reasoning takes an effort: Kilo's reasoning object {effort}, or
-//     {enabled: true} with none, when the model accepts "reasoning"; else
+//     {enabled: true} with no effort named, when the model accepts "reasoning"; else
 //     reasoning_effort (medium when no effort is named) when it accepts that. A Budget is
 //     not sent.
 //   - The effort, max included, in either field, is sent by the model's

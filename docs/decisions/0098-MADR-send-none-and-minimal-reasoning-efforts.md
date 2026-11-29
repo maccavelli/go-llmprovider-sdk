@@ -400,7 +400,7 @@ Additions only; the sections above are unchanged.
 | Row | Addition |
 | :--- | :--- |
 | EN19 | *(2026-11-28, the code review)* On OpenCode's chat route, the efforts come from the handed-in document itself, where models.dev's null reads as `""`. That `""` is read as `none`, as the facts path already reads it. The wording is unchanged; `TestEffortNone_Chat_0098` pins it, with a plant that restores the old reading. |
-| EN21 | *(2026-11-28, the coordinator's call)* "The lowest listed effort" is sent in the model's own shape, which the facts decide (0062-MADR D2). Where they give a budget, Claude is sent `enabled` with the low budget, 1,024, not adaptive thinking. `TestEffortNone_Fallback_0098` pins it. |
+| EN21 | *(2026-11-28, the coordinator's call)* "The lowest listed effort" is sent in the model's own shape, which the facts decide (0062-MADR D2). Where they give a budget, Claude is sent `enabled` with the low budget, 1,024, not adaptive thinking. `TestEffortNone_Fallback_0098` pins it. *(2026-11-28, release prep: the 1,024 is held to the model's stated bounds, as every enabled budget on the Messages wire is; E55.)* |
 | EN5 | *(2026-11-28, the code review; open)* Before 0098, a request's `Reasoning` fell back to `WithReasoning`'s field by field, on purpose (0015-PLAN Step 2). So a request with `{Budget: 2000}` under `WithReasoning{Effort: EffortNone}` merges to none with a budget of 2000, and the budget is then dropped. Which wins is put to the coordinator with three options; until then, EN5 is decided only for a request that names its own none. |
 
 ## Amendment 5 (2026-11-28): the owner's ruling on EN5
@@ -418,3 +418,22 @@ Quoted exactly: **"A request's budget overrides a default 'off' (Recommended)"**
 The other providers that merge an empty request effort with `WithReasoning`'s are `openai`, `chatcompat`, `grok`, `gemini`, `kilo`, `together`, `huggingface` and `ollama`. They send no budget, so a budget-only request under the option's `none` still sends `none` there. That is a **follow-up** outside this ruling's named scope (Claude and OpenCode). It is recorded, not built.
 
 Counts: every row decided; the record is `accepted`.
+
+## Amendment 6 (2026-11-28): release prep
+
+Additions only; the sections above are unchanged.
+
+* EN21's note in amendment 4 gains that the low budget is held to the model's stated bounds. Its evidence is E55, pinned at the marker's revision, where the bound already applied to every enabled budget.
+* EN5 on every OpenCode route: the row below.
+
+| Id | Claim | Where | Text |
+| :--- | :--- | :--- | :--- |
+| E55 | an enabled budget is held to the facts' bounds | `llmprovider/internal/wire/messages/messages.go:752` | `budget = max(budget, facts.BudgetMin)` |
+
+### EN5's scope on OpenCode (2026-11-28, the coordinator's reading of the owner's ruling)
+
+The owner's ruling, "A request's budget overrides a default 'off' (Recommended)", named OpenCode, not only its messages route. OpenCode's `effectiveReasoning` merges once for every route, which matches that reading. It is not a new decision.
+
+| Row | Input or state | Status | Outcome | Decided by | Test, and its plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| EN5 | OpenCode's responses, chat and google routes: a request's `Reasoning` names a `Budget` and no `Effort`, while `WithReasoning` names `EffortNone` | decided *(2026-11-28: the coordinator's reading of the owner's ruling)* | the request does not inherit the option's `none`, as on the messages route. The responses route sends its default effort, `medium`. The chat route sends no reasoning setting. The google route sends the request's budget as `thinkingBudget` on a budget shape | "A request's budget overrides a default 'off' (Recommended)" | `TestEffortNone_BudgetOverridesOff_OpenCodeRoutes_0098`. One plant per route restores the inherited `none`, and each is caught |

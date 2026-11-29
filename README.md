@@ -229,8 +229,9 @@ functions over any provider, and `Stream` streams from every one.
   `WithReasoningRefusals` passes back on the next start.
   `llmprovider.ProbeReasoning` finds a model's refusals before use, with one
   billed generation.
-  No `Reasoning` sends no reasoning setting, so the service's default
-  applies, which is not off on every model (GPT-5.6 reasons at `medium`).
+  No `Reasoning`, with no `WithReasoning`, sends no reasoning setting, so
+  the service's default applies, which is not off on every model (GPT-5.6
+  reasons at `medium`).
   `EffortNone` asks for the model's lowest setting: `none` where its facts
   list it, else the lowest effort they list, with a
   `WarningEffortDegraded`. Where a wire has no `none`, each provider's
@@ -241,6 +242,12 @@ functions over any provider, and `Stream` streams from every one.
   `EffortMinimal` asks for
   `minimal`, else the next effort up
   ([0098-MADR](docs/decisions/0098-MADR-send-none-and-minimal-reasoning-efforts.md)).
+  On Claude and OpenCode's messages route, a request's `Reasoning` that
+  names a `Budget` and no `Effort` does not inherit `WithReasoning`'s
+  `EffortNone`: thinking is sent, with the budget on a budget shape
+  (0098-MADR EN5). OpenCode's other routes do not inherit it either, as its
+  package doc says. On the other providers' wires such a request still
+  inherits `EffortNone`; that is a recorded follow-up.
   - A `Catalog`'s `Menu` holds every usable model with its facts, its rank
     and its caveats: deprecated, no tools, no text output, expiring, or
     failing at request. A caveat sinks a model and never removes it.
@@ -732,7 +739,7 @@ evolution rules, and how to pin it and read its schema and vectors.
 
 ## Status
 
-The current release is `v1.34.0`. The module requires Go 1.27.4.
+The current release is `v1.35.0`. The module requires Go 1.27.4.
 
 What each release changed, from `v1.0.0` on, is in
 [CHANGELOG.md](CHANGELOG.md); the six newest tags' GitHub Releases carry
