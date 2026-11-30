@@ -19,6 +19,8 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+## [v1.35.1] - 2026-11-29
+
 ### Changed
 
 - On `openai`, `chatcompat`, `grok`, `gemini`, `kilo`, `together`,
@@ -2080,7 +2082,8 @@ The release notes are in
   Phase 4), and released after the live identity gates of its Phase 8. From
   it on, `make api-check` fails on an incompatible change.
 
-[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.0...HEAD
+[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.1...HEAD
+[v1.35.1]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.0...v1.35.1
 [v1.35.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.34.0...v1.35.0
 [v1.34.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.33.0...v1.34.0
 [v1.33.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.32.0...v1.33.0

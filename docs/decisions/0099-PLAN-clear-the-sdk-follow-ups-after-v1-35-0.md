@@ -24,6 +24,8 @@ Associated MADR: [0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md](0099-MADR
 
 *(2026-11-29, approved. The owner's ruling, relayed by the coordinator from AskUserQuestion, quoted exactly: "Approve the plan and build now (Recommended)". The same prompt ruled F17's item timing, "Accept: only the item report waits (Recommended)", recorded as row F17a in MADR amendment 2. `tools/records.py status` set this PLAN `in-progress`. Build pass 1 covers Phases 1 and 2 and the release checks short of the tag. No tag, no push, nothing staged.)*
 
+*(2026-11-29, Phase 3 ruled. The owner's ruling, relayed by the coordinator from AskUserQuestion, quoted exactly: "v1.35.1 now (Recommended)", whose option text reads "A patch release by the repo's precedent for behaviour-only fixes; closes plan 0099." The version is **v1.35.1**. "Phase 3, release prep for v1.35.1" in the execution record carries the ruling's row and the steps up to the tag.)*
+
 ## Goal
 
 After this PLAN:
@@ -404,3 +406,58 @@ The owner committed the build as `4b6810b` (`fix(llmprovider): resolve post-v1.3
 E69 (F05, `README.md:283`) is pinned and indexed. 0099-MADR's marker gains `go-llmprovider-sdk=4b6810b` beside `self=c2dfd89`, as 0098-MADR amendment 7 did for `89b6242`: moving `self` itself to `4b6810b` fails 22 of the older rows, whose code lines the commit moved (checked, then reverted). The new row is `go-llmprovider-sdk:README.md:283`. `tools/claims.py` on the MADR with `--repo gobble-cli=<gitrepos>/go/gobble-cli --repo go-llmprovider-sdk=<this checkout>`: exit 0, 69 of 69 pass, E69 included. The open docs row of the Docs list above is closed.
 
 Not done: Phase 3, the release, which waits for the owner's word. This PLAN stays `in-progress`.
+
+### 2026-11-29: Phase 3, release prep for v1.35.1
+
+Base `b468122`, clean. The owner's ruling, relayed by the coordinator from AskUserQuestion, quoted exactly: "v1.35.1 now (Recommended)" (option text: "A patch release by the repo's precedent for behaviour-only fixes; closes plan 0099."). Docs and records only; no Go file changes. Nothing is staged, tagged or pushed. Scratch: `<scratch>/sdk-v1351/`. Passes of this phase: 1.
+
+| Condition | Outcome | Test |
+| :--- | :--- | :--- |
+| The next tag, after `4b6810b` (F14 and F17 change behaviour, no exported name; OQ1 (1) adds none) | `v1.35.1`, a patch, by the owner's "v1.35.1 now (Recommended)" | `tools/apidiff.py v1.35.0` prints no change, and `make api-check` reports 0 incompatible changes against `v1.35.0`; `make changelog-check` passes the date step |
+
+**What changed.**
+
+* **The date step (0094-MADR; R53).** `CHANGELOG.md`: `[Unreleased]`'s two entries, **Changed** (F14) and **Fixed** (F17), are now `## [v1.35.1] - 2026-11-29` under an empty `[Unreleased]`. The compare links are `v1.35.0...v1.35.1` and `v1.35.1...HEAD`. A scratch check (`freeze_check.py`) found `[v1.35.0]`'s section (6,008 bytes) and its link byte-identical to the `v1.35.0` tag's, and `[v1.35.1]`'s body byte-identical to `[Unreleased]`'s before the step.
+* **The heading's date.** `check_changelog.py` holds a tagged section's date to `git log -1 --format=%cs <tag>`: the committer date of the commit the tag names, in the committer's own offset. The heading reads 2026-11-29, so the owner's commit must carry a 2026-11-29 committer date, and the tag must name that commit. A commit made on another day needs the heading changed to that day before the tag.
+* **Version strings.** The module carries none in code: `git grep -F 1.35.0` outside the records and the changelog finds only `README.md:746`, which now reads "The current release is `v1.35.1`", as the v1.35.0 prep did at `89b6242`.
+* **The release notes.** No report file, as at v1.35.0. CI's `release` job makes the Release with `scripts/check_changelog.py --section v1.35.1 --repo maccavelli/go-llmprovider-sdk` as its notes. In the tree, before the tag, that command refuses (`v1.35.1's section links docs/decisions/0099-MADR-...md, which v1.35.1 lacks`), because the tag does not exist yet. On a tagged scratch clone it exits 0 with the section, 1,577 bytes, its two 0099-MADR links rewritten to `blob/v1.35.1/` (`notes-v1.35.1.md`).
+* **Not needed.** `tools/releasewindow.py`: `scripts/check_changelog.py` and its cases did not change (Rollout and Rollback). `docs/README.md`: no record is added and no status changes.
+
+**The changelog check, planted** (`date_plants.py`; each case a scratch clone with this change committed by `git commit-tree` at the given committer date and tagged `v1.35.1` there):
+
+| Case | Commit date (`%cs`) | Heading | Exit |
+| :--- | :--- | :--- | :--- |
+| clean | 2026-11-29 | 2026-11-29 | 0: `50 release section(s), 50 compared, ... 0 problem(s)` |
+| the commit lands a day late | 2026-11-30 | 2026-11-29 | 1: `line 22: v1.35.1 is dated 2026-11-29; its tag's commit is 2026-11-30` |
+| a wrong heading date | 2026-11-29 | 2026-11-28 | 1: `line 22: v1.35.1 is dated 2026-11-28; its tag's commit is 2026-11-29` |
+
+In the tree, before the tag, the section is the one newer than every tag, which the check does not date (0094-MADR RS5, RS33).
+
+**R53: keep six GitHub Releases.** The Releases are v1.35.0 to v1.30.0, six (`gh release list`, read-only). v1.35.1's makes seven, and v1.30.0's falls to seventh. Once v1.35.1's Release is published, the owner runs `gh release delete v1.30.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`, so the tag and its changelog section stay.
+
+**The owner's steps after the commit.**
+
+1. `git log -1 --format=%cs HEAD` prints `2026-11-29`. If not, the heading changes first.
+2. `git tag -a v1.35.1 -m v1.35.1 HEAD`, the form of `v1.35.0`'s annotated tag.
+3. `git push origin main`, then `git push origin v1.35.1`. The tag's CI run validates on three systems, and its `release` job creates the Release.
+4. Once that Release is published, the R53 deletion above.
+
+**The checks after the tag** (the coordinator's; each result is recorded here):
+
+* the tag's CI run: `gh run list --repo maccavelli/go-llmprovider-sdk --branch v1.35.1`, then `gh run view <id>`; validate on ubuntu, windows and macos, and `release`, all succeeded;
+* the Release: `gh release view v1.35.1 --repo maccavelli/go-llmprovider-sdk`, its notes the section; `gh release list` shows six, v1.35.1 to v1.31.0; `git ls-remote --tags origin v1.30.0` still lists the tag;
+* the module proxy: `go list -m github.com/maccavelli/go-llmprovider-sdk@v1.35.1`, run outside any module, prints the version (the same command for v1.35.0 does today);
+* `run-heavy -- python3 -B tools/consumer.py v1.35.1 --dependent <scratch>/gobble-cli-clean`, a fresh `git clone` of `<gitrepos>/go/gobble-cli` at its HEAD (amendment 1, B7);
+* `python3 -B tools/offline.py v1.35.1`;
+* then `tools/records.py status` sets this PLAN `complete`, every acceptance criterion met.
+
+**Gates** (each exit taken before any filter):
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| `tools/apidiff.py v1.35.0` | this Mac | 0, no change printed |
+| `make api-check changelog-check` | this Mac | 0: `against v1.35.0, 0 incompatible change(s)`; `50 release section(s), 49 compared, ... 0 problem(s)` |
+| `tools/claims.py` on 0099-MADR, `--repo go-llmprovider-sdk=<scratch clone>` `--repo gobble-cli=<scratch clone>` | this Mac | 0, 69 of 69 |
+| `make records-check changelog-check links-check markdownlint`; `tools/recordlint.py --changed` | this Mac | 0: 209 records, 0 problems; 50 sections, 0 problems; 1,642 links, 0 problems; 14 files, 0 issues; no rule rose |
+| `tools/denyscan.py --changed`; the redact dry run (the three files are tracked, so intent-to-add marks none) | a scratch clone | 0, 0 hits in 3 files; "would edit 0". With a home path planted: exit 1, 2 hits; "would edit 1" |
+| The full gate, as a split run: (1) `run-heavy -- python3 -B tools/gate.py`; (2) after `curl -sS -m 20 https://proxy.golang.org/` returned 200 (exit 0), `run-heavy -- make gate-selftest` on a scratch clone with this change | this Mac; (1) its own clone, (2) a scratch clone | (1) 1, "gate: 29 of 30 passed": every other check rc=0. `gate-selftest`'s `test_api_check_incompatible_change` got exit 2, not 1, because `go run golang.org/x/exp/cmd/apidiff@...` could not reach `proxy.golang.org` (`dial tcp ...:443: i/o timeout`). This change touches no Go file and no script. (2) 0, "Ran 106 tests ... OK". The coordinator directed the split run. The full gate did not run again |
