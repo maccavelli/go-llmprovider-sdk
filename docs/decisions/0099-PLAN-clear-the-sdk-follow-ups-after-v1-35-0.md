@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-29
 associated-madr: "0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md"
 decision-makers: repository owner
@@ -461,3 +461,26 @@ In the tree, before the tag, the section is the one newer than every tag, which 
 | `make records-check changelog-check links-check markdownlint`; `tools/recordlint.py --changed` | this Mac | 0: 209 records, 0 problems; 50 sections, 0 problems; 1,642 links, 0 problems; 14 files, 0 issues; no rule rose |
 | `tools/denyscan.py --changed`; the redact dry run (the three files are tracked, so intent-to-add marks none) | a scratch clone | 0, 0 hits in 3 files; "would edit 0". With a home path planted: exit 1, 2 hits; "would edit 1" |
 | The full gate, as a split run: (1) `run-heavy -- python3 -B tools/gate.py`; (2) after `curl -sS -m 20 https://proxy.golang.org/` returned 200 (exit 0), `run-heavy -- make gate-selftest` on a scratch clone with this change | this Mac; (1) its own clone, (2) a scratch clone | (1) 1, "gate: 29 of 30 passed": every other check rc=0. `gate-selftest`'s `test_api_check_incompatible_change` got exit 2, not 1, because `go run golang.org/x/exp/cmd/apidiff@...` could not reach `proxy.golang.org` (`dial tcp ...:443: i/o timeout`). This change touches no Go file and no script. (2) 0, "Ran 106 tests ... OK". The coordinator directed the split run. The full gate did not run again |
+
+### 2026-11-29: Phase 3, the release and the checks after the tag
+
+The owner committed the release prep as `2e1c811` (`chore(release): prepare v1.35.1 release`), with committer date 2026-11-29 (`git log -1 --format=%cs v1.35.1`). The owner then pushed the annotated tag `v1.35.1`, which names `2e1c811`. So the heading `## [v1.35.1] - 2026-11-29` matches its tag's commit date.
+
+| Check | Result |
+| :--- | :--- |
+| the tag's CI run, 46327815880 | conclusion success, for `v1.35.1` at `2e1c811`: validate passed, and the `release` job published the Release |
+| the Release | `gh release view v1.35.1`: not a draft, not a prerelease, published 2026-11-30T00:26:12Z (the 2026-11-29 evening, local) |
+| R53, keep six | the owner ran `gh release delete v1.30.0 --repo maccavelli/go-llmprovider-sdk --yes`. `gh release list` shows six, v1.35.1 to v1.31.0, and the `v1.30.0` tag stays on origin |
+| the module proxy | `go list -m github.com/maccavelli/go-llmprovider-sdk@v1.35.1`, run outside any module, printed `v1.35.1` |
+| `run-heavy -- python3 -B tools/consumer.py v1.35.1 --dependent <scratch>/sdk-v1351/gobble-cli-clean` | exit 0, "consumer: every step passed". The dependent was a fresh clone of gobble-cli at its HEAD (amendment 1, B7). The coordinator ran it |
+| `python3 -B tools/offline.py v1.35.1` | this Mac: exit 0, "offline: every step passed". Its plant was caught: `FAIL: the counting transport saw 1 request(s), want 0` |
+
+**Closing.** Every Goal item holds:
+
+* every MADR row is closed, built, or ruled and built;
+* each owning record carries its dated line;
+* the rows to strike from the fleet list, each with its evidence, go to the coordinator in the hand-backs (MADR D3; the list sits outside git).
+
+Every Verification item has its result: Phases 0 to 2 in the entries above, and the code review's READY in pass 3. Each step of Phase 3 that Rollout and Rollback lists is recorded here. `tools/records.py status` sets this PLAN `complete`.
+
+Still open, recorded and not built: the interleaved-blocks follow-up on Messages (MADR amendment 3).
