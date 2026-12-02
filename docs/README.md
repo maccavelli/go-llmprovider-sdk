@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-209 records. Cite them by full filename.
+211 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -219,6 +219,8 @@ documents a reader follows to do something.
 | 0098 | PLAN | [Implement: Send None and Minimal Reasoning Efforts](decisions/0098-PLAN-send-none-and-minimal-reasoning-efforts.md) | complete |
 | 0099 | MADR | [Clear the SDK Follow-ups Left After v1.35.0: Close What Landed, Build the Mechanical Ones, Put Three Behaviour Questions to the Owner](decisions/0099-MADR-clear-the-sdk-follow-ups-after-v1-35-0.md) | accepted |
 | 0099 | PLAN | [Implement: Clear the SDK Follow-ups Left After v1.35.0](decisions/0099-PLAN-clear-the-sdk-follow-ups-after-v1-35-0.md) | complete |
+| 0100 | MADR | [Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota](decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md) | accepted |
+| 0100 | PLAN | [Implement: Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota](decisions/0100-PLAN-nested-stream-errors-and-session-aware-openai-listing.md) | in-progress |
 
 ## I want to…
 

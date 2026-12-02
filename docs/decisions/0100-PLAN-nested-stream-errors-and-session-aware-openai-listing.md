@@ -1,0 +1,210 @@
+---
+status: in-progress
+date: 2026-12-01
+associated-madr: "0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md"
+decision-makers: repository owner
+---
+
+<!-- markdownlint-disable MD013 MD024 -->
+
+# Implement: Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota
+
+Associated MADR: [0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md](0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
+
+*(2026-12-01, second draft, before any commit: Phases 4 and 5 are added for the owner's rulings on the live check and on Grok. The release becomes Phase 6, gated on the owner's two live verdicts. Phase 3 gains D6's key, SL6b, SL9b, SL13b and SL23 to SL25.)*
+
+*(2026-12-01, approved. The owner's ruling, relayed by the coordinator, quoted exactly: "Approve; build phases 0–5 (Recommended)" (option text: "Each phase gated and committed as it passes; phase 6 waits for your live-check results."). OQ4 is ruled "Nothing xAI-specific until the capture (Recommended)", so Phase 5 step 5.4 waits for the owner's capture. Each phase hands back to the coordinator, who gates and commits it before the next starts. Plants run through go-shared's `plant.py` at `9b49120` from a clean clone, or this repository's `tools/plant.py`.)*
+
+## Goal
+
+* Build the MADR's decided rows (NE1 to NE11, SL1 to SL17, SL23 to SL25, LC1 to LC4, GQ1, GQ3's and GQ4's decided cases, GQ5 to GQ8), each with its test and its plant.
+* Hold the tag until the owner reports both live checks at `verdict pass` (RL4).
+* Release v1.35.2 (RL1 to RL3), and hand gobble-cli a tag to pin.
+* Give the owner the Grok probe and its command; build OQ4's rows as ruled.
+
+## Scope
+
+In scope:
+
+* `llmprovider/internal/wire/responses/responses.go` (D1);
+* `llmprovider/internal/chatgpt/chatgpt.go`, which gains `CatalogModel`, `PlanSlugs`, `CodexSlugs`, `ErrPlanListedNone` and `ErrCodexListedNone` (D2);
+* `llmprovider/providers/openai/chatgpt_listing.go`, which calls them (D2);
+* in `llmprovider/catalog/`, `discovery.go`, `listing_cache.go`, `lookup.go`, `limits.go` (its key only) and the private `config` (D2 to D4, D6);
+* `llmprovider/live_checks_test.go`, `llmprovider/live_twins_test.go` and a new live test file (D7);
+* `llmprovider/providers/grok`'s tests (GQ1, GQ3, GQ4);
+* `tools/grokprobe.py`, its tests in `tools/test_tools.py`, and its row in `tools/README.md` (D9);
+* the tests and fixtures the rows name;
+* the docs each phase lists;
+* `CHANGELOG.md` and `README.md:746` for the release.
+
+No exported name of the module is added, changed or removed (R55). The internal names are added to `internal/chatgpt` for two callers:
+
+* `catalog`'s `fetchOpenAIUsable`;
+* `providers/openai`'s `listPlan` and `listChatGPT`.
+
+Out of scope: the MADR's SL18 to SL22, `ListRaw`, the wizard, and gobble-cli, which follows under its own record. OQ4's rows (GQ2, GQ3's second case, GQ4's body field) are built only once ruled.
+
+## Rules for Every Phase
+
+* **Re-ground first.** Each phase starts with `python3 -B tools/claims.py docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md --rev self=<phase base>` and reads each line the phase's rows cite. A line that moved with its text unchanged is recorded. A line whose text changed is a stop.
+* **Red, then green.** A row that changes behaviour has a test that fails at `a100a97` on its assertion, not on a build error: `tools/redgreen.py SPEC.json --expect fail --rev a100a97`. A guard (the MADR's list) and a test of a new internal name take their red from their plant.
+* **Plants.** Each plant is one production change on a scratch clone, made through `tools/plant.py`, run alone, and caught by its own row's test. The failing line is quoted in the execution record. Nothing is planted in the tree. The overlaps the MADR names are expected; any other overlap is recorded.
+* **Fixtures.** NE1's fixture is issue #14's two events, verbatim. SL1's is synthetic: the issue gives only the count, 12 entries with 10 visible, and the first slug, `gpt-6.2-sol`. Every other fixture is made up. Each is redacted to the repository's rule (`AGENTS.md`, "Recorded fixtures"): no token, account id, user id, e-mail or URL with an identifier. `make fixtures-check` passes.
+* **Heavy runs, one at a time per host.** These are `go test ./...`, any `-race`, `make pre-add-check`, `make tools-test` and `tools/gate.py`. Each runs as `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- <command>` on this Mac. The Linux race run goes through `~/.agents/skills/available-dev-hosts/scripts/run-on-host --need linux --race -- <command>`, and a fallback to this Mac does not count for Linux.
+* **Live runs.** No agent runs a live test or the probe: the sign-ins and the stored sessions are the owner's. Agents run only the offline twins and the probe's tests.
+* **Output.** Long output goes to a scratch file under `<scratch>/sdk-0100/`, and each exit code is captured before any filter.
+* **Staging.** The coordinator stages; the owner commits, tags and pushes. No commit, stash, checkout, restore, reset or clean in the tree.
+* **Stops.** Each stop comes with evidence and three options, the recommended first, none a workaround. A stop is any of these:
+  * a cited line changed;
+  * an existing test, golden or fixture needs a change no row names;
+  * an exported name changes;
+  * a row cannot be met as written;
+  * a lint finding can be fixed only by a suppression;
+  * the same step fails twice;
+  * a phase needs a third build pass.
+
+## Implementation Steps
+
+### Phase 0: the records
+
+1. Write this pair. Index both with `python3 -B tools/records.py add` on the two files. Check the MADR with `tools/claims.py`, which must pass 49 of 49 at `self=a100a97 gobble-cli=83f4f1f`.
+2. Run the gates on copies:
+   * `run-heavy -- python3 -B tools/gate.py --markdown --out <scratch>/sdk-0100/gate-md`;
+   * `tools/denyscan.py --changed` and `python3 ~/.global-git-hooks/github-disclosure.py redact` (a dry run), on a scratch clone with the records marked intent-to-add there.
+   * Each gate is seen failing once on a planted fault in a scratch copy: an index status mismatched, a record lint fault, a claims row made false, a real home path.
+3. Put OQ4 to the owner, with its three options, recommended first. Record the answer, quoted exactly with its label, as a dated MADR amendment. Then `tools/records.py status` sets the MADR `accepted`, and on the owner's approval this PLAN `in-progress`.
+
+4. *(2026-12-01, deviation: the markdown gate failed `gate-selftest`, because `scripts/test_gates.py:372` expects `--next` to print the literal `0100`. The owner ruled "Fix the test to plant 9998 and expect 9999 (Recommended)"; MADR amendment 2, row RL5.)* Change `test_records_check_record_outside_its_directories` to plant `docs/guides/9998-MADR-stray-record.md` and expect `9999`. Its plant is `--next` made to skip `docs/guides/`, run on a scratch copy. Rerun the markdown gate on a scratch clone holding the records and the fix. It lands as its own commit, right after the records commit and before any push.
+
+Exit: no blocker; records-check, markdownlint, claims and the identifier scan exit 0; the markdown gate passes 11 of 11; each gate's plant was caught.
+
+### Phase 1: the nested error event (D1)
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 1.1 | NE1, NE10 | Fixture `llmprovider/internal/wire/responses/testdata/nested-error-0100/plan-usage-limit.sse`. It holds issue #14's two events verbatim, `event:` lines included, with `response.failed`'s `response` cut to its `error` object (the issue elides the rest) | `TestReadStream_NestedErrorEvent_0100`: `errors.Is(err, ErrQuotaExhausted)`, `Retryable()` false, `Code`, `Message`, `res == nil`. `TestEvents_NestedErrorEvent_0100`: the same error, no `EventDone`. Red at the base: `provider unavailable`, code "" | NE1: the nested branch removed |
+| 1.2 | NE2, NE9 | none beyond 1.3 | `TestReadStream_NestedErrorMatchesFailed_0100`. For each nested object (`server_error`; `rate_limit_exceeded` with "try again in 11.054s"; `subscription_sharing_user_not_eligible`; a quota error with `resets_at`) and each provider (`openai`, `grok`, `opencode-zen`, a chatcompat id), the `*APIError` of `{"type":"error","error":X}` matches that of `{"type":"response.failed","response":{"error":X}}`. `Kind`, `Code`, `Message`, `Retryable()` and `ResetAt` are equal. `RetryAfter` is above zero in both, and the two differ by at most 1 s. Red at the base on every case | NE2: raw passed as the whole payload. NE9: the branch gated on `provider == "openai"` |
+| 1.3 | NE1 to NE9, NE11 | `streamEvent` gains `Error json.RawMessage` with tag `error`. A helper, `nestedError(raw) *responseError`, returns nil unless all of these hold: the trimmed raw starts with `{`, it decodes as `responseError` without error, and it has a non-empty `Code`, `Type` or `Message`. `case "error":` calls `failed(provider, e)` when the helper's result is non-nil, and otherwise keeps `:803`'s call. The comment at `:668` and `Events`' and `ReadStream`'s doc comments name 0100-MADR D1 | NE3: `TestReadStream_FlatErrorEventUnchanged_0100`, the issue's probe line and a flat event with `resets_at` (`ResetAt` asserted); the existing F39 and W14 tests stay green. NE4 to NE8 and NE11: `TestReadStream_ErrorEventShapes_0100` with cases `null`, `string`, `empty-object`, `both`, `neither` and `numeric-code` | NE3: the flat path's raw dropped (`payload` to nil); only NE3's `resets_at` case may fail. NE4: `null` taken as nested. NE5: the member typed `*responseError`. NE6: any object taken as nested. NE7: the top-level fields preferred. NE8: the empty case sent to `failed(provider, nil)`. NE11: the helper's decode error returned as the stream's |
+| 1.4 | NE1 | `CHANGELOG.md` `[Unreleased]`, **Fixed**: the Responses wire classifies a stream `error` event whose error is nested, as a ChatGPT plan session sends, as it classifies `response.failed`, so a spent plan limit is `ErrQuotaExhausted` with its code and message; the flat form is unchanged (0100-MADR D1) | `make changelog-check` | none |
+
+Exit: no blocker; NE1 to NE11 tested; the ten plants caught, NE3's by its `resets_at` case alone; Phase 1's gates (Verification) exit 0.
+
+### Phase 2: one session parser (D2, SL16)
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 2.1 | SL16, SL6, SL6b | `internal/chatgpt` gains `CatalogModel` (slug, visibility, priority, `supported_in_api`), `PlanSlugs([]CatalogModel) ([]string, error)` and `CodexSlugs([]CatalogModel) ([]string, error)`. It also gains `ErrPlanListedNone` and `ErrCodexListedNone`, whose texts are today's, wrapping `llmprovider.ErrIncomplete`. The logic of `listPlan`'s loop, `rankChatGPTModels` and `chatGPTCatalogModelListed` is moved, not rewritten. `PlanSlugs(nil)` is `no "models" array`. The doc comments cite 0043-MADR D5, 0008-MADR D11 and 0100-MADR D3 | `TestPlanSlugs_0100`: list only, order, once each, nil, empty, none visible, an empty visibility excluded, and `ErrPlanListedNone`'s `Error()` exactly `llmprovider: incomplete response: model listing: the plan catalog listed no models`. `TestCodexSlugs_0100`: priority, then order; empty and `list` kept; `supported_in_api` false dropped; `ErrCodexListedNone`. Red from the plants: the names are new | `PlanSlugs` keeps an empty visibility; `CodexSlugs` ignores priority |
+| 2.2 | SL16 | `providers/openai/chatgpt_listing.go`'s `listPlan` and `listChatGPT` call them. `chatGPTCatalogModel` becomes `chatgpt.CatalogModel`; `fetchCatalog` and its 8 MiB bound stay | existing `TestPlan_Listing_0043` and the `chatgpt_listing*` tests, unchanged and green; `tools/goldendiff.py --rev <phase base>` finds 0 findings | none: a move |
+| 2.3 | SL16 | `docs/architecture.md:189`'s `internal/chatgpt` row names the additions | `make docs-check links-check` | none |
+
+Exit: no blocker; SL16 tested; two plants caught; no provider test or golden changed.
+
+### Phase 3: the session-aware listing and its key (D2 to D4, D6)
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 3.1 | SL1, SL13 | Fixture `llmprovider/catalog/testdata/session-listing-0100/plan-models.json`, synthetic: 12 entries of `slug` and `visibility`, 10 `list` and 2 `hide`, `gpt-6.2-sol` first. The issue gives only the count and that slug; the others are made up. A case adds a slug holding `\u001b` | `TestList_PlanSession_0100`: live, `ListLive`, `Err` nil, `Usable` the 10 in order; one `GET /models`, bearer only, no query, no `originator` or `ChatGPT-Account-Id`. `/control`: the slug is dropped. Red at the base: static, `Err` nil | SL1: `fetchOpenAIUsable` not session-aware. SL13: the session branch returns outside `fetchListing` |
+| 3.2 | SL2, SL3, SL14 | A helper, `withSession(cfg, id, src) config`, sets the private session kind, account and `src` when `id` is OpenAI and `chatgpt.IsSession` or `chatgpt.IsPlanSession` holds. `listAndRecord`, `CachedModel`, `listingModel` and `discoverService` call it. `fetchOpenAIUsable` sends `chatgpt.PlanModelsRequest` or `chatgpt.ModelsRequestAs` at the MADR's bases, classifies with `ClassifyHTTPError`, reads `models` with `decodeLimited` (an error wrapped `ErrIncomplete`), and calls `PlanSlugs` or `CodexSlugs` | `TestList_ChatGPTSession_0100`, with `chatGPTSession()` (`raw_0041_test.go:106`) and a `/vendor` case, a `VendorCLISession` over a temporary `auth.json` holding placeholder values. `TestList_SessionDefaultBase_0100`, through a recording `RoundTripper` that answers in-process and dials nothing. Red at the base | SL2: the ChatGPT session sent the plan request. SL3: the kind read from `*auth.OAuthSession` alone. SL14: the ChatGPT default base set to `openAIListingBase` |
+| 3.3 | SL15, SL24, SL25, SL9b | `listingKeyFor`, for a session: `credential` is `transport.Fingerprint` of the kind and account, or of the token when no account is known; `baseURL` is the base the session reads | `TestList_SessionCacheKey_0100/{key-and-session,same-account,other-account,no-account}`. `TestListingKey_SessionBase_0100` (internal). `TestList_SessionTransient_0100/rotated`. Existing `TestDiscover_ReadsSurviveRefresh_0089` stays green. Red at the base: `same-account` and `rotated` | SL15: the session kind dropped. SL24: the account dropped. SL25: the ChatGPT key base left at `openAIListingBase`. SL9b: the credential the token's fingerprint |
+| 3.4 | SL4 | the API-key branch unchanged | `TestList_APIKeyUnchanged_0100`: a body with both `data` and `models` under a static key reads `data`, name-filtered. A guard | an API key routed to the plan parse |
+| 3.5 | SL5, SL6, SL6b, SL8, SL9, SL13b | `listingResult.catalog`, for a session: D3's three outcomes. `ErrPlanListedNone` and `ErrCodexListedNone` give the valid empty listing. A listing whose every slug `withoutControl` dropped gives `ErrIncomplete` `model listing: every listed slug holds a control character`. Any other error gives empty views with `Err` | `TestList_SessionUnusableReply_0100`: a `data` body, `"models": null`, over the page bound, not JSON, `/all-control`, and `/not-eligible` (a 403, `ErrNotPermitted`). `TestList_SessionListsNothing_0100`: none visible and `[]` give live, `ListLive`, `Err` nil, empty; the same body through `PlanSlugs` gives `ErrPlanListedNone`'s exact text; `/chatgpt`. `TestList_SessionTransient_0100/{cache,last-good,none}`. Red at the base | SL5: the static catalog substituted. SL6: the listed-none error returned as `Err`. SL6b: only the plan's listed-none error recognised. SL9: the last good listing skipped. SL13b: the all-control check removed |
+| 3.6 | SL7 | none beyond 3.2 | `TestList_SessionRenewsOnce_0100`: one case per kind, with a fake `InvalidatingSource` whose first token gets 401. Red at the base | the reply wrapped as a plain error, not classified |
+| 3.7 | SL10, SL11, SL12 | `buildListing`: for a session, `metadataCurate`'s fallback is the session's order (`listlimit.Cut(usable, limit)`), not `curateOpenAI`; no `filterIDs` | `TestList_SessionRanking_0100`, with a document handed in with `catalog.WithMetadata` whose OpenAI section covers none of the slugs, under the three profiles, with no limit and `WithLimit(6)`. `/partial`: two slugs covered, the fixture ordered so that id order and listing order differ. `/unfiltered`: `codex-sol-mini` kept. Red at the base (static) | SL10: the fallback `curateOpenAI`. SL11: the fill sorted by id. SL12: `filterIDs(isUsableOpenAIChatModel)` applied |
+| 3.8 | SL23 | none beyond 3.2 and 3.3 | `TestLookupModel_Session_0100`: `LookupModel` on a plan session sends one plan request and returns the document's facts with `err` nil. `CachedModel` called twice, with the background fetch awaited between, sends one request. Red at the base (the `data` request) | `CachedModel`'s key computed without the session |
+| 3.9 | SL17 | Docs. `List`'s doc (`discovery.go:194` to `:229`) and `Catalog.Err`'s (`:145` to `:149`) state D3's three outcomes, that a session never gets the static ids, and D6's key. `docs/architecture.md`'s listing paragraph (`:270` to `:284`) and `README.md`'s listing bullet (`:208`) say the same. `CHANGELOG.md` `[Unreleased]`, **Fixed**: `catalog.List`, `LookupModel` and `CachedModel` list a ChatGPT plan or ChatGPT session from the session's own catalog. A valid empty listing is live and empty; a failed one is empty with its reason in `Err`, never the static catalog. A session's listing is kept across a token refresh (0100-MADR D2, D3, D6) | a claims row in the MADR's index for the new `Catalog.Err` sentence, pinned at the build commit; `make docs-check links-check markdownlint changelog-check` | that row planted false, caught by `tools/claims.py --plants` |
+
+Exit: no blocker; SL1 to SL17 and SL23 to SL25 tested; every plant caught; `tools/apidiff.py v1.35.1` prints no change.
+
+Docs rows to return (`path:line — fixed` or `— open: <reason>`): `llmprovider/catalog/discovery.go` (`List`, `Catalog.Err`), `docs/architecture.md` (the listing paragraph and the `internal/chatgpt` row), `README.md` (the listing bullet), `CHANGELOG.md`. Search `AGENTS.md`, `docs/guides/` and `tools/README.md` too.
+
+### Phase 4: the live check and its twin (D7)
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 4.1 | LC3, LC4 | `checkCatalogList(ctx, t testing.TB, src, out io.Writer)` in `llmprovider/live_checks_test.go`, as D7 says. It writes allowlisted lines (`kind`, `live`, `source`, `err_kind`, `usable`, `recommended`, `raw`, `subset`, `verdict`) and never an id, token, URL or model id | `TestCatalogListTwin_0100` in `live_twins_test.go`, against a fake plan server: a good listing passes; a 503 makes the check fail on a recording `testing.TB`. `/redacted`: the fake session's token and account id appear nowhere in `out`. Red from the plants: the check is new | LC3: the `Live` assertion dropped. LC4: the account id written in the `kind` line |
+| 4.2 | LC1, LC2 | `llmprovider/live_0100_catalog_test.go`, `//go:build live_gateways`: `TestLive_SessionCatalogList_0100`, switched on by `LLMPROVIDER_LIVE_0100` (`plan` or `chatgpt`; anything else skips). `chatgpt` uses `liveChatGPTSession`; `plan` signs in as `TestLive_ChatGPTPlan` does and revokes at cleanup. It writes `tmp/live-0100/<kind>.txt` through `checkCatalogList`, and logs only the sign-in URL | `go vet -tags live_gateways ./...`; `make tables-check` (the variable is named by this record, whose number it carries) | caught on the twin (4.1) |
+
+The owner's two commands, run from the repository root after Phase 4 is committed. Each prints nothing secret; the plan run prints the sign-in URL. Each result file's last line is the verdict:
+
+```bash
+# ChatGPT session: needs the Codex CLI signed in (~/.codex/auth.json, or $CODEX_HOME). No sign-in, no generation.
+mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_0100=chatgpt go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 5m > /dev/null; tail -n 1 tmp/live-0100/chatgpt.txt
+
+# ChatGPT plan session: open the URL it prints and sign in within ten minutes; the session is revoked at the end.
+mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_0100=plan go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 15m 2>&1 | grep -F 'open this URL'; tail -n 1 tmp/live-0100/plan.txt
+```
+
+The owner reports each `tail` line, `verdict pass` or `verdict fail`, and nothing else. A `fail` is a stop: the coordinator reads the file's allowlisted lines with the owner's consent and brings three options.
+
+Exit: no blocker; LC3 and LC4 tested; two plants caught; the commands checked on a scratch clone with `LLMPROVIDER_LIVE_0100` unset, where the test must skip.
+
+### Phase 5: Grok's documented rows and the probe (D8, D9)
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 5.1 | GQ1, GQ3, GQ4 | none: guards of the module's rules on xAI's documented statuses | `TestGrok_Quota402_0100` (`providers/grok`): a 402 with an xAI-shaped body gives terminal `ErrQuotaExhausted` with its message. `TestGrok_RateLimit429_0100`: a 429 that names no quota is retryable `ErrRateLimited`; `/retry-after`: `Retry-After: 7` sets `RetryAfter` and `ResetAt` | GQ1: the 402 row excluded for `grok`. GQ3: the 429 row made terminal for `grok`. GQ4: the header ignored for `grok` |
+| 5.2 | GQ5 to GQ8 | `tools/grokprobe.py`, as D9 says. Its functions are `load_session`, `redact`, `probe` and `main`, each testable. It writes only through `redact`, uses `urllib.request` with an argument list, and has no shell, `eval` or third-party import | `TestGrokProbe` in `tools/test_tools.py`: `test_redaction` (GQ5), `test_end_to_end` against a loopback `http.server` (GQ6), `test_refuses_stale_session` (GQ7) and `test_sources` (GQ8). Red from the plants: the script is new | GQ5: the name-based rule disabled. GQ6: the token-substring rule disabled. GQ7: the expiry check removed. GQ8: the `FileTokenStore` reader takes `expires` |
+| 5.3 | GQ5 to GQ8 | `tools/README.md` gains `grokprobe.py`'s row; `AGENTS.md`'s "Tools" list gains one line. The probe reads a stored session and writes only redacted fields to `tmp/` | `make tools-test docs-check markdownlint links-check` | none |
+| 5.4 | GQ2 to GQ4 | OQ4's ruling, built as ruled: under option 1, after the owner's capture, the fixture cut from `tmp/grokprobe-0100/result.json`, a dated MADR amendment deciding the rows, and their tests, red at the base | per the amendment | per the amendment |
+
+The owner's probe command, run when the Grok quota is spent. First let gobble use Grok once, so its stored session is fresh; the probe never refreshes. It prints the result file's path and the HTTP status only:
+
+```bash
+python3 -B tools/grokprobe.py --gobble-auth "${XDG_CONFIG_HOME:-$HOME/.config}/gobble/auth.json"
+```
+
+The owner sends `tmp/grokprobe-0100/result.json`, which holds no token, account id or other identifier. Before a fixture is cut from it, `tools/denyscan.py` and `make fixtures-check` run on a scratch copy.
+
+Exit: no blocker; GQ1, GQ3's and GQ4's decided cases and GQ5 to GQ8 tested; seven plants caught; `make tools-test` exit 0.
+
+### Phase 6: release v1.35.2 (RL1 to RL4)
+
+Runs after Phases 1 to 5 are committed and reviewed, and after the owner reports both Phase 4 verdicts as `verdict pass` (RL4). OQ4's rows are in it only if built before then (MADR D5). The steps are listed under "Rollout and Rollback".
+
+## Verification
+
+**Phase 0** (this Mac): `tools/claims.py` on the MADR; `run-heavy -- python3 -B tools/gate.py --markdown`; the identifier scan and the redact dry run on a scratch clone; each gate seen failing on its plant.
+
+**Phases 1 to 5**, each:
+
+* `run-heavy -- make pre-add-check FILES="<changed Go files>"`;
+* `run-heavy -- go test -count=1 ./...` on this Mac;
+* `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` on the Linux machine, not a fallback;
+* `go vet -tags live_gateways ./...`;
+* `run-heavy -- make tools-test` (Phase 5);
+* `make fixtures-check records-check changelog-check tables-check`;
+* `run-heavy -- python3 -B tools/gate.py`, the full gate, on its own scratch clone;
+* `tools/plant.py` per plant; `tools/redgreen.py --expect fail --rev a100a97` for the red tests, and `--expect pass` in the tree;
+* `tools/claims.py --changed`, `tools/recordlint.py --changed`, `tools/denyscan.py --changed`, and the redact dry run.
+
+**Review.** An independent `code-reviewer` review of Phases 1 to 5 finds no blocker.
+
+## Rollout and Rollback
+
+**The changelog freeze (0094-MADR; R53).**
+
+* `[v1.35.1]` and every earlier section, with its compare link, are frozen, and `make changelog-check` fails an edit.
+* Every entry goes under `[Unreleased]`.
+* The date step turns `[Unreleased]` into `## [v1.35.2] - <date>` under a new empty `[Unreleased]`, with the compare links `v1.35.1...v1.35.2` and `v1.35.2...HEAD`. A scratch check shows `[v1.35.1]`'s body and link byte-identical to the `v1.35.1` tag's.
+* The heading's date must equal `git log -1 --format=%cs` of the commit the tag names. A commit on another day changes the heading first.
+* `README.md:746` reads "The current release is `v1.35.2`".
+* `tools/releasewindow.py` runs only if `scripts/check_changelog.py` or its cases change; nothing here changes them.
+* `scripts/check_changelog.py --section v1.35.2 --repo maccavelli/go-llmprovider-sdk` exits 0 on a tagged scratch clone. It names the section's record links rewritten to `blob/v1.35.2/`.
+
+**The tag's gate (RL4).** No tag until the owner has reported both Phase 4 verdicts as `verdict pass`, each recorded in the execution record with its date.
+
+**The owner's steps.** Commit the prep. Run `git tag -a v1.35.2 -m v1.35.2 HEAD`. Push `main`, then the tag; the tag's CI validates on three systems and its `release` job publishes the Release. Then run `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`.
+
+**The checks after the tag**, each recorded here:
+
+* the tag's CI run and its Release (`gh run list`, `gh release view v1.35.2`); `gh release list` shows six, v1.35.2 to v1.32.0; the v1.31.0 tag stays on origin;
+* `go list -m github.com/maccavelli/go-llmprovider-sdk@v1.35.2`, run outside any module;
+* `run-heavy -- python3 -B tools/consumer.py v1.35.2 --dependent <scratch>/sdk-0100/gobble-cli-clean`, a fresh clone of gobble-cli at its HEAD;
+* `python3 -B tools/offline.py v1.35.2`;
+* then `tools/records.py status` sets this PLAN `complete` once OQ4's rows are built and shipped, and the coordinator hands gobble-cli the tag.
+
+**Rollback.** Before the tag, revert the phase commits. After it, a later patch reverts the change. A published tag is never moved or deleted.
+
+## Execution Record
+
+None yet.

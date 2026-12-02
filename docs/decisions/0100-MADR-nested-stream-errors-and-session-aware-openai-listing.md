@@ -1,0 +1,448 @@
+---
+status: accepted
+date: 2026-12-01
+decision-makers: repository owner
+consulted: "GitHub issue maccavelli/go-llmprovider-sdk#14 (its live evidence of 2026-12-01/02, read in full); the consumer tracker maccavelli/gobble-cli#20; this repository at a100a97 (v1.35.1 plus one records commit), read only; gobble-cli at 83f4f1f, its llm/provider/list.go and its auth.json store, read only; xAI's documentation, read 2026-12-01 (More Information); the owner's rulings of 2026-12-01, relayed by the coordinator and quoted below; the coordinator's missing-cases review of the first draft"
+informed: "gobble-cli, which pins v1.35.2 and adds its boundary tests, and the error and actions it shows for both providers, under a record of its own once this ships"
+---
+
+<!-- markdownlint-disable MD013 MD024 -->
+
+# Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota
+
+Associated PLAN: [0100-PLAN-nested-stream-errors-and-session-aware-openai-listing.md](0100-PLAN-nested-stream-errors-and-session-aware-openai-listing.md)
+
+*(2026-12-01, first draft. The tree was clean at `a100a97` on `main`, one records commit after `v1.35.1`. `python3 -B scripts/check_records.py --next` printed `0100`.)*
+
+*(2026-12-01, second draft, before any commit. The owner ruled OQ1 to OQ3, accepted D3 and D4, and folded Grok's quota into this record (the rulings are quoted in "Owner rulings"). The coordinator's missing-cases review found seven gaps and three factual errors. This draft decides the rulings as rows, rewrites D3 for OQ3, and adds D6 (the session's cache key), D7 (the live check), D8 (xAI's quota) and D9 (the Grok probe). It adds rows NE11, SL6b, SL9b, SL13b, SL23 to SL25, LC1 to LC4 and GQ1 to GQ8, and corrects the Neutral consequence. One question is open, OQ4, on the xAI quota shapes that xAI's documentation does not give. The record stays `proposed` until it is ruled; every other row is decided.)*
+
+*(2026-12-01, amendment 1: the owner ruled OQ4, "Nothing xAI-specific until the capture (Recommended)", and approved the PLAN, "Approve; build phases 0–5 (Recommended)". Both are quoted in "Owner rulings". GQ2, GQ3's second case and GQ4's body field are decided as ruled: nothing xAI-specific until the owner's probe capture, whose rows come by a later dated amendment. Every row is decided, so the record is `accepted`.)*
+
+*(2026-12-01, amendment 2: Phase 0's markdown gate found that `scripts/test_gates.py:372` expects `--next` to print the literal `0100`, so this record's own number fails `gate-selftest`. The owner ruled "Fix the test to plant 9998 and expect 9999 (Recommended)" (quoted in "Owner rulings"); row RL5 records it.)*
+
+## Context and Problem Statement
+
+Issue #14 reports two defects on the OpenAI ChatGPT plan-session path (`auth.SessionChatGPTPlan`). Both were found while diagnosing a gobble 0.12.0 sign-in that worked in the browser and failed in the agent, and both were reproduced live against api.openai.com with this module at `a100a97`. The affected code is the same at v1.35.0 and v1.35.1.
+
+**Finding 1: a nested stream `error` event loses its code and message.** A plan session whose Subscription Sharing limit is spent gets HTTP 200, then `event: error` with the error nested under `error{}`, then `response.failed` carrying the same object. `streamEvent` reads `code` and `message` from the top level only (E1, E2). `case "error":` passes those empty fields to `ClassifyStreamFailureBody` (E3). That function wraps the raw payload as `{"error": <event>}` (E7), so the real error sits two levels deep and is never read. The result is a retryable `ErrProviderUnavailable` with no code and no message. The caller retries a terminal quota failure, and OpenAI's message is never shown. `response.failed`'s object classifies correctly through `failed` (E4 to E6), and `subscription_sharing_usage_limit_exceeded` is already quota (E8, E9). The stream ends on the `error` event, though, so `response.failed` is never read. The flat form `{"type":"error","code":…,"message":…}` that 0020-MADR F39 fixed must keep working. It is pinned by `TestReadStream_ErrorEventIsClassified` (E10) and by `TestReadStream_FailureReturnsNoResponse`'s `"error"` case (E11). *(The issue cites `decode_0021_test.go` as F39's pin. That file holds only the W14 case; F39's classification test is in `answer_test.go`.)*
+
+**Finding 2: `catalog.List` ignores the OpenAI session kind.** `fetchOpenAIUsable` always decodes the platform's API-key shape `{"data":[…]}` (E12, E13). A plan session's `GET /models` answers `{"models":[{"slug":…,"visibility":…}]}`, so the listing has no usable id and no error. `listingResult.catalog` then substitutes the static catalog with a nil `Err` (E15, E16). The caller sees `Live=false, Source=static, Err=nil`. gobble lists through `catalog.List` (G1), offers the static menu, and the plan refuses those models with `model_not_found`. The same path cannot list a ChatGPT (Codex) session either. The module already lists both sessions correctly elsewhere:
+
+* `providers/openai`'s `listPlan` and `listChatGPT` (E19 to E22);
+* the request builders in `internal/chatgpt` (E23, E24);
+* `catalog`'s own `ListRaw` (E25) and the limits reads (E26, E27).
+
+0043-MADR D5 and M6 covered `ListModels` and `ListRaw`, but `catalog.List` was not covered. Nor were `LookupModel` and `CachedModel`, which list through the same `listAndRecord` (E33 to E35).
+
+The listing cache keys a listing by the token's fingerprint (E30) and by the base `listingBaseURL` gives, which for OpenAI is the platform's (E36), whatever the session reads. So a session's last good listing is lost when its token refreshes, and a ChatGPT session's key names a base it never reads.
+
+**Grok (folded in by the owner).** gobble's sign-in also offers xAI's Grok OAuth session (`auth.SessionGrok`, E39), which streams over the same Responses wire at `api.x.ai` (E40). A Grok subscription whose quota is spent must also reach the user as terminal quota with xAI's message. Today a 402 is quota on every service (E38). A 429 is a retryable rate limit (`classifyAPIError`), and the table names no xAI quota code. xAI's documentation, read 2026-12-01, gives 429 as "the rate limit" and no error body, no reset header, and no quota, credit or subscription shape (More Information). So which bodies are xAI's quota is not known from evidence.
+
+### The OpenAI credentials `catalog.List` can be given
+
+`catalog.List(ctx, id, src, opts...)` receives a `llmprovider.TokenSource`. `listAndRecord` reads one token from it (E28). Everything below `listOnce` sees only that token, never `src` (E14). The kind is known only from `src`'s concrete type, through `internal/chatgpt`:
+
+| Credential | How it is recognised | Listing it needs |
+| :--- | :--- | :--- |
+| API key: `llmprovider.NewStaticToken`, a `CommandToken`, or any source that is not one of the two below | neither predicate holds | the platform's `GET {base}/models`, `data[].id` (today's path) |
+| ChatGPT session for the Codex backend: an `*auth.OAuthSession` of kind `chatgpt` from OpenAI's issuer, or the Codex CLI's `*auth.VendorCLISession` | `chatgpt.IsSession` (E24) | `chatgpt.ModelsRequestAs` against `chatgpt.BaseURL`: `models[]`, visibility `list` or empty, `supported_in_api` not false, by `priority` (E21, E22; 0008-MADR D11) |
+| ChatGPT plan session: an `*auth.OAuthSession` of kind `chatgpt_plan` | `chatgpt.IsPlanSession` (E23) | `chatgpt.PlanModelsRequest` against the platform: `models[]`, visibility `list`, in listing order (E19, E20; 0043-MADR D5, M6) |
+
+Both session kinds know their ChatGPT account through `Account()` (E37). A source that wraps a session hides its kind, and is listed as a key. That is the rule `ListRaw`, the limits reads and the provider already follow (SL18).
+
+### Owner rulings
+
+Each ruling was made on 2026-12-01 and relayed by the coordinator. Each is quoted exactly with its option text, and recorded as the rows named.
+
+| Question | Ruling, quoted | Option text, quoted | Rows |
+| :--- | :--- | :--- | :--- |
+| The record | "SDK record + v1.35.2, then gobble adopts (Recommended)" | "SDK MADR/PLAN fixing both findings as the issue proposes (local fixes, regression tests incl. the live-captured fixtures), patch release v1.35.2; then a gobble record to pin it and add the boundary tests; runs alongside P5a." | the record; RL1 |
+| OQ1, live confirmation | "Hold the tag until you run the live check" | "On both session kinds." | D7; LC1 to LC4; RL4 |
+| OQ2, the session's cache key | "Key a session's listing by account and kind (Recommended)" | "Falls back to the token fingerprint when no account is known; one row and test." | D6; SL9b, SL24, SL25 |
+| OQ3, a valid listing with no models | "Valid but empty is a successful, live, empty listing (Recommended)" | "Live, no error, no models; unreadable replies stay 'incomplete'; gobble can say 'your plan lists no models'." | D3; SL6, SL6b, SL13b |
+| D3 and D4 | "Accept both (Recommended)" | "Matches your gobble ruling (no static menu for session logins); MADR moves to accepted after the amendments." | D3, D4 |
+| Grok scope | "Fold into SDK 0100; one release v1.35.2 (Recommended)" | "0100 gains Grok rows: xAI subscription-quota responses classify as terminal quota with xAI's message (and reset time if given); gobble's adoption record shows the error plus actions for both providers." | D8; GQ1 to GQ4 |
+| Grok evidence | "I provide a probe script; you run it when quota is out (Recommended)" | "A small redacting script (no tokens or account ids written) that records the status and error body; the fixture comes from your run. Ship on xAI's documented shapes meanwhile, recorded as not live-verified." | D9; GQ5 to GQ8; OQ4 |
+| OQ4, xAI's quota shapes | "Nothing xAI-specific until the capture (Recommended)" | "v1.35.2 ships 402→quota, the documented 429 rate-limit handling, and the redacting probe; rows from your capture land in v1.35.2 if before the tag, else the next patch." | D5, D8; GQ2 to GQ4 |
+| The PLAN | "Approve; build phases 0–5 (Recommended)" | "Each phase gated and committed as it passes; phase 6 waits for your live-check results." | the PLAN's status, `in-progress` |
+| The self-test's fixed number (amendment 2) | "Fix the test to plant 9998 and expect 9999 (Recommended)" | "Never depends on the tree's highest number; seen failing on a plant; its own commit right after the records commit, before any push." | RL5 |
+
+## Decision Drivers
+
+* A terminal quota failure must not be retried, and the provider's message must reach the user (MADR 0012 §1.1; 0043-MADR D6). That holds for OpenAI's plan and for xAI's Grok subscription.
+* The 0020-MADR F39 flat form must classify exactly as today.
+* A session's listing is the account's: the static catalog is not available to it (0008-MADR D11, E18; the wizard's rule, E29). gobble rules "no static menu for session logins", so the SDK reports a failed session listing distinctly from a valid one that lists nothing.
+* No shape is guessed: a classification rests on a capture or on the provider's documentation.
+* Reuse the module's session requests and parsing; add no exported name; keep the API-key path byte-for-byte.
+* A patch release, v1.35.2, held until the owner reports both live checks passing.
+
+## Considered Options
+
+* A. Local fixes, as the issue proposes, with the rulings' additions.
+* B. Teach `parseAPIErrorBody` to descend a second `error` level, and leave listing to the caller (`ListModels`).
+* C. Leave both, and document that plan sessions list through `providers/openai.ListModels` and retry quota themselves.
+
+## Decision Outcome
+
+Chosen option: "A. Local fixes", because each change stays inside the reader or the lister that has the defect. B changes error classification for every wire and leaves Finding 2 in place. C leaves a terminal failure retried, and leaves every `catalog.List` caller with the silent static fallback the issue measured.
+
+### D1. A nested `error` event classifies as `response.failed` does
+
+`streamEvent` gains the event's `error` member, kept as raw JSON. In `case "error":`, the event is classified from the nested object, by `failed(provider, e)`, exactly as `response.failed`'s object is, when all of these hold:
+
+* the member is a JSON object;
+* it decodes as `responseError`, whose `code`, `type` and `message` are strings (E41);
+* it carries a non-empty `code`, `type` or `message`.
+
+Otherwise the event is classified as today, from its top-level `code` and `message` with the payload as raw (F39). That covers a member that is absent, `null`, not an object, an empty object, or one that does not decode, such as one with a numeric `code` (NE11). None of these is a decode failure of the stream. The nested object wins over top-level fields when both are present. The rule is the reader's, so every provider on the Responses wire gets it (`openai`, `grok`, `opencode`, `chatcompat`), each through its own classification table.
+
+Reading a numeric nested `code` as an HTTP status is a follow-up (More Information), not part of this record.
+
+### D2. `catalog.List` lists an OpenAI session from the session's own catalog
+
+When `id` is OpenAI, `List` reads the session kind from `src` once, with `chatgpt.IsSession` and `chatgpt.IsPlanSession`, the predicates `ListRaw` uses. It carries the kind, the account (D6), and `src` for the Codex headers, in the listing's private `config`. The same helper sets them for `LookupModel` and `CachedModel` (SL23) and for the limits reads' key (SL25). `fetchOpenAIUsable` then branches:
+
+* **Plan session:** `chatgpt.PlanModelsRequest` at `cmp.Or(cfg.BaseURL, openAIListingBase)`.
+* **ChatGPT session:** `chatgpt.ModelsRequestAs` at `cmp.Or(cfg.BaseURL, chatgpt.BaseURL)`, with `cfg.clientName` as originator. These are the bases `ListRaw` and the limits reads use (E25 to E27).
+* **API key:** unchanged.
+
+The reply is classified with `ClassifyHTTPError`, so a 401 renews `src` once and lists again (0026-MADR F36). Its `models` array is read within the page bound (`decodeLimited`).
+
+The parsing moves from `providers/openai` to `internal/chatgpt`, so the provider and the catalog share one implementation:
+
+* `CatalogModel` is the entry type;
+* `PlanSlugs` keeps visibility `list`, in order, once each;
+* `CodexSlugs` keeps visibility `list` or empty with `supported_in_api` not false, by priority then order, once each;
+* `ErrPlanListedNone` and `ErrCodexListedNone` are the two "listed no models" errors, with today's texts, each wrapping `llmprovider.ErrIncomplete`.
+
+The provider's `listPlan` and `listChatGPT` call them, and their errors keep today's texts. None of these names is exported from the module.
+
+A session listing is the account's: no name filter (`isUsableOpenAIChatModel`) applies to its slugs. Control characters are still dropped (0066-MADR V1).
+
+### D3. A session listing never falls back to the static catalog; a valid empty one is live
+
+*(Rewritten for OQ3 and accepted by the owner's "Accept both (Recommended)".)*
+
+For a plan or ChatGPT session, `listingResult.catalog` never substitutes the static catalog (0008-MADR D11, E18; 0043-MADR D5). There are three outcomes:
+
+* **Valid but empty.** The reply holds a `models` array, and no entry is usable: none is visible, the array is `[]`, or a ChatGPT listing keeps none. `PlanSlugs` and `CodexSlugs` return their listed-none error, and `catalog` takes it as a valid listing of nothing. The result is `Live` true, `Source` `ListLive`, `FetchedAt` set, `Err` nil, and `Recommended`, `Usable` and `Menu` empty. gobble can say "your plan lists no models". It is not kept as a last good listing, as no empty listing is (E42).
+* **Unreadable.** Each of these is `ErrIncomplete`, as the provider classifies it (0026-MADR F34):
+  * the reply has no `models` array (a `data` body, or `"models": null`): `the plan catalog has no "models" array`;
+  * the reply is over the page bound, or does not decode;
+  * every slug the listing keeps holds a control character (SL13b): `model listing: every listed slug holds a control character`. The reply was readable, but no id in it can be shown, so it is not a listing of nothing.
+
+  The result is `Live` false, `Source` `ListStatic` (as a failed chatcompat listing already reports, `List`'s doc), `Err` the error, and every view empty.
+* **Failed.** An HTTP failure keeps its classified kind, with every view empty, `Live` false and `Err` set. A transient failure serves the last good listing (the cache's under D6's key, or `WithLastGood`'s) as `ListStale`, as on every provider (0041-MADR D6).
+
+So `Catalog.Err`'s promise of a nil error for a successful listing that yields nothing (MADR 0013 C2, E17) holds for sessions too. What changes for a session is that no failure substitutes the static ids. `List`'s and `Catalog.Err`'s doc comments say so.
+
+### D4. Ranking slugs that models.dev does not know
+
+*(Accepted by the owner's "Accept both (Recommended)".)*
+
+The plan's listing is authoritative for what the account can run, so no listed slug is dropped from `Usable`, and none for lack of facts. For a session, the fallback curator `metadataCurate` is given is the session's own order: listing order for a plan, priority order for a ChatGPT session. It replaces `curateOpenAI`'s static-catalog-first name rank, which knows nothing of plan slugs.
+
+So, under every profile:
+
+* with no document, or none covering the slugs, the band is the first six uncaveated slugs in the session's order;
+* with partial coverage, the covered eligible slugs rank first by the profile's order (MADR 0009 §2), and `rankRecommended`'s fill (E31) adds the uncovered in the session's order;
+* the rest of `Recommended` follows `menuOf`'s rule (0041-MADR D3): newest first, then by id.
+
+An id `excludedAtRequest` names is still caveated `CaveatUnavailable` and kept in `Usable` (E32); the rule names no OpenAI id today.
+
+### D5. Release
+
+Every decided row ships as v1.35.2, a patch. No exported name changes. **Fixed** entries go under `[Unreleased]`, and the date step follows 0094-MADR. The Release of the tag that falls to seventh, v1.31.0, is deleted (R53). The tag waits for D7's two live checks, reported passing by the owner (RL4). OQ4's rows ship with it only if they are ruled and built before the tag; otherwise they ship in the next patch under this record.
+
+### D6. A session's listing is keyed by its account and kind
+
+*(The owner's "Key a session's listing by account and kind (Recommended)".)*
+
+For a plan or ChatGPT session, `listingKeyFor` keys the listing as follows:
+
+* **Credential:** `transport.Fingerprint` of the session kind and its account id (`Account()`, E37), never the id itself. When no account is known, the token's fingerprint, as today.
+* **Base:** the one the session reads: `cmp.Or(cfg.BaseURL, chatgpt.BaseURL)` for a ChatGPT session, which today is keyed under `openAIListingBase` (E36), and the platform's for a plan.
+
+So a token refresh keeps the session's cached and last good listing (SL9b). Two accounts never share one (SL24). The limits reads' key, which `discoverService` takes from `listingKeyFor` (E26), moves with it (SL25). An API key's and every other provider's key is unchanged.
+
+### D7. A live check of each session's listing holds the tag
+
+*(The owner's "Hold the tag until you run the live check", "On both session kinds.")*
+
+`checkCatalogList(ctx, t, src, out)` goes in `llmprovider/live_checks_test.go`, so its offline twin can run it (0046-MADR D3). It calls `catalog.List(ProviderOpenAI, src, WithProfile(ProfileCapable))` and `catalog.ListRaw` on the same source, and requires all of these:
+
+* `Live` true, `Source` `ListLive`, `Err` nil;
+* `Usable` non-empty, and every id in it among the raw listing's entries.
+
+It writes allowlisted lines only to `out`: the kind, `Live`, `Source`, the error's kind word, the counts of `Usable`, `Recommended` and raw entries, whether the subset holds, and a verdict `pass` or `fail`. It never writes a token, an account id, a client id, a URL or a model id.
+
+`TestLive_SessionCatalogList_0100`, built with `live_gateways`, is switched on by `LLMPROVIDER_LIVE_0100`:
+
+* `chatgpt` borrows the Codex CLI's login read-only, as `liveChatGPTSession` does (E43). It cannot refresh.
+* `plan` signs in with `auth.LoginChatGPTPlan` as `TestLive_ChatGPTPlan` does, printing the sign-in URL to the terminal only, and revokes the session at the end.
+
+Each writes `tmp/live-0100/<kind>.txt` (git-ignored). Listing spends no generation, so a plan whose limit is spent still lists. The owner runs both. The tag waits for both verdicts to read `pass`.
+
+### D8. xAI's quota: what the documentation settles, and what waits
+
+*(The owner's Grok rulings.)*
+
+Settled, and built on documented or recorded shapes, recorded as not live-verified for a Grok session:
+
+* An HTTP 402 from xAI is terminal `ErrQuotaExhausted` with xAI's message, by the module's status rule (E38).
+* A nested or flat stream `error` event, and `response.failed`, from xAI classify by D1 and `failed` through xAI's table. Whatever xAI's quota code is, it is classified as the same object would be in an HTTP reply.
+* A 429 is "the rate limit" in xAI's documentation, so a 429 that names no quota stays a retryable `ErrRateLimited`. Its `Retry-After`, when sent, sets `RetryAfter` and `ResetAt` as on every service.
+
+Not settled: which xAI codes, types, statuses or fields mark a spent subscription quota, and where a reset time is given in a body. xAI documents none. That is OQ4, and the probe (D9) is how the answer is captured.
+
+### D9. A redacting Grok probe in `tools/`
+
+*(The owner's "I provide a probe script; you run it when quota is out (Recommended)".)*
+
+`tools/grokprobe.py` is Python 3.12, standard library only. It reads the stored Grok session the way the SDK's sessions are stored, from either:
+
+* gobble's `auth.json` (`--gobble-auth PATH`), its `grok` entry of type `oauth`, taking `access` and `expires`, the fields gobble writes (G3); or
+* an SDK `FileTokenStore` directory (`--sdk-store DIR`), its `grok.json`, taking `access`, `expiry` and `kind` (E44).
+
+It refuses a session whose kind is not `grok`, and one with less than five minutes left. That refusal exits 2, sends nothing, and asks the owner to let gobble refresh the session first. The script never refreshes, so it never spends a refresh token.
+
+It then sends one minimal streamed request, `POST {base}/responses` with `stream: true`, `store: false`, `max_output_tokens: 16`, a one-word prompt, and model `grok-4.6` by default (E45). The base is `https://api.x.ai/v1` (E40), and `--base-url` exists for its tests.
+
+It writes one JSON file, by default `tmp/grokprobe-0100/result.json`. The file holds:
+
+* the HTTP status;
+* allowlisted headers: `retry-after`, and `x-ratelimit-*` with numeric values;
+* the stream's event types, in order;
+* each error object, from an error reply's body, a stream `error` event, or `response.failed`'s `response.error`.
+
+Before it is written, every value is redacted:
+
+* a member whose name holds `id`, `account`, `user`, `org`, `team`, `email` or `key` becomes `REDACTED`;
+* UUIDs become the nil UUID, and e-mail addresses `user@example.com`;
+* any run of 20 or more characters from the token alphabet `[A-Za-z0-9_-.]` becomes `REDACTED`;
+* the session's own token, and every 8-character piece of it, is removed wherever it appears.
+
+The run prints the file's path and the status, nothing else. The redaction is tested on a body planted with each kind of identifier (GQ5). The fixture OQ4 needs is cut from the owner's result file and checked by `make fixtures-check`.
+
+### Consequences
+
+* Good, because a spent plan limit is terminal `ErrQuotaExhausted` with OpenAI's code and message, so gobble stops retrying and shows the reason. The same holds for a Grok 402 and for any Grok stream error xAI classifies.
+* Good, because `catalog.List`, `LookupModel` and `CachedModel` read a plan or ChatGPT session's own catalog. A valid empty listing is live and empty, and a failure carries a named reason, never static ids.
+* Good, because a session's listing survives a token refresh (D6).
+* Good, because one parser serves `ListModels` and `catalog.List`.
+* Neutral, because an API key's listing and key, and every non-OpenAI provider's listing, are unchanged, as are `ListRaw` and the wizard (which lists sessions through `ListModels`). The limits reads' key for a session moves with D6, and their requests are unchanged.
+* Bad, because a session listing that fails now returns no ids where it returned the static catalog. That is the intent (D11), and gobble's own record decides its menu.
+* Bad, because the tag waits on two live runs by the owner, and xAI's quota rows wait on a probe the owner can run only when the quota is spent.
+* Bad, because a wrapped session source is still listed as a key (SL18).
+
+### Confirmation
+
+* Each decided row's test, red at `a100a97` where the row changes behaviour, green after. Each plant is caught by its row's test on a scratch clone.
+* `tools/apidiff.py v1.35.1` prints no change, and `make api-check` passes.
+* `make tools-test` holds the probe's tests.
+* The owner's two live verdicts read `pass` before the tag.
+* An independent `code-reviewer` review finds no blocker.
+* After the tag, `tools/consumer.py v1.35.2` against a clean clone of gobble-cli, and `tools/offline.py v1.35.2`.
+
+## State Table
+
+Ids:
+
+* NE: nested error;
+* SL: session listing;
+* LC: live check;
+* GQ: Grok quota and probe;
+* RL: release.
+
+Tests named "new" are added by the PLAN. A plant is one production change on a scratch clone, caught by its own row's test. A guard passes at the base and takes its red from its plant alone.
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| NE1 | The live-captured stream: `event: error` with the error nested, then `response.failed` (issue #14, verbatim; `response` cut to its `error`) | decided | `ErrQuotaExhausted`, `Retryable()` false, `Code` `subscription_sharing_usage_limit_exceeded`, `Message` OpenAI's text; no response; the stream ends at the first event | new `TestReadStream_NestedErrorEvent_0100` (fixture `testdata/nested-error-0100/plan-usage-limit.sse`); red at the base: `provider unavailable`, code "" | the nested branch removed (today's code) |
+| NE2 | A nested error of each class: `server_error`, `rate_limit_exceeded` with "try again in 11.054s", `subscription_sharing_user_not_eligible`, and a quota error with `resets_at` | decided | Equal to the same object under `response.failed` in `Kind`, `Code`, `Message`, `Retryable()` and `ResetAt`, compared exactly. `RetryAfter` is above zero in both, and the two differ by at most 1 s, since each is computed from the clock when read | new `TestReadStream_NestedErrorMatchesFailed_0100`; red at the base on every case | the nested branch passes the whole payload as raw, not the object's own (`ResetAt` lost) |
+| NE3 | The flat F39 form: the issue's probe line (`insufficient_quota`, `quota`), and a flat event with `resets_at` | decided | Unchanged: quota, not retryable, code, message and `ResetAt` kept | existing `TestReadStream_ErrorEventIsClassified`, `TestReadStream_FailureReturnsNoResponse`'s `error` case; new `TestReadStream_FlatErrorEventUnchanged_0100` (a guard) | the flat path's raw argument dropped (`payload` to nil): only the `resets_at` case fails; NE4 to NE8, F39's and W14's tests assert nothing the raw carries, so none fails |
+| NE4 | `"error": null` with top-level `code` and `message` | decided | The flat path | new `TestReadStream_ErrorEventShapes_0100/null` (a guard) | `null` taken as a nested object |
+| NE5 | `"error": "text"` (not an object) with top-level fields | decided | The flat path; never a decode failure | `…ErrorEventShapes_0100/string` (a guard) | the member typed `*responseError`: `decode stream event` |
+| NE6 | `"error": {}` with top-level fields | decided | The flat path | `…ErrorEventShapes_0100/empty-object` (a guard) | any object taken as nested |
+| NE7 | A non-empty nested object and different top-level fields | decided | The nested object wins | `…ErrorEventShapes_0100/both`; red at the base | the top-level fields preferred when present |
+| NE8 | An `error` event with neither | decided | As today: retryable `ErrProviderUnavailable`, empty code and message | `…ErrorEventShapes_0100/neither` (a guard) | the empty case sent to `failed(provider, nil)` (its message becomes `response.failed event received`) |
+| NE9 | A nested error on another Responses provider: `grok`, `opencode-zen`, and a chatcompat id | decided | That provider's table, the same as its `response.failed` | `…NestedErrorMatchesFailed_0100`, its per-provider cases | the nested branch gated on `openai` |
+| NE10 | `Events` (the streamed path) given NE1's stream | decided | The same error as `ReadStream`; no `EventDone` | new `TestEvents_NestedErrorEvent_0100` | none of its own: one dispatch serves both; NE1's plant is caught here too |
+| NE11 | A nested object with a numeric `code` (`{"code":429,"message":…}`) and top-level fields | decided | It does not decode as `responseError`, so the flat path classifies it, as today; never a decode failure of the stream. Using the number as a status is a follow-up | `…ErrorEventShapes_0100/numeric-code` (a guard) | the nested decode's error returned as the stream's (`decode stream event`) |
+| SL1 | Plan session, `GET /models` answers a `models` array: 12 entries, 10 visible, `gpt-6.2-sol` first. The fixture is synthetic: the issue gives only the count and the first slug | decided | `Live` true, `Source` `ListLive`, `Err` nil, `Usable` the 10 in listing order. One `GET /models` with the bearer token, no `client_version`, no Codex headers | new `TestList_PlanSession_0100` (fixture `testdata/session-listing-0100/plan-models.json`); red at the base: static, `Err` nil | `fetchOpenAIUsable` not session-aware (today's code) |
+| SL2 | ChatGPT session (`OAuthSession`, kind `chatgpt`) | decided | Listed from `{base}/models?client_version=…` with `originator` and `ChatGPT-Account-Id`; list or empty visibility, `supported_in_api` not false, by priority | new `TestList_ChatGPTSession_0100`; red at the base | the ChatGPT session sent the plan request |
+| SL3 | The Codex CLI's `VendorCLISession` (OpenAI) | decided | As SL2 | `TestList_ChatGPTSession_0100/vendor` | the kind read from `*auth.OAuthSession` alone |
+| SL4 | API key; a reply with both `data` and `models` | decided | Unchanged: `data[].id`, name-filtered, ranked as today | new `TestList_APIKeyUnchanged_0100` (a guard); existing OpenAI listing tests | an API key routed to the plan parse |
+| SL5 | Plan reply with no `models` array (a `data` body; `"models": null`); over the page bound; not JSON | decided | Unreadable: empty views; `Live` false; `Source` `ListStatic`; `Err` `ErrIncomplete` naming the cause | new `TestList_SessionUnusableReply_0100`; red at the base (static ids) | a session failure substitutes the static catalog (today's `catalog`) |
+| SL6 | Plan `models` with no visible entry, or `[]` | decided | Valid but empty: `Live` true, `Source` `ListLive`, `Err` nil, empty views. On the same body, `PlanSlugs` returns `ErrPlanListedNone`, whose text is exactly `llmprovider: incomplete response: model listing: the plan catalog listed no models`, and the provider's `ListModels` returns it | new `TestList_SessionListsNothing_0100`; red at the base (static, not live) | `catalog` returns the listed-none error as `Err` (not live) |
+| SL6b | A ChatGPT listing that keeps no entry (each hidden or `supported_in_api` false) | decided | As SL6, with `ErrCodexListedNone` (`… chatgpt catalog listed no models`) | `TestList_SessionListsNothing_0100/chatgpt` | `catalog` recognises only the plan's listed-none error |
+| SL7 | A plan or a ChatGPT listing answers 401 once, `src` an `InvalidatingSource` | decided | Renewed once and listed again: live | new `TestList_SessionRenewsOnce_0100`, a case per kind | the session fetch's reply not classified (a plain error): no renewal |
+| SL8 | Plan listing answers 403 `subscription_sharing_user_not_eligible` | decided | Failed: empty, `Err` `ErrNotPermitted`; no stale | `TestList_SessionUnusableReply_0100/not-eligible` | none distinct: its kind comes from the classification SL7's plant removes, and SL5's plant also fails it |
+| SL9 | Plan listing answers 503: with a last good listing (cache, or `WithLastGood`), and without | decided | With: `ListStale`, `Live` true, `Err` the failure, the last good ids. Without: empty, `Err` `ErrProviderUnavailable` | new `TestList_SessionTransient_0100/{cache,last-good,none}` | a session failure skips the last good listing |
+| SL9b | The session's token rotates (a refresh) between a good listing and a 503 | decided | The cached listing under D6's key is served `ListStale` | `TestList_SessionTransient_0100/rotated`; red at the base | the key's credential taken from the token's fingerprint (today's key) |
+| SL10 | None of the 10 slugs in the handed-in document; `ProfileCapable`, `ProfileUtility`, `ProfileAgent`; no limit and `WithLimit(6)` | decided | No slug dropped. The band is the first six in listing order, and the rest follows by `menuOf`'s rule. `WithLimit(6)` gives the first six in listing order | new `TestList_SessionRanking_0100`; red at the base (static) | the session's fallback curator is `curateOpenAI` |
+| SL11 | Two of the slugs covered, with facts | decided | The covered eligible rank first by the profile's order, then the uncovered in listing order | `TestList_SessionRanking_0100/partial`, its fixture ordered so that listing order and id order differ | the fill taken in id order |
+| SL12 | A plan slug `isUsableOpenAIChatModel` refuses (`codex-sol-mini`) | decided | Kept in `Usable` and ranked | `TestList_SessionRanking_0100/unfiltered` | `filterIDs(isUsableOpenAIChatModel)` applied to session slugs |
+| SL13 | One slug holding a control character, among others | decided | That slug dropped, as on every listing (0066-MADR V1) | `TestList_PlanSession_0100/control` (a guard) | the session fetch returned outside `fetchListing` |
+| SL13b | Every visible slug holding a control character | decided | Unreadable: `Live` false, empty, `Err` `ErrIncomplete` with exactly `model listing: every listed slug holds a control character` | `TestList_SessionUnusableReply_0100/all-control`; red at the base (static) | the check removed: a live empty listing |
+| SL14 | Default bases, no `WithBaseURL` | decided | Plan: `openAIListingBase`; ChatGPT: `chatgpt.BaseURL` | new `TestList_SessionDefaultBase_0100`, with a recording `RoundTripper` that answers in-process and dials nothing | the ChatGPT session's default base set to `openAIListingBase` |
+| SL15 | A plan listing, then an API-key listing, one cache, one base | decided | Two fetches; neither served the other's ids | new `TestList_SessionCacheKey_0100/key-and-session` (a guard) | the session kind dropped from the key |
+| SL16 | `ListModels` on a plan and a ChatGPT session after the parse moves to `internal/chatgpt` | decided | Unchanged, errors' texts included | existing `TestPlan_Listing_0043`, the `chatgpt_listing` tests; new `TestPlanSlugs_0100`, `TestCodexSlugs_0100` (`internal/chatgpt`) | `PlanSlugs` keeps an empty visibility |
+| SL17 | `List`'s and `Catalog.Err`'s doc comments; `docs/architecture.md`'s listing paragraph; the README listing bullet | decided | Each states D3's three outcomes and D6's key | review, and a claims row added at the build | that claims row planted false |
+| SL18 | A wrapped source that hides the session | out of scope | Listed as a key, as `ListRaw`, the limits reads and the provider do; gobble passes the session itself (G2) | none | none |
+| SL19 | An OpenAI `OAuthSession` of kind `chatgpt` from another issuer | out of scope | Not `IsSession` (0026-MADR F2's guard); listed as a key, unchanged | existing | none |
+| SL20 | `ListRaw` and the wizard's session listing | out of scope | Unchanged; each already branches on the session | existing | none |
+| SL21 | The session's `context_window` emitted as listing facts | out of scope | A follow-up: the limits reads already read it (0089-MADR D3) | none | none |
+| SL22 | Concurrent callers and a cancelled caller | out of scope | The shared fetch per key applies unchanged (0053-MADR D4) | existing | none |
+| SL23 | `LookupModel` and `CachedModel` on a plan session (`lookup.go:109`, `:144`; `listing_cache.go:288`) | decided | `LookupModel` lists through the session's catalog: one plan request, the document's facts, `err` nil. A failed listing is its error, as for any listing. `CachedModel` keys under D6's key, so a second call after the background fetch finds it and sends nothing | new `TestLookupModel_Session_0100`; red at the base (the `data` request is sent) | `CachedModel` computes its key without the session (the token's fingerprint): the second call starts another fetch |
+| SL24 | Two plan sessions: one account with two tokens; two accounts; a session with no account | decided | One account shares one listing; two accounts never do; with no account, the token's fingerprint keys it | `TestList_SessionCacheKey_0100/{same-account,other-account,no-account}` | the account dropped from the key (the token's fingerprint only) |
+| SL25 | The limits reads' key for a session (`discoverService`, E26), and a ChatGPT session's key base | decided | Both come from D6's `listingKeyFor`; the reads survive a refresh, and the base is `chatgpt.BaseURL` | existing `TestDiscover_ReadsSurviveRefresh_0089` stays green; new `TestListingKey_SessionBase_0100` (internal) | the ChatGPT key base left at `openAIListingBase` |
+| LC1 | `LLMPROVIDER_LIVE_0100=plan`, the owner signed in | decided | `checkCatalogList` passes; `tmp/live-0100/plan.txt` ends `verdict pass` | `TestLive_SessionCatalogList_0100` (live, the owner's run) | caught on the twin (LC3) |
+| LC2 | `LLMPROVIDER_LIVE_0100=chatgpt`, the Codex CLI signed in | decided | As LC1, `tmp/live-0100/chatgpt.txt` | the same test | caught on the twin |
+| LC3 | `checkCatalogList`'s offline twin against a fake plan server: a good listing, and a fake that answers 503 | decided | The good fake passes; the failing one fails the check (on a recording `testing.TB`) | new `TestCatalogListTwin_0100` (`llmprovider/live_twins_test.go`) | the check's `Live` assertion dropped: the 503 case passes |
+| LC4 | The result file's content | decided | Allowlisted lines only; the fake session's token and account id appear nowhere in it | `TestCatalogListTwin_0100/redacted` | the account id written in the kind line |
+| GQ1 | xAI answers HTTP 402 to a Grok request | decided | Terminal `ErrQuotaExhausted` with xAI's message, by the status rule; not live-verified for a Grok session | new `TestGrok_Quota402_0100` (`providers/grok`; a guard) | the 402 row excluded for `grok` |
+| GQ2 | A Grok stream `error` event or `response.failed` carrying xAI's subscription-quota object | decided (OQ4) | Nothing xAI-specific until the owner's capture: classified by D1 and xAI's table as today. The capture's rows come by a dated amendment, in v1.35.2 if before the tag, else the next patch | none until the capture | none until the capture |
+| GQ3 | A Grok 429: one that names no quota, and one that marks a spent subscription | decided (OQ4 for the second) | The first stays retryable `ErrRateLimited`, as xAI documents 429. The second waits for the capture, as GQ2 | new `TestGrok_RateLimit429_0100` (a guard) for the first | the 429 row made terminal for `grok` |
+| GQ4 | A reset time: a `Retry-After` header, and a reset field in xAI's body | decided (OQ4 for the body) | The header sets `RetryAfter` and `ResetAt`, as on every service. The body's field waits for the capture, as GQ2 | `TestGrok_RateLimit429_0100/retry-after` (a guard) | the header ignored for `grok` |
+| GQ5 | The probe's redaction | decided | A body planted with a token, a 32-character id, a UUID, an e-mail, `account_id`, `user_id`, `team_id` and the session's token cut in two places comes out with none of them | new `TestGrokProbe.test_redaction` (`tools/test_tools.py`) | the name-based rule disabled: `team_id`'s value survives |
+| GQ6 | The probe end to end against a loopback server: an HTTP 402 body, a stream with an `error` event, and a stream with `response.failed` | decided | The file holds the status, the event types in order and the error objects, redacted; nothing else; stdout names only the path and the status | `TestGrokProbe.test_end_to_end` | the token-substring rule disabled: a planted echo of the token survives |
+| GQ7 | A session with under five minutes left, one of another kind, and a missing entry | decided | Exit 2, no request sent (the loopback server counts none), a message naming the cause | `TestGrokProbe.test_refuses_stale_session` | the expiry check removed: one request sent |
+| GQ8 | Both session sources, gobble's `auth.json` and an SDK `FileTokenStore` | decided | The same request from each | `TestGrokProbe.test_sources` | the `FileTokenStore` reader takes `expires` (gobble's field) |
+| RL1 | The next tag | decided | `v1.35.2`, a patch: no exported change | `tools/apidiff.py v1.35.1` prints nothing; `make api-check` | none |
+| RL2 | The changelog | decided | **Fixed** entries under `[Unreleased]`, then the date step; `[v1.35.1]` and older byte-identical | `make changelog-check`; the scratch freeze check | none |
+| RL3 | GitHub Releases | decided | v1.35.2's Release makes seven; v1.31.0's Release is deleted, its tag kept (R53) | `gh release list` shows six | none |
+| RL4 | The tag's gate | decided | No tag until the owner reports LC1 and LC2 at `verdict pass` | the two result files' last lines, as the owner reports them | none |
+| RL5 | `gate-selftest`'s `test_records_check_record_outside_its_directories` (`scripts/test_gates.py:372`) once a record numbered 0100 exists (amendment 2) | decided | The test plants a stray `docs/guides/9998-MADR-stray-record.md` and expects `--next` to print `9999`, whatever the tree's highest number; its own commit, right after the records commit and before any push | the same test, in `make gate-selftest` | `--next` made to skip `docs/guides/`: the test fails |
+
+Counts: 56 rows. 51 decided, 5 out of scope, none open. *(Amendment 2 adds RL5.)* *(Amendment 1: GQ2, GQ3's second case and GQ4's body field were open under OQ4; the owner's ruling decides them.)*
+
+## Decisions Needed
+
+### OQ4. xAI's subscription-quota shapes, before the probe's capture
+
+*(Ruled 2026-12-01: option 1, "Nothing xAI-specific until the capture (Recommended)". The options stay as history.)*
+
+xAI's documentation (More Information) gives 429 as the rate limit and documents no error body, no reset header, and no quota, credit or subscription shape. The SDK has no recorded xAI quota reply. GQ2, GQ3's second case and GQ4's body field cannot be decided from evidence.
+
+1. **(Recommended)** Build nothing xAI-specific until the owner's probe captures a spent quota. Then a dated amendment decides GQ2 to GQ4 from that fixture, and their rows are built with it. v1.35.2 ships GQ1 and the documented rows, and the probe. The capture's rows ship in v1.35.2 if they land before the tag, otherwise in the next patch under this record. Cost: until then, a Grok quota that is not a 402 is retried as a rate limit.
+2. Classify by message on `grok` only: a 429, a stream `error` or a `response.failed` whose message names a usage, subscription, credit or quota limit becomes terminal `ErrQuotaExhausted`, recorded as not live-verified. Cost: a text heuristic, which can stop a real rate limit or miss a quota worded otherwise.
+3. Treat every 429 and every stream rate-limit error on a `SessionGrok` request as terminal quota. Cost: it contradicts xAI's documentation of 429, and a real rate limit on a session stops instead of retrying.
+
+## Pros and Cons of the Options
+
+### A. Local fixes
+
+* Good, because each change is confined to the code with the defect, and the API-key and flat-error paths are untouched.
+* Good, because it reuses `internal/chatgpt`'s requests and moves one parser there.
+* Bad, because a session listing that fails no longer returns the static ids (D3, by D11).
+
+### B. A second level in `parseAPIErrorBody`
+
+* Good, because one change could recover nested errors on every wire.
+* Bad, because it changes classification for every provider's HTTP and stream errors, which no evidence asks for.
+* Bad, because it does nothing for Finding 2.
+
+### C. Leave both
+
+* Good, because no change.
+* Bad, because a spent limit is retried, and every `catalog.List` caller with a session gets static ids the account cannot run.
+
+## More Information
+
+* Issue #14's classifier probe and listing measurements are the evidence for NE1 and SL1. No new live run was made for this record.
+* xAI's documentation, read 2026-12-01:
+  * [Debugging errors](https://docs.grok.com/docs/key-information/debugging), reached from `docs.x.ai/docs/key-information/debugging` by a 301: status codes 400 to 429; 429 is "You are sending requests too frequently and have reached the rate limit"; no error body, no reset header, no 402, no quota or subscription limit, no stream error event.
+  * [Consumption and rate limits](https://docs.grok.com/docs/key-information/consumption-and-rate-limits): "Exceeding any limit returns a `429 Too Many Requests` error"; no body, no headers, no reset time; tiers by cumulative spend.
+  * [Rate limits](https://docs.grok.com/developers/rate-limits.md): the same, with no JSON example and no header named.
+  * A web search found no official xAI example of a quota or credits body. A third-party mirror shows a 429 body with a numeric `code`. It is not evidence for a row here, but it is why NE11 is a row.
+* Follow-ups, not part of this record: a numeric nested `code` read as a status (NE11); a session's `context_window` as listing facts (SL21).
+* The record that follows is gobble-cli's: it pins v1.35.2, adds the boundary tests, decides gobble's menu for a failed session listing, and shows the error with actions for both providers.
+* The changelog freeze (0094-MADR) and R53 bind the release; the PLAN's "Rollout and Rollback" says how.
+
+### Missing-cases review (2026-12-01)
+
+The first draft's own review:
+
+* A ChatGPT session's 401 was missing; SL7 has a case per kind.
+* A caller's `WithLastGood` listing kept from an API key and handed in for a plan session would be served stale on a transient failure. The SDK cannot tell whose listing a caller kept, so that is noted for gobble's record, with no row here.
+* A `WithBaseURL` that points a ChatGPT session at the platform is a caller error, listed and failed as given, as in `ListRaw`. No row.
+* A nested error's message holding a secret is redacted by `ClassifyStreamFailureBody`, as every stream error is, and is covered by the existing redaction tests. No row.
+
+The coordinator's review, each closed here:
+
+1. `LookupModel` and `CachedModel` list through `listAndRecord`: SL23. The first draft's Neutral consequence wrongly called the limits reads unchanged; it is corrected.
+2. A listing whose every slug is a control character: SL13b, unreadable. SL6 asserts the listed-none text exactly.
+3. A transient failure after a token change: SL9b, under D6's key.
+4. NE2 compares `ResetAt` exactly; `RetryAfter` is above zero and within 1 s.
+5. A numeric nested `code`: NE11, with its follow-up. NE9 has a chatcompat case.
+6. OQ1's check: LC1 to LC4 and RL4.
+7. NE3's plant failed NE4 to NE6, NE8, F39 and W14. It is narrowed to dropping the flat path's raw, which only NE3's `resets_at` case reads.
+
+The three factual errors are corrected: the status was `proposed` until OQ4 was ruled (amendment 1 makes it `accepted`); SL1 says its fixture is synthetic; the Neutral consequence.
+
+Guards, whose red is their plant alone: NE3's new test, NE4 to NE6, NE8, NE11, SL4, SL13, SL15, GQ1, GQ3's first case, GQ4's header case.
+
+Plants that overlap, each still run alone and caught by its own row's test:
+
+* NE1's plant also fails NE2, NE9 and NE10. NE10 has no plant of its own, because one dispatch serves both paths.
+* SL1's plant also fails SL2, SL3, SL10 to SL12 and SL23.
+* SL5's plant also fails SL8, SL9's case without a last good listing, and SL13b.
+* SL8 has no distinct plant.
+* SL9b's and SL24's plants both reduce the key to the token's fingerprint. SL9b's is the whole credential change, and SL24's drops only the account, so `/no-account` still passes under SL24's plant. They are recorded as one family: both rows pin one decision, D6.
+
+### Evidence index
+
+<!-- claims: self=a100a97 gobble-cli=83f4f1f -->
+
+| Id | Claim | Where | Text |
+| :--- | :--- | :--- | :--- |
+| E1 | the event struct | `llmprovider/internal/wire/responses/responses.go:666` | `type streamEvent struct {` |
+| E2 | top-level code and message only | `llmprovider/internal/wire/responses/responses.go:668` | `// Code and Message are a top-level error event's (0020-MADR F39).` |
+| E3 | the error case classifies from the top-level fields | `llmprovider/internal/wire/responses/responses.go:803` | `return false, llmprovider.ClassifyStreamFailureBody(provider, event.Code, "", event.Message, payload)` |
+| E4 | the nested error is read only under `response` | `llmprovider/internal/wire/responses/responses.go:679` | `Error             *responseError` |
+| E5 | `response.failed` classifies through `failed` | `llmprovider/internal/wire/responses/responses.go:815` | `return false, failed(provider, event.Response.Error)` |
+| E6 | `failed` | `llmprovider/internal/wire/responses/responses.go:715` | `func failed(provider string, e *responseError) error {` |
+| E7 | the raw payload is wrapped one level | `llmprovider/api_error.go:425` | `body := parseAPIErrorBody(append(append([]byte(` |
+| E8 | the plan's limit is quota | `llmprovider/api_error.go:583` | `"subscription_sharing_usage_limit_exceeded"}` |
+| E9 | quota on OpenAI | `llmprovider/api_error.go:615` | `service == string(ProviderOpenAI) && has(openAIQuotaTypes...),` |
+| E10 | F39's flat fixture | `llmprovider/internal/wire/responses/answer_test.go:53` | `You exceeded your current quota` |
+| E11 | W14's flat error case | `llmprovider/internal/wire/responses/decode_0021_test.go:51` | `data: {"type":"error","code":"server_error","message":"boom"}` |
+| E12 | the OpenAI usable fetch | `llmprovider/catalog/discovery.go:832` | `func fetchOpenAIUsable(ctx context.Context, token llmprovider.Token, cfg config) ([]string, error) {` |
+| E13 | it reads the `data` shape | `llmprovider/catalog/discovery.go:838` | `ids, err := fetchDataIDs(ctx, baseURL+"/models", header, value, cfg, llmprovider.ProviderOpenAI)` |
+| E14 | the dispatch sees only the token | `llmprovider/catalog/discovery.go:591` | `return fetchOpenAIUsable(ctx, token, cfg)` |
+| E15 | an empty listing degrades | `llmprovider/catalog/discovery.go:554` | `len(usable) == 0 {` |
+| E16 | to the static catalog | `llmprovider/catalog/discovery.go:557` | `cat := staticMenu(id, l.static, factsOf(id, cfg, l.static, cached, doc), cfg.limit, now)` |
+| E17 | `Err` is nil when a listing yields nothing | `llmprovider/catalog/discovery.go:147` | `// on a listing read now or cached, and when a listing that succeeded` |
+| E18 | D11: no static substitute for a ChatGPT session | `docs/decisions/0008-MADR-repair-oauth-loopback-and-session-wiring.md:309` | `model id. Delete` |
+| E19 | the provider's plan listing | `llmprovider/providers/openai/chatgpt_listing.go:55` | `func (p *provider) listPlan(ctx context.Context, token llmprovider.Token) ([]string, error) {` |
+| E20 | its empty-listing error | `llmprovider/providers/openai/chatgpt_listing.go:79` | `the plan catalog listed no models", llmprovider.ErrIncomplete)` |
+| E21 | the Codex ranking | `llmprovider/providers/openai/chatgpt_listing.go:127` | `func rankChatGPTModels(models []chatGPTCatalogModel) ([]string, error) {` |
+| E22 | the Codex entry filter | `llmprovider/providers/openai/chatgpt_listing.go:162` | `func chatGPTCatalogModelListed(model chatGPTCatalogModel) bool {` |
+| E23 | the plan predicate | `llmprovider/internal/chatgpt/chatgpt.go:57` | `func IsPlanSession(src llmprovider.TokenSource) bool {` |
+| E24 | the ChatGPT predicate | `llmprovider/internal/chatgpt/chatgpt.go:46` | `func IsSession(src llmprovider.TokenSource) bool {` |
+| E25 | `ListRaw` branches on the session | `llmprovider/catalog/raw.go:117` | `plan := id == llmprovider.ProviderOpenAI && chatgpt.IsPlanSession(src)` |
+| E26 | the limits reads branch on it | `llmprovider/catalog/limits.go:230` | `chatgpt.IsPlanSession(src)) {` |
+| E27 | and pick the base per kind | `llmprovider/catalog/limits_reads.go:280` | `if chatgpt.IsSession(src) {` |
+| E28 | `List` reads one token | `llmprovider/catalog/discovery.go:259` | `token, err := listingToken(ctx, src, cfg)` |
+| E29 | the wizard lists a session with no static fallback | `wizard/configure.go:1152` | `// A ChatGPT session lists only from the Codex backend (MADR 0008 D11):` |
+| E30 | the cache key holds the token's fingerprint | `llmprovider/catalog/listing_cache.go:41` | `credential: transport.Fingerprint(token.Value)}` |
+| E31 | the ranking fills from the fallback, then every usable id | `llmprovider/catalog/model_metadata.go:491` | `return rankRecommended(profile, provider, cands, append(fallback(usable, limit), usable...), limit)` |
+| E32 | the measured exclusions name no OpenAI id | `llmprovider/catalog/model_ranking.go:182` | `func excludedAtRequest(provider llmprovider.ProviderID, id string) bool {` |
+| E33 | `LookupModel` lists through the listing | `llmprovider/catalog/lookup.go:109` | `lst, lstOK, err = listingModel(ctx, id, src, model, cfg)` |
+| E34 | `CachedModel` starts a fetch under its key | `llmprovider/catalog/lookup.go:144` | `cfg.store.startListingFetch(ctx, id, src, model, cfg, key)` |
+| E35 | which lists through `listAndRecord` | `llmprovider/catalog/listing_cache.go:288` | `cat, models, err := listAndRecord(ctx, id, src, cfg)` |
+| E36 | an OpenAI key's base is the platform's | `llmprovider/catalog/discovery.go:66` | `return openAIListingBase` |
+| E37 | a session's account | `llmprovider/internal/chatgpt/chatgpt.go:41` | `Account() (id string, fedRAMP bool)` |
+| E38 | a 402 is quota on every service | `llmprovider/api_error.go:616` | `status == http.StatusPaymentRequired:` |
+| E39 | the Grok session kind | `llmprovider/auth/tokenstore.go:123` | `SessionGrok        SessionKind = "grok"` |
+| E40 | Grok's endpoint, for keys and sessions | `llmprovider/providers/grok/grok.go:143` | `const BaseURL = "https://api.x.ai/v1"` |
+| E41 | `responseError`'s code is a string | `llmprovider/internal/wire/responses/responses.go:694` | `Code    string` |
+| E42 | the cache keeps no empty listing as last good | `llmprovider/catalog/listing_cache.go:49` | `// listing is nil until a listing with a usable id is fetched.` |
+| E43 | the ChatGPT live suite borrows the Codex CLI's login | `llmprovider/live_chatgpt_session_test.go:29` | `home := os.Getenv("CODEX_HOME")` |
+| E44 | the SDK's store keeps one file per provider | `llmprovider/auth/tokenstore_file.go:60` | `return filepath.Join(fs.Dir, string(provider)+".json")` |
+| E45 | Grok's lead model | `llmprovider/catalog/models_catalog.go:18` | `grokModel46 = "grok-4.6"` |
+| G1 | gobble lists through `catalog.List` | `gobble-cli:llm/provider/list.go:137` | `cat, err := catalog.List(ctx, llmprovider.ProviderID(id), src, opts...)` |
+| G2 | gobble passes the stored login itself | `gobble-cli:llm/provider/list.go:117` | `src = login` |
+| G3 | gobble keeps logins in its config directory's `auth.json` | `gobble-cli:internal/cli/credentials.go:34` | `return filepath.Join(dirs.Config, "auth.json")` |
+| G4 | which follows `XDG_CONFIG_HOME`, else `.config` | `gobble-cli:internal/appdirs/dirs.go:150` | `Config: xdg("XDG_CONFIG_HOME", ".config"),` |
