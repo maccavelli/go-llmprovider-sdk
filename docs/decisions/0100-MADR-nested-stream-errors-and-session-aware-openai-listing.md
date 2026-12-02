@@ -20,6 +20,8 @@ Associated PLAN: [0100-PLAN-nested-stream-errors-and-session-aware-openai-listin
 
 *(2026-12-01, amendment 2: Phase 0's markdown gate found that `scripts/test_gates.py:372` expects `--next` to print the literal `0100`, so this record's own number fails `gate-selftest`. The owner ruled "Fix the test to plant 9998 and expect 9999 (Recommended)" (quoted in "Owner rulings"); row RL5 records it.)*
 
+*(2026-12-01, amendment 3, from Phase 1's code review. NE2 as written, "`RetryAfter` is above zero in both", cannot hold for `server_error` or `subscription_sharing_user_not_eligible`. The classifier sets a delay only from headers, a reset time, a Google RetryInfo, or a rate limit's "try again in" (`llmprovider/api_error.go:440` to `:454`), and those two objects carry none. NE2 now reads: `RetryAfter` is above zero in both, and within 1 s, for the objects that state a delay (`rate_limit_exceeded` with "try again in", and the `resets_at` quota object); it is zero in both for the two that state none. The test asserts each object's own expectation. Its plant, `RetryAfter` zeroed on both paths, is caught. NE1's "the stream ends at the first event" gains an assertion: the error event followed by `response.completed` still gives the quota error and no response. Its plant, the nested error event falling through, is caught. Neither changes D1 or the code.)*
+
 ## Context and Problem Statement
 
 Issue #14 reports two defects on the OpenAI ChatGPT plan-session path (`auth.SessionChatGPTPlan`). Both were found while diagnosing a gobble 0.12.0 sign-in that worked in the browser and failed in the agent, and both were reproduced live against api.openai.com with this module at `a100a97`. The affected code is the same at v1.35.0 and v1.35.1.

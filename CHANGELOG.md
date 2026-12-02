@@ -19,6 +19,19 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Fixed
+
+- On the Responses wire (`openai`, `grok`, OpenCode's responses route and a
+  `chatcompat` provider built with `WithResponses`), a stream `error` event
+  whose error is nested, as a ChatGPT
+  plan session sends it once its usage limit is spent, is classified from
+  that object, as `response.failed` is. A spent plan limit is now a terminal
+  `ErrQuotaExhausted` carrying OpenAI's code and message, not a retryable
+  `ErrProviderUnavailable` with neither. An error event with no usable
+  nested object, the flat form included, is classified as before
+  ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
+  D1).
+
 ## [v1.35.1] - 2026-11-29
 
 ### Changed

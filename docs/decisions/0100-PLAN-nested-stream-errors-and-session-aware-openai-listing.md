@@ -207,4 +207,108 @@ Runs after Phases 1 to 5 are committed and reviewed, and after the owner reports
 
 ## Execution Record
 
-None yet.
+### 2026-12-01: Phase 0, passes 1 and 2
+
+Base `a100a97`. Passes of this phase: 2.
+
+**Pass 1.** Wrote the pair, indexed both with `tools/records.py add`, and recorded the rulings: OQ1 to OQ3, D3 and D4, Grok's scope and evidence, OQ4, and the PLAN's approval. Then `tools/records.py status` set the MADR `accepted` and this PLAN `in-progress`. Checks on a scratch clone, files `git add`ed:
+
+* records-check: 211 records, 0 problems;
+* claims: 49 of 49 pass;
+* recordlint: no rule rose;
+* denyscan: 0 hits;
+* plants: a mismatched index status gave records-check exit 1, and 2 of 2 false claims rows were caught.
+
+`run-heavy -- python3 -B tools/gate.py --markdown` gave "gate: 10 of 11 passed". `gate-selftest` failed at `scripts/test_gates.py:372`: `AssertionError: '0101' != '0100'`. That is a latent fixed number, which this record's own number trips; it was not caused by the records' content. A stop, ruled as step 4.
+
+**Pass 2.** Step 4, as ruled (MADR amendment 2, RL5):
+
+* The test now plants `docs/guides/9998-MADR-stray-record.md` and expects `9999`. It is green in the tree.
+* Its plant, `--next` skipping `docs/guides/` (`tools/plant.py`), was caught: `AssertionError: '0101' != '9999'`.
+* `gate.py --markdown` refused the change ("scripts/test_gates.py is not Markdown; a change to it needs the full gate"). So its checks ran one by one on a scratch clone holding both changes:
+  * `run-heavy -- make parity-check records-check tables-check changelog-check markdownlint links-check disclosure-check gate-selftest`: exit 0, with `gate-selftest` "Ran 106 tests ... OK";
+  * denyscan: 0 hits in 4 files;
+  * recordlint: no rule rose;
+  * claims: 49 of 49 pass.
+
+**Commits.** The owner committed and pushed `b383656` (the records) and `8e88961` (the self-test fix) on `main`. The coordinator's clean-clone run of the eight Markdown gates, 106 self-tests included, exited 0. Phase 0 is complete.
+
+### 2026-12-02: Phase 1, build pass 1 (D1, NE1 to NE11)
+
+Base `8e88961`. Passes of this phase: 1, with the review's in-row fixes. Re-grounded first: `tools/claims.py --rev self=HEAD` passed 49 of 49, and no cited line moved.
+
+**What changed.**
+
+* `llmprovider/internal/wire/responses/responses.go`:
+  * `streamEvent.Error`, a `json.RawMessage`;
+  * `nestedError`;
+  * the nested branch of `case "error":`;
+  * the doc comments of `streamEvent`, `ReadStream` and `Events`, citing 0100-MADR D1.
+* New `nested_error_0100_test.go`, and the fixture `testdata/nested-error-0100/plan-usage-limit.sse`. The fixture is issue #14's error event verbatim; its `response.failed` is cut to its `error`. `scripts/check_fixtures.py` on it: 0 hits.
+* `CHANGELOG.md`: one **Fixed** entry under `[Unreleased]`.
+
+**Red at the base.** `tools/redgreen.py --expect fail --rev 8e88961`: 4 of 4 fail as expected. The failures:
+
+* `TestReadStream_NestedErrorEvent_0100`: `ReadStream = <nil>, llmprovider: provider unavailable: openai stream (code "", message "", retryable true)`;
+* `TestEvents_NestedErrorEvent_0100`: the same error;
+* `TestReadStream_NestedErrorMatchesFailed_0100`: all 16 cases;
+* `TestReadStream_ErrorEventShapes_0100/both`: `provider unavailable: openai stream server_error: flat`.
+
+The guards passed at the base: `TestReadStream_FlatErrorEventUnchanged_0100`, and the `null`, `string`, `empty-object`, `neither` and `numeric-code` cases. `--expect pass` in the tree: 7 of 7, the existing F39 and W14 tests included.
+
+**Plants** (`tools/plant.py`; each run alone, all caught):
+
+| Plant | Caught by |
+| :--- | :--- |
+| NE1: the nested branch removed | NE1, NE10 and NE2's tests, the expected overlap |
+| NE2: raw passed as the whole payload | only the `quota_reset_at` cases: `RetryAfter 0s, response.failed's 59m59.7s` |
+| NE3: the flat path's raw dropped | only `FlatErrorEventUnchanged_0100`'s `resets_at` case: `reset 0001-01-01` |
+| NE4: `null` taken as nested | only the `null` case |
+| NE5: a non-object member fails the decode | only the `string` case: `decode stream event` |
+| NE6: any object taken as nested | only the `empty-object` case |
+| NE7: the top-level fields preferred | only the `both` case |
+| NE8: the empty case sent to `failed(provider, nil)` | only the `neither` case: `message "response.failed event received"` |
+| NE9: the branch gated on `openai` | only the non-`openai` providers' cases |
+| NE11: the nested decode error returned as the stream's | only the `numeric-code` case: `cannot unmarshal number` |
+| NE2, amendment 3: `RetryAfter` zeroed on both paths | the `rate_limit` and `quota_reset_at` cases: `want both positive, within 1s` |
+| NE1, amendment 3: the nested error event falls through | `NestedErrorEvent_0100`'s `response.completed` case: a response returned |
+
+The ten were run again after the review's fixes, and all ten were caught.
+
+**Branch audit.** `nestedError` has four branches, and each has a test:
+
+* empty, or not starting with `{`: `null`, `string`, `neither`;
+* a decode failure: `numeric-code`;
+* an object naming nothing: `empty-object`;
+* a nested error returned: NE1 and NE2.
+
+`case "error":` has two branches, each tested: nested (NE1) and flat (NE3). No branch is untested.
+
+**Review.** One `code-reviewer` pass returned FIX REQUIRED: one Important finding and two Minor, with nothing to fix in the production code. Each was fixed in its row:
+
+* **Important.** NE2 promised a positive `RetryAfter` that the classifier never gives `server_error` or `subscription_sharing_user_not_eligible` (`api_error.go:440` to `:454`), and the test had weakened the check. NE2 is restated by MADR amendment 3. Each object now carries its own `wantDelay`, and the new plant is caught.
+* **Minor.** NE1's "the stream ends at the first event" was not asserted. A case was added: the error event followed by `response.completed`. Its plant is caught.
+* **Minor.** The changelog named `chatcompat` without qualification. It now says "a `chatcompat` provider built with `WithResponses`".
+
+**Gates** (each exit taken before any filter):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="responses.go nested_error_0100_test.go"` | this Mac | 0: "2 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)" |
+| `run-heavy -- go test -count=1 ./...` | this Mac | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok, `internal/wire/responses` included |
+| `go vet -tags live_gateways ./...` | this Mac | 0 |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `make fixtures-check records-check changelog-check tables-check markdownlint` | this Mac | 0 problems each |
+| `tools/claims.py --changed`; `tools/recordlint.py --changed`; `tools/denyscan.py --changed` | this Mac | 49 of 49; no rule rose; 0 hits in 6 files |
+
+A first race run was stopped before it started, because it had copied the tree before the review's test fixes; the run above is the one that counts.
+
+**Docs rows.**
+
+* `CHANGELOG.md` `[Unreleased]`: fixed (the **Fixed** entry).
+* `responses.go`, the doc comments of `streamEvent`, `ReadStream` and `Events`: fixed.
+* `README.md:427`, "A plan's usage limit is `ErrQuotaExhausted`": now true of a streamed limit too; no edit.
+* `docs/architecture.md`, `docs/guides/` and `AGENTS.md`: nothing states the error event's classification; no edit.
+
+Phase 1 exit: no blocker; NE1 to NE11 tested; every plant caught.

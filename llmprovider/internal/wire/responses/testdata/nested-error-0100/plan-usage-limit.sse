@@ -1,0 +1,6 @@
+event: error
+data: {"type":"error","sequence_number":3,"error":{"message":"The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.","type":"invalid_request_error","param":null,"code":"subscription_sharing_usage_limit_exceeded"}}
+
+event: response.failed
+data: {"type":"response.failed","sequence_number":4,"response":{"error":{"type":"invalid_request_error","param":null,"code":"subscription_sharing_usage_limit_exceeded","message":"The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead."}}}
+

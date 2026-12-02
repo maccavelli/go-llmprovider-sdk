@@ -666,9 +666,13 @@ func (d Decoder) dispatched(arguments string) (name, args string) {
 type streamEvent struct {
 	Type string `json:"type"`
 	// Code and Message are a top-level error event's (0020-MADR F39).
-	Code    string     `json:"code"`
-	Message string     `json:"message"`
-	Item    outputItem `json:"item"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Error is an error event's nested error, as a ChatGPT plan session sends
+	// it, kept raw so that a member of any form never fails the event; read by
+	// nestedError (0100-MADR D1).
+	Error json.RawMessage `json:"error"`
+	Item  outputItem      `json:"item"`
 	// OutputIndex is an output_item.added's or .done's place in the
 	// response's output, nil when the event names none (0092-MADR D2); it is
 	// read by outputIndex, so a value of another form never fails the event.
@@ -719,6 +723,22 @@ func failed(provider string, e *responseError) error {
 	return llmprovider.ClassifyStreamFailureBody(provider, e.Code, e.Type, e.Message, e.raw)
 }
 
+// nestedError is an error event's nested error, when raw is a JSON object
+// that decodes as a responseError and names a code, a type or a message; nil
+// otherwise, such as for null, a string, an empty object or a numeric code,
+// so that the event's own fields classify it (0100-MADR D1).
+func nestedError(raw json.RawMessage) *responseError {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil
+	}
+	var e responseError
+	if json.Unmarshal(trimmed, &e) != nil || e.Code == "" && e.Type == "" && e.Message == "" {
+		return nil
+	}
+	return &e
+}
+
 // ReadStream reads a Responses API event stream into a Response, as Codex
 // does (codex-api/src/sse/responses.rs:343-450): each
 // response.output_item.done adds its item, and response.created and
@@ -726,7 +746,10 @@ func failed(provider string, e *responseError) error {
 // response.incomplete for the output limit, the answer also takes each item
 // the terminal response carries that no output_item.done delivered, after
 // the delivered ones (0092-MADR D1, D2; 0088-MADR ST104).
-// response.failed maps onto MADR 0012 §1.1; response.incomplete for the
+// response.failed maps onto MADR 0012 §1.1, and so does an error event
+// whose error is nested, from that object (0100-MADR D1); an error event
+// with none classifies from its own code and message (0020-MADR F39).
+// response.incomplete for the
 // output limit is the answer it cut, finishing length (0088-MADR ST75 to
 // ST80), and for another reason MADR 0012 §1.5's error; and a stream that
 // ends before response.completed is retryable, once (MADR 0012 §4.1;
@@ -761,7 +784,7 @@ func ReadStream(provider string, body io.Reader) (*llmprovider.Response, error) 
 // no delta carried is one no delta showed; no other
 // event carries one. It returns nil once EventDone is yielded or yield
 // returns false, and otherwise the error that ended the stream, as
-// ReadStream's, among them
+// ReadStream's, a nested error event's included (0100-MADR D1), among them
 // ErrProviderUnavailable naming item_not_finished, for an announced item
 // never delivered (0092-MADR ST11); what it yielded before an error is not a
 // response (0031-MADR D4).
@@ -800,6 +823,11 @@ func readEvents(provider string, body io.Reader, handled map[string]bool, d Deco
 			result.ID, result.Model = event.Response.ID, event.Response.Model
 		case "error":
 			// The stream's own error event, not a response's (0020-MADR F39).
+			// A nested error classifies as response.failed's does (0100-MADR
+			// D1).
+			if nested := nestedError(event.Error); nested != nil {
+				return false, failed(provider, nested)
+			}
 			return false, llmprovider.ClassifyStreamFailureBody(provider, event.Code, "", event.Message, payload)
 		case "response.output_item.added":
 			if event.Item.Type == itemTypeFunctionCall || event.Item.Type == itemTypeToolSearchCall {
