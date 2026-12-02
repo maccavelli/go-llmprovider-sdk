@@ -208,7 +208,15 @@ functions over any provider, and `Stream` streams from every one.
 - **Listing.** `catalog.List(ctx, id, src, opts...)` lists a provider's
   models within 10 seconds, curated against its static catalog, and
   `catalog.Search` matches a query against them. A provider's own
-  `ListModels` returns its listing. The listing is the full curated catalog,
+  `ListModels` returns its listing. An OpenAI ChatGPT or plan session lists
+  its own account's models, with no static catalog. A session that lists
+  nothing gets a live, empty listing with a nil `Catalog.Err`. A reply that
+  cannot be used gets an empty listing with an `Err` matching
+  `ErrIncomplete`. Any other failure gets an empty listing with its `Err`,
+  or, after a timeout, a 5xx, a rate limit or a network error, the last good
+  listing. A session's listing is cached by its kind and ChatGPT account,
+  else its token, so a token refresh keeps it. The listing is the full
+  curated catalog,
   every known model that works, ranked, with the best six first.
   `catalog.WithLimit(catalog.MaxListed)`, or `wizard.Options.ModelLimit`,
   keeps it to those six. By default OpenAI (API key), Claude, Gemini, Grok

@@ -112,10 +112,20 @@ Exit: no blocker; SL16 tested; two plants caught; no provider test or golden cha
 | 3.7 | SL10, SL11, SL12 | `buildListing`: for a session, `metadataCurate`'s fallback is the session's order (`listlimit.Cut(usable, limit)`), not `curateOpenAI`; no `filterIDs` | `TestList_SessionRanking_0100`, with a document handed in with `catalog.WithMetadata` whose OpenAI section covers none of the slugs, under the three profiles, with no limit and `WithLimit(6)`. `/partial`: two slugs covered, the fixture ordered so that id order and listing order differ. `/unfiltered`: `codex-sol-mini` kept. Red at the base (static) | SL10: the fallback `curateOpenAI`. SL11: the fill sorted by id. SL12: `filterIDs(isUsableOpenAIChatModel)` applied |
 | 3.8 | SL23 | none beyond 3.2 and 3.3 | `TestLookupModel_Session_0100`: `LookupModel` on a plan session sends one plan request and returns the document's facts with `err` nil. `CachedModel` called twice, with the background fetch awaited between, sends one request. Red at the base (the `data` request) | `CachedModel`'s key computed without the session |
 | 3.9 | SL17 | Docs. `List`'s doc (`discovery.go:194` to `:229`) and `Catalog.Err`'s (`:145` to `:149`) state D3's three outcomes, that a session never gets the static ids, and D6's key. `docs/architecture.md`'s listing paragraph (`:270` to `:284`) and `README.md`'s listing bullet (`:208`) say the same. `CHANGELOG.md` `[Unreleased]`, **Fixed**: `catalog.List`, `LookupModel` and `CachedModel` list a ChatGPT plan or ChatGPT session from the session's own catalog. A valid empty listing is live and empty; a failed one is empty with its reason in `Err`, never the static catalog. A session's listing is kept across a token refresh (0100-MADR D2, D3, D6) | a claims row in the MADR's index for the new `Catalog.Err` sentence, pinned at the build commit; `make docs-check links-check markdownlint changelog-check` | that row planted false, caught by `tools/claims.py --plants` |
+| 3.5b | SL5b | *(2026-12-02, added by MADR amendment 4.)* `fetchOpenAIUsable`, for a ChatGPT session, checks for a missing `models` array before calling `CodexSlugs`, and returns `ErrIncomplete` `model listing: the chatgpt catalog has no "models" array` | `TestList_SessionUnusableReply_0100/{chatgpt-data,chatgpt-null,chatgpt-missing}`; red at the base | the check removed: one plant for the three cases, which share a branch |
 
 Exit: no blocker; SL1 to SL17 and SL23 to SL25 tested; every plant caught; `tools/apidiff.py v1.35.1` prints no change.
 
 Docs rows to return (`path:line — fixed` or `— open: <reason>`): `llmprovider/catalog/discovery.go` (`List`, `Catalog.Err`), `docs/architecture.md` (the listing paragraph and the `internal/chatgpt` row), `README.md` (the listing bullet), `CHANGELOG.md`. Search `AGENTS.md`, `docs/guides/` and `tools/README.md` too.
+
+### Phase 3b: per-model facts for sessions, and SL23's keying (amendment 6)
+
+*(Added 2026-12-02 by the owner's ruling, "Emit per-model facts for sessions now".)* The target is SL23's session keying of `CachedModel` and `CachedFacts`. It is testable only once a session's listing emits per-model facts.
+
+1. **Rows first.** Find, with evidence, which per-model facts each session listing carries: the plan `/v1/models` `models[]` entries and the Codex backend's list. The evidence is the committed fixtures, issue #14's capture, and upstream Codex's model types, read only. Draft the rows, each with its outcome, test and plant, and put each open case to the owner with three options. They go into the MADR by a dated amendment, and no code is written before it.
+2. **Build.** Build the rows as ruled, under the same rules as every phase: red first, plants, a branch audit, the gates, a docs step and one `code-reviewer` pass.
+
+Exit: no blocker; every Phase 3b row tested; every plant caught.
 
 ### Phase 4: the live check and its twin (D7)
 
@@ -202,6 +212,10 @@ Runs after Phases 1 to 5 are committed and reviewed, and after the owner reports
 * `run-heavy -- python3 -B tools/consumer.py v1.35.2 --dependent <scratch>/sdk-0100/gobble-cli-clean`, a fresh clone of gobble-cli at its HEAD;
 * `python3 -B tools/offline.py v1.35.2`;
 * then `tools/records.py status` sets this PLAN `complete` once OQ4's rows are built and shipped, and the coordinator hands gobble-cli the tag.
+
+**Hand-off to gobble-cli's adoption record (gobble-cli#20).**
+
+* *(Added 2026-12-02 by the owner's ruling, "Note it for gobble's adoption record (Recommended)".)* gobble must list, look up and read limits with the session credential itself: the `auth.OAuthSession`, or the Codex CLI's session. It must never pass a session's raw token as `WithAPIKey`. A raw token is keyed as a key, so it misses the session-keyed listing and limits reads (MADR amendment 6).
 
 **Rollback.** Before the tag, revert the phase commits. After it, a later patch reverts the change. A published tag is never moved or deleted.
 
@@ -378,3 +392,106 @@ The Linux race run copied the tree before the comment fixes. Those fixes change 
 * `README.md`, `AGENTS.md` and `docs/guides/`: nothing names the moved functions; no edit.
 
 Phase 2 exit: no blocker; SL16 tested; two plants caught; no provider test or golden changed.
+
+**Commit.** The owner committed and pushed `e8daaa6` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30). Phase 2 is complete. The open question was ruled on 2026-12-02, "Treat it as unreadable, like a plan reply (Recommended)", and is recorded as MADR amendment 4, row SL5b and step 3.5b.
+
+### 2026-12-02: Phase 3, build pass 1 (D2 to D4, D6; SL1 to SL17, SL5b, SL23 to SL25)
+
+Base `e8daaa6`. Passes of this phase: 1, with the review's in-row fixes. Re-grounded first: Phase 3's cited lines (E12 to E17, E25 to E36) passed at HEAD. MADR amendment 4 (SL5b, the owner's ruling) came before any code.
+
+**Deviations, dated 2026-12-02, recorded as MADR amendment 5; they wait for the coordinator's acceptance.**
+
+* D4 could not be built inside the PLAN's files. Two changes go outside them:
+  * `model_metadata.go` gains `metadataCurateCovered`, which makes no candidate of an uncovered id;
+  * `model_ranking.go`'s `agentBand` sorts stably, with a non-candidate after the candidates and in the fill's order.
+
+  No existing caller's ranking changes, because each makes every id a candidate. Plants of both are caught.
+* SL23 as written was not observable. Three plants of a session key in `lookup.go` went uncaught, so `lookup.go` is unchanged, and SL23 is restated.
+* SL25 gains `TestCachedLimits_Session_0100`.
+
+**What changed.**
+
+* `llmprovider/catalog/discovery.go`:
+  * `withSession`, `listingSession`, `sessionKind` and `fetchSessionUsable` (with SL5b's missing-array check);
+  * `sessionCurate`;
+  * the session branch of `fetchOpenAIUsable`, of `catalog()` (D3) and of `buildListing`;
+  * the all-control check in `fetchListing`;
+  * `withSession` in `listAndRecord`;
+  * the doc comments of `List`, `Catalog.Err`, `catalog`, `fetchListing` and `listAndRecord`.
+* `config.go`: `listingSession`.
+* `listing_cache.go`: `listingKey.session`, and `listingKeyFor`'s session key (D6).
+* `limits.go`: `discoverService` and `CachedLimits` key through `withSession`.
+* `model_metadata.go` and `model_ranking.go`, as above.
+* New `session_listing_0100_test.go` (14 tests), and the synthetic fixture `testdata/session-listing-0100/plan-models.json`.
+
+**Red at the base.** `tools/redgreen.py --expect fail --rev e8daaa6`: 10 of 10 fail as expected. `TestListingKey_SessionBase_0100` was dropped there, because its subject is new. Examples:
+
+* `TestList_PlanSession_0100`: `List = {Recommended:[gpt-6-luna gpt-5.6-luna gpt-4.1-mini …]}`, the static ids;
+* `TestList_SessionDefaultBase_0100`: `requests ["https://api.openai.com/v1/models"]; want one to https://chatgpt.com/backend-api/codex/models`;
+* `TestList_SessionCacheKey_0100/same-account`: `2 requests; want 1`.
+
+`TestList_APIKeyUnchanged_0100` passes at the base, a guard.
+
+**Plants** (`tools/plant.py`, each run alone): 24 of 24 caught, after the review's fixes. They are:
+
+* the rows' own plants: SL1 to SL7, SL9, SL9b/SL24 (one family), SL10 to SL15 and SL25 (its base and `CachedLimits`);
+* D4's two out-of-list changes, caught by SL10's agent and doc cases;
+* SL23's `listAndRecord` without the session, caught by `TestLookupModel_Session_0100`'s `data` case and its cached case;
+* the page bound removed, caught only by the `oversized` case's `the reply is larger than`.
+
+The overlaps are those the MADR names.
+
+**Branch audit.** Each branch has a case:
+
+* `withSession`: nil, a key, ChatGPT, plan, the Codex CLI;
+* `fetchSessionUsable`: Codex or plan, the transport error (through the shared code), a classified failure (401, 403, 503), an undecodable reply, an oversized reply, a missing array (both kinds), listed-none (both kinds), slugs;
+* `catalog()`: error, empty, slugs;
+* `listingKeyFor`: account or none, Codex base.
+
+**Unchanged behaviour.**
+
+* The existing catalog, openai and wizard tests pass.
+* `tools/goldendiff.py --rev e8daaa6`: "total: changed 0, unchanged 360, new 0", 0 findings.
+* `tools/apidiff.py v1.35.1` printed nothing.
+
+**Review.** One `code-reviewer` pass returned FIX REQUIRED: 2 Important, 3 Minor and 3 open questions. Each finding was fixed in its row:
+
+* **Important.** golangci-lint `unlambda` at `sessionCurate`: it now passes `listlimit.Cut` itself, and lint reports "0 issues".
+* **Important.** SL17's README bullet missed the unreadable outcome, the last good listing and the key. It now states all of D3's outcomes and D6's key. SL17's claims row is deferred: it pins the new `Catalog.Err` sentence at the build commit, so it is added, with its plant, after the commit, as 0099-PLAN did. Recorded here as a deviation.
+* **Minor.** Three doc comments still promised the static fallback for every listing. Each now excepts a session.
+* **Minor.** The `oversized` case passed even with the page bound removed. Its body is now a valid oversized array, and it asserts `the reply is larger than`; the new plant is caught.
+* **Minor.** D3's `FetchedAt` for a valid empty listing was not asserted. It now is.
+
+The open questions are put to the coordinator in the hand-back, outside the rows:
+
+* the shared in-flight fetch under an account key, with a stale leader token;
+* callers that pass a session's token as `WithAPIKey` to `CachedLimits`;
+* `CachedModel` on a session always starting a background fetch, which the listing cache answers.
+
+**Gates** (each exit taken before any filter):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="<the seven catalog files>"` | this Mac | 0: "7 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)" |
+| `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 46 packages ok (before the review's fixes, which were a lint form, comments, docs and tests) |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok, after the fixes |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed", after the fixes |
+| `go vet -tags live_gateways ./...`; `make fixtures-check records-check changelog-check tables-check docs-check links-check markdownlint` | this Mac | 0; 0 problems each |
+| `tools/claims.py --changed`; `tools/recordlint.py --changed`; `tools/denyscan.py --changed` | this Mac | 49 of 49; no rule rose; 0 hits in 13 files |
+
+**Docs rows.**
+
+* `llmprovider/catalog/discovery.go`, the docs of `List` and `Catalog.Err`: fixed.
+* `docs/architecture.md`, a new listing paragraph and the `internal/chatgpt` row: fixed.
+* `README.md`, the listing bullet: fixed.
+* `CHANGELOG.md` `[Unreleased]`, a **Fixed** entry: fixed.
+* `AGENTS.md`, `docs/guides/` and `tools/README.md`: nothing states the session listing; no edit.
+
+Phase 3 exit: no blocker; SL1 to SL17, SL5b and SL23 to SL25 tested; every plant caught. Pending: SL17's claims row, after the commit.
+
+**Rulings, 2026-12-02 (MADR amendment 6), each quoted there with its option text:**
+
+* the three deviations: "Accept all three (Recommended)";
+* the shared fetch: "Accept it; record it under SL22 (Recommended)", recorded in SL22;
+* the raw token: "Note it for gobble's adoption record (Recommended)", recorded in the hand-off under "Rollout and Rollback";
+* `CachedModel`: "Emit per-model facts for sessions now", which adds Phase 3b with SL23's keying as its target.

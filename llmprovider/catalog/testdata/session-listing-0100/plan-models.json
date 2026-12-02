@@ -1,0 +1,14 @@
+{"models":[
+{"slug":"gpt-6.2-sol","visibility":"list"},
+{"slug":"gpt-6.2-sol-mini","visibility":"list"},
+{"slug":"gpt-6.1-sol","visibility":"list"},
+{"slug":"gpt-6.2-luna","visibility":"list"},
+{"slug":"codex-sol-mini","visibility":"list"},
+{"slug":"gpt-6.1-luna","visibility":"list"},
+{"slug":"gpt-6-sol","visibility":"hide"},
+{"slug":"gpt-6.2-nova","visibility":"list"},
+{"slug":"gpt-6.1-nova","visibility":"list"},
+{"slug":"gpt-6-astra","visibility":"list"},
+{"slug":"gpt-6-legacy","visibility":"hide"},
+{"slug":"gpt-5.6-sol","visibility":"list"}
+]}

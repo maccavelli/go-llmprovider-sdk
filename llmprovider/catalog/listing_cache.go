@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
+	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/chatgpt"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/transport"
 )
 
@@ -31,14 +32,29 @@ type listingKey struct {
 	scope string
 	// credential is transport.Fingerprint's, never the credential.
 	credential string
+	// session is an OpenAI ChatGPT or plan session's kind, empty for a key
+	// and every other provider (0100-MADR D6).
+	session sessionKind
 }
 
 // listingKeyFor is the key of id's listing under cfg with token. Its base is
 // the one the listing reads, so no base URL and the provider's default are
-// one key (0041-MADR A8).
+// one key (0041-MADR A8). An OpenAI session's listing is keyed by its kind and
+// its account's fingerprint, else its token's, so that a refresh keeps it, at
+// the base the session reads (0100-MADR D6).
 func listingKeyFor(id llmprovider.ProviderID, cfg config, token llmprovider.Token) listingKey {
-	return listingKey{provider: id, baseURL: listingBaseURL(id, cfg.BaseURL), scope: cmp.Or(cfg.KiloOrganization, cfg.ClaudeWorkspace),
+	key := listingKey{provider: id, baseURL: listingBaseURL(id, cfg.BaseURL), scope: cmp.Or(cfg.KiloOrganization, cfg.ClaudeWorkspace),
 		credential: transport.Fingerprint(token.Value)}
+	if s := cfg.listingSession; s.kind != sessionNone {
+		key.session = s.kind
+		if s.account != "" {
+			key.credential = transport.Fingerprint(string(s.kind) + "\x00" + s.account)
+		}
+		if s.kind == sessionCodex {
+			key.baseURL = cmp.Or(cfg.BaseURL, chatgpt.BaseURL)
+		}
+	}
+	return key
 }
 
 // listingEntry is one listing's metadata by model id, and when it was read;

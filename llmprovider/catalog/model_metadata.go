@@ -463,6 +463,22 @@ func metadataCandidate(id string, m modelMetadata, covered bool, now time.Time) 
 // (0041-MADR D5).
 func metadataCurate(provider llmprovider.ProviderID, profile Profile, w workload, doc *modelMetadataDoc,
 	fallback curator) curator {
+	return metadataCurateWith(provider, profile, w, doc, fallback, false)
+}
+
+// metadataCurateCovered is metadataCurate ranking only the ids the document
+// covers: an id it does not cover is never a candidate, so it follows in
+// fallback's order, after the ranked ones. It ranks an OpenAI session's
+// slugs, whose order is the account's (0100-MADR D4).
+func metadataCurateCovered(provider llmprovider.ProviderID, profile Profile, w workload, doc *modelMetadataDoc,
+	fallback curator) curator {
+	return metadataCurateWith(provider, profile, w, doc, fallback, true)
+}
+
+// metadataCurateWith is metadataCurate, with coveredOnly as
+// metadataCurateCovered sets it.
+func metadataCurateWith(provider llmprovider.ProviderID, profile Profile, w workload, doc *modelMetadataDoc,
+	fallback curator, coveredOnly bool) curator {
 	return func(usable []string, limit int) []string {
 		models, ok := doc.models(modelMetadataKey(provider))
 		if !ok {
@@ -478,6 +494,9 @@ func metadataCurate(provider llmprovider.ProviderID, profile Profile, w workload
 		cands := make([]rankCandidate, 0, len(usable))
 		for _, id := range usable {
 			m, covered := models[id]
+			if coveredOnly && !covered {
+				continue
+			}
 			c := metadataCandidate(id, m, covered, now)
 			c.prices = withCanonicalRead(c.prices, m, doc)
 			c = c.withTurn(w)

@@ -19,6 +19,7 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/internal/kiloendpoint"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/auth"
+	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/chatgpt"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/compatdialect"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/listlimit"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/nilsource"
@@ -145,7 +146,9 @@ type Catalog struct {
 	// Err is the listing failure: the one that made Live false, or, on a
 	// stale listing, the one the last good listing stands in for. It is nil
 	// on a listing read now or cached, and when a listing that succeeded
-	// yielded no usable id (MADR 0013 C2).
+	// yielded no usable id (MADR 0013 C2). An OpenAI session's failed listing
+	// is an empty catalog with its failure here, never the static catalog
+	// (0100-MADR D3).
 	Err error
 	// Menu is every usable model, each with its facts, its rank and its
 	// caveats: the band by rank, then the other models without a caveat,
@@ -227,6 +230,21 @@ const (
 // give an error matching llmprovider.ErrInvalidRequest (0050-MADR D4). A
 // listing refused for its credential renews src once, when src is an
 // llmprovider.InvalidatingSource, and lists again (0026-MADR F36).
+//
+// For OpenAI, a ChatGPT session (an auth.OAuthSession of SessionChatGPT, or
+// the Codex CLI's auth.VendorCLISession) lists the Codex backend, and a
+// ChatGPT plan session the platform's "models" array, as the openai
+// provider's ListModels does. Their slugs are the account's: no name filter
+// applies, and no static catalog stands in for them. A valid listing that
+// keeps no model is live and empty, with a nil Err; a reply that cannot be
+// used (no "models" array, too large, undecodable, every slug a control
+// character) is an empty catalog with an Err matching
+// llmprovider.ErrIncomplete; any other failure is an empty catalog with the
+// failure in Err, or the last good listing after a transient one. A
+// session's listing is kept under its kind and ChatGPT account, else its
+// token, so that a refresh keeps it. A slug the metadata document covers is
+// ranked by its facts, and the rest keep the session's order (0100-MADR D2
+// to D4, D6). A source that wraps a session is listed as a key.
 func List(ctx context.Context, id llmprovider.ProviderID, src llmprovider.TokenSource, opts ...llmprovider.Option) (Catalog, error) {
 	// Ids are matched without case, options included (0020-MADR F35). An id
 	// List does not list is refused before its options: an option scoped to
@@ -260,9 +278,11 @@ func listAndRecord(ctx context.Context, id llmprovider.ProviderID, src llmprovid
 	if err != nil {
 		return Catalog{}, nil, err
 	}
+	// An OpenAI session lists its own catalog (0100-MADR D2).
+	cfg = withSession(cfg, id, src)
 	cat, models, err := listOnce(ctx, id, token, cfg)
 	// A listing that still fails after the renewal keeps the
-	// degrade-to-static contract.
+	// degrade-to-static contract, but for an OpenAI session's (0100-MADR D3).
 	token, renewed, err2 := renewRefused(ctx, src, token, cmp.Or(err, cat.Err))
 	if err2 != nil {
 		return Catalog{}, nil, err2
@@ -536,7 +556,8 @@ type listingResult struct {
 
 // catalog applies the degrade-to-static contract every lister except
 // Ollama has always had: a failed fetch, or one that yields no usable id,
-// substitutes the static catalog. Otherwise it builds the menu from the
+// substitutes the static catalog. An OpenAI session's never does (0100-MADR
+// D3). Otherwise it builds the menu from the
 // listing's facts, the document and the caller's layers. A listing whose
 // every model has a caveat keeps the live listing: the user searches it
 // (0021-MADR C13).
@@ -550,6 +571,18 @@ func (l listingResult) catalog(id llmprovider.ProviderID, token llmprovider.Toke
 	var doc *modelMetadataDoc
 	if m, ok := cfg.document(); ok {
 		doc = m.doc
+	}
+	// A session's listing is the account's, and no static catalog stands in
+	// for it: a failure is an empty catalog with its reason, and a valid
+	// listing of nothing is a live, empty one (0100-MADR D3; MADR 0008 D11).
+	if cfg.listingSession.kind != sessionNone {
+		switch {
+		case l.err != nil:
+			return Catalog{Err: l.err}
+		case len(usable) == 0:
+			return Catalog{Live: true}
+		}
+		return menuOf(id, usable, factsOf(id, cfg, usable, models, doc), l.curate, cfg.limit, now)
 	}
 	if l.err != nil || len(usable) == 0 {
 		// What facts are cached: the static path starts no wait.
@@ -632,12 +665,19 @@ type fetchedListing struct {
 // fetchListing sends one provider's listing requests, Ollama's aside, and
 // returns what buildListing needs (0041-MADR D6, A6). The caller owns the
 // timeout. Every lister sends token as it describes itself (0016-MADR A6).
-// A failed fetch degrades to the static catalog rather than failing: see
-// listingResult.catalog. An id holding a control character is dropped,
-// before the listing cache keeps it (0066-MADR V1).
+// A failed fetch degrades to the static catalog rather than failing, but for
+// an OpenAI session's (0100-MADR D3): see listingResult.catalog. An id holding a control character is dropped,
+// before the listing cache keeps it (0066-MADR V1). A session's listing
+// whose every slug holds one is a reply that cannot be used, not a listing of
+// nothing (0100-MADR D3, SL13b).
 func fetchListing(ctx context.Context, id llmprovider.ProviderID, token llmprovider.Token, cfg config) (fetchedListing, error) {
 	f, err := fetchByProvider(ctx, id, token, cfg)
-	return f.withoutControl(id, cfg), err
+	listed := len(f.usable)
+	f = f.withoutControl(id, cfg)
+	if err == nil && cfg.listingSession.kind != sessionNone && listed > 0 && len(f.usable) == 0 {
+		return fetchedListing{}, fmt.Errorf("%w: model listing: every listed slug holds a control character", llmprovider.ErrIncomplete)
+	}
+	return f, err
 }
 
 // fetchByProvider is fetchListing's requests, by provider.
@@ -705,7 +745,16 @@ func buildListing(id llmprovider.ProviderID, f fetchedListing, cfg config) listi
 		meta = m.doc
 	}
 	switch id {
-	case llmprovider.ProviderGemini, llmprovider.ProviderOpenAI, llmprovider.ProviderClaude, llmprovider.ProviderGrok:
+	case llmprovider.ProviderOpenAI:
+		if cfg.listingSession.kind != sessionNone {
+			// A session's slugs keep the session's order: the covered rank by
+			// their facts, then the uncovered follow in that order
+			// (0100-MADR D4).
+			l.curate = sessionCurate(id, cfg.ModelProfile, cfg.workload, meta)
+			break
+		}
+		l.curate = metadataCurate(id, cfg.ModelProfile, cfg.workload, meta, firstPartyCurator(id))
+	case llmprovider.ProviderGemini, llmprovider.ProviderClaude, llmprovider.ProviderGrok:
 		// Ranked by facts, as every provider is; the name curator ranks with
 		// no document (0041-MADR D4).
 		l.curate = metadataCurate(id, cfg.ModelProfile, cfg.workload, meta, firstPartyCurator(id))
@@ -828,8 +877,12 @@ func curateGemini(usable []string, limit int) []string {
 	}, rankerFor(llmprovider.ProviderGemini, usable, nil), limit)
 }
 
-// fetchOpenAIUsable returns the usable OpenAI chat models in listing order.
+// fetchOpenAIUsable returns the usable OpenAI chat models in listing order. A
+// ChatGPT or plan session's are its own catalog's (0100-MADR D2).
 func fetchOpenAIUsable(ctx context.Context, token llmprovider.Token, cfg config) ([]string, error) {
+	if cfg.listingSession.kind != sessionNone {
+		return fetchSessionUsable(ctx, token, cfg)
+	}
 	baseURL := openAIListingBase
 	if cfg.BaseURL != "" {
 		baseURL = cfg.BaseURL
@@ -844,6 +897,112 @@ func fetchOpenAIUsable(ctx context.Context, token llmprovider.Token, cfg config)
 
 func curateOpenAI(usable []string, limit int) []string {
 	return curateFromCatalog(llmprovider.ProviderOpenAI, staticOpenAI, usable, isUsableOpenAIChatModel, rankOpenAIModel, limit)
+}
+
+// sessionKind is the kind of OpenAI session a listing is for: none for a key
+// and for every other provider (0100-MADR D2).
+type sessionKind string
+
+// The session kinds a listing tells apart.
+const (
+	sessionNone  sessionKind = ""
+	sessionCodex sessionKind = "chatgpt"
+	sessionPlan  sessionKind = "chatgpt_plan"
+)
+
+// listingSession is an OpenAI session's kind, its ChatGPT account id when it
+// knows one, and the source, whose headers a Codex listing sends.
+type listingSession struct {
+	kind    sessionKind
+	account string
+	src     llmprovider.TokenSource
+}
+
+// accountSource is a session that knows its ChatGPT account, as
+// *auth.OAuthSession and *auth.VendorCLISession do.
+type accountSource interface {
+	Account() (id string, fedRAMP bool)
+}
+
+// withSession is cfg for a listing of id with src: an OpenAI ChatGPT or plan
+// session's kind, account and source, read with the predicates ListRaw uses;
+// any other credential or provider clears them (0100-MADR D2, D6).
+func withSession(cfg config, id llmprovider.ProviderID, src llmprovider.TokenSource) config {
+	cfg.listingSession = listingSession{}
+	if id != llmprovider.ProviderOpenAI || src == nil || nilsource.Is(src) {
+		return cfg
+	}
+	s := listingSession{src: src}
+	switch {
+	case chatgpt.IsSession(src):
+		s.kind = sessionCodex
+	case chatgpt.IsPlanSession(src):
+		s.kind = sessionPlan
+	default:
+		return cfg
+	}
+	if a, ok := src.(accountSource); ok {
+		s.account, _ = a.Account()
+	}
+	cfg.listingSession = s
+	return cfg
+}
+
+// fetchSessionUsable is a ChatGPT or plan session's listing: the request the
+// openai provider sends (internal/chatgpt), at the base ListRaw and the
+// limits reads use, its reply classified so that a 401 renews the session,
+// and its "models" array read by the provider's parser. Its slugs are the
+// account's, so no name filter applies. A reply with no array, over the page
+// bound or undecodable is ErrIncomplete; a valid array that keeps no entry is
+// a listing of nothing (0100-MADR D2, D3).
+func fetchSessionUsable(ctx context.Context, token llmprovider.Token, cfg config) ([]string, error) {
+	s := cfg.listingSession
+	var req *http.Request
+	var err error
+	what := "plan"
+	if s.kind == sessionCodex {
+		what = "chatgpt"
+		req, err = chatgpt.ModelsRequestAs(ctx, cmp.Or(cfg.BaseURL, chatgpt.BaseURL), cfg.userAgent, cfg.clientName, token, s.src)
+	} else {
+		req, err = chatgpt.PlanModelsRequest(ctx, cmp.Or(cfg.BaseURL, openAIListingBase), cfg.userAgent, token)
+	}
+	if err != nil {
+		return nil, err
+	}
+	resp, err := cfg.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("model listing: %s models: %w", what, transport.WrapOffline(ctx, err, llmprovider.ErrOffline))
+	}
+	defer cfg.closeBody(resp)
+	if err := llmprovider.ClassifyHTTPError(string(llmprovider.ProviderOpenAI), resp); err != nil {
+		return nil, fmt.Errorf("model listing: %w", err)
+	}
+	var page struct {
+		Models []chatgpt.CatalogModel `json:"models"`
+	}
+	if err := decodeLimited(resp.Body, &page, what+": models"); err != nil {
+		return nil, fmt.Errorf("%w: model listing: %w", llmprovider.ErrIncomplete, err)
+	}
+	var slugs []string
+	if s.kind == sessionCodex {
+		if page.Models == nil {
+			return nil, fmt.Errorf(`%w: model listing: the chatgpt catalog has no "models" array`, llmprovider.ErrIncomplete)
+		}
+		slugs, err = chatgpt.CodexSlugs(page.Models)
+	} else {
+		slugs, err = chatgpt.PlanSlugs(page.Models)
+	}
+	if errors.Is(err, chatgpt.ErrPlanListedNone) || errors.Is(err, chatgpt.ErrCodexListedNone) {
+		return []string{}, nil
+	}
+	return slugs, err
+}
+
+// sessionCurate ranks a session's slugs: those the document covers by their
+// facts, then the rest in the session's order, its listing's for a plan and
+// its priority's for a ChatGPT session (0100-MADR D4).
+func sessionCurate(id llmprovider.ProviderID, profile Profile, w workload, doc *modelMetadataDoc) curator {
+	return metadataCurateCovered(id, profile, w, doc, listlimit.Cut)
 }
 
 // claudeModelsPage is one page of Anthropic's GET /v1/models.

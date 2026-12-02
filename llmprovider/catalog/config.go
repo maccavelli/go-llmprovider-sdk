@@ -86,6 +86,10 @@ type config struct {
 	// which the options' chatcompat.WithID names (0061-MADR, amendment
 	// "chatcompat, provider-agnostic", E1).
 	compat bool
+	// listingSession is the OpenAI ChatGPT or plan session a listing is for,
+	// set by withSession; its zero value is a key, or another provider
+	// (0100-MADR D2, D6).
+	listingSession listingSession
 }
 
 // document is the call's models.dev document, and whether it has one: a

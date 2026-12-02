@@ -209,7 +209,8 @@ func CachedLimits(ctx context.Context, provider llmprovider.ProviderID, model st
 	if cfg.tokens != nil && !nilsource.Is(cfg.tokens) && hasListingLayer(id, cfg) {
 		nameSession(cfg.tokens, cfg)
 		if token, err := cfg.tokens.Token(ctx); err == nil {
-			key, keyed = listingKeyFor(id, cfg, token), true
+			// A session's reads are keyed as its listing is (0100-MADR D6).
+			key, keyed = listingKeyFor(id, withSession(cfg, id, cfg.tokens), token), true
 		}
 	}
 	doc, docOK := cfg.document()
@@ -226,7 +227,8 @@ func discoverService(ctx context.Context, id llmprovider.ProviderID, src llmprov
 	if err != nil {
 		return listingKey{}, false, append(errs, fmt.Errorf("model limits: listing %s: acquire token: %w", id, err))
 	}
-	key := listingKeyFor(id, cfg, token)
+	// A session's reads are keyed as its listing is (0100-MADR D6).
+	key := listingKeyFor(id, withSession(cfg, id, src), token)
 	if id == llmprovider.ProviderOpenAI && (chatgpt.IsSession(src) || chatgpt.IsPlanSession(src)) {
 		if !cfg.store.freshRead(limitReadKey{key, model, readBackend}) {
 			if err := readBackendWindows(ctx, src, token, cfg, key, model); err != nil {

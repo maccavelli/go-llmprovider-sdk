@@ -186,7 +186,7 @@ standard library is left out.
 | `llmprovider/internal/compatid` | `Value`, `chatcompat.WithID`'s option value, `Of` and `For`, which read it from options' values, for `catalog` and `providers/chatcompat`, so that neither imports the other (0061-MADR E1) | the standard library |
 | `llmprovider/internal/cacheref` | `Value`, `catalog.WithCache`'s option value: a `catalog.Cache`'s store, its `transport.ProbeStore`, its `messages.Refusals`, its `wire.Learned` and its `limitmemo.Memo`; `New`, a whole one; `From`, which reads it from a listing's or a provider's options; `ProbeStore`, `LearnedRefusals`, `LearnedThinking` and `LimitMemo` (0048-MADR D1; 0049-MADR D3; 0062-MADR D5; 0089-MADR D5) | `internal/transport`, `internal/wire`, `internal/wire/messages`, `internal/limitmemo` |
 | `llmprovider/internal/limitmemo` | `Memo`, the memo of validated output caps: `New`, `Keep`, `Cap` and `Observe`, which drops a cap a response's output passed; `Key` (provider, base URL, scope, model, and stream or plain); `Bound` (256), oldest dropped; never on disk; a nil `Memo` is the process's; one per `catalog.Cache`, through `internal/cacheref` (0089-MADR D5, DL38, DL39); per model, the id a one-model read resolved it to (V6) and the route's fallback (DL51, DL77), which the catalog writes and a provider reads; `Off`, `WithoutLimitLearning`'s value (DL73) | the standard library |
-| `llmprovider/internal/chatgpt` | a ChatGPT session's `BaseURL`, `IsSession`, `SetHeaders` and its header names, `ClientVersion`, and `ModelsRequest`, the Codex backend's listing request; a plan session's `IsPlanSession` and `PlanModelsRequest`; for `catalog`'s `ListRaw` and `providers/openai` (0041-MADR D9; 0043-MADR D5). Both listings' parsing, `CatalogModel`, `PlanSlugs` and `CodexSlugs`, with `ErrPlanListedNone` and `ErrCodexListedNone` for a listing that keeps no entry, for `providers/openai` (0100-MADR D2) | `llmprovider`, `auth`, `internal/transport` |
+| `llmprovider/internal/chatgpt` | a ChatGPT session's `BaseURL`, `IsSession`, `SetHeaders` and its header names, `ClientVersion`, and `ModelsRequest`, the Codex backend's listing request; a plan session's `IsPlanSession` and `PlanModelsRequest`; for `catalog`'s `ListRaw` and `providers/openai` (0041-MADR D9; 0043-MADR D5). Both listings' parsing, `CatalogModel`, `PlanSlugs` and `CodexSlugs`, with `ErrPlanListedNone` and `ErrCodexListedNone` for a listing that keeps no entry, for `providers/openai` and `catalog`'s `List` (0100-MADR D2) | `llmprovider`, `auth`, `internal/transport` |
 | `llmprovider/internal/opencoderoute` | OpenCode's route snapshot, `Snapshot` (the embedded `routes_snapshot.json`), and its table, `Table`, `BuildTable`, `Heuristic`, `ForNPM` and `Of`: the wire format the Zen and Go gateways expect for a model without the models.dev document; for `providers/opencode`'s routing and `catalog`'s `Limits.Required` (0089-MADR DL74) | `llmprovider` |
 | `llmprovider/internal/ownerperm` | `MkdirAll` and `File`, for `FileTokenStore`: modes 0700 and 0600 on Unix, where an existing directory must be the user's and not a symlink, and loses group and other write; on Windows a protected DACL, through `syscall` bindings that `mkwinsyscall` generates into `zsyscall_windows.go` | the standard library |
 | `llmprovider/internal/filelock` | `TryLock`, `Unlock` and `ErrLocked`, for `FileTokenStore`'s refresh lock: `flock` on Unix, `LockFileEx` on Windows through `syscall` bindings that `mkwinsyscall` generates into `zsyscall_windows.go`; the operating system releases a lock when its file is closed or its process ends | the standard library |
@@ -282,6 +282,18 @@ other than `CaveatNoTools`), with an empty `Recommended` and the listing in
 `Usable` to search. A provider's own
 `ListModels` (`ModelLister`) returns its listing, probed by default where the
 provider probes.
+
+An OpenAI ChatGPT session lists the Codex backend, and a ChatGPT plan
+session the platform's `models` array, with the requests and the parser of
+`internal/chatgpt`, which the openai provider's `ListModels` uses too. No
+static catalog stands in for a session: a valid listing of nothing is live
+and empty, a reply that cannot be used is an empty catalog with an `Err`
+matching `ErrIncomplete`, and any other failure is an empty catalog with
+its `Err`, or the last good listing after a transient one. A session's
+listing is cached under its kind and ChatGPT account, else its token, so a
+refresh keeps it, and so are its limits reads. The slugs the metadata
+document covers rank by their facts; the rest keep the session's order
+(0100-MADR D2 to D4, D6).
 
 `catalog.ListRaw(ctx, id, src, opts...)` sends the same requests through
 the same code, with a recording transport over the caller's, and returns

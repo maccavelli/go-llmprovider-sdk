@@ -267,6 +267,9 @@ func agentOrder(a, b rankCandidate) int {
 // agentBand is ProfileAgent's ranking: ProfileCapable's, its first six, the
 // band, reordered by agentOrder. The price orders the band and never chooses
 // its members (0041-MADR D5). A limit within the six cuts the reordered band.
+// A filled id that is no candidate, as an OpenAI session's slug the document
+// does not cover is (0100-MADR D4), follows the candidates in the fill's
+// order; every other caller makes every id a candidate.
 func agentBand(provider llmprovider.ProviderID, cands []rankCandidate, fill []string, limit int) []string {
 	n := limit
 	if n > 0 && n < MaxListed {
@@ -277,13 +280,17 @@ func agentBand(provider llmprovider.ProviderID, cands []rankCandidate, fill []st
 	for _, c := range cands {
 		byID[c.id] = c
 	}
-	candidate := func(id string) rankCandidate {
-		if c, ok := byID[id]; ok {
-			return c
+	slices.SortStableFunc(out[:min(len(out), MaxListed)], func(a, b string) int {
+		ca, aok := byID[a]
+		cb, bok := byID[b]
+		switch {
+		case aok && bok:
+			return agentOrder(ca, cb)
+		case aok != bok:
+			return boolFirst(aok, bok)
 		}
-		return rankCandidate{id: id}
-	}
-	slices.SortFunc(out[:min(len(out), MaxListed)], func(a, b string) int { return agentOrder(candidate(a), candidate(b)) })
+		return 0
+	})
 	return listlimit.Cut(out, limit)
 }
 

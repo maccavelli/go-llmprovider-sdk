@@ -31,6 +31,21 @@ listed under **Removed** below.)*
   nested object, the flat form included, is classified as before
   ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
   D1).
+- `catalog.List`, and `LookupModel` and `CachedModel`, which list through it,
+  list an OpenAI ChatGPT session from the Codex backend and a ChatGPT plan
+  session from the platform's `models` array, as the openai provider's
+  `ListModels` does. They no longer read a session's listing as an API key's
+  and silently serve the static catalog. No static catalog stands in for a
+  session: a valid listing that keeps no model is live and empty with a nil
+  `Err`, a reply that cannot be used is an empty catalog with an `Err`
+  matching `ErrIncomplete`, and any other failure is an empty catalog with
+  its `Err`, or the last good listing after a transient one. A session's
+  slugs are not name-filtered; those the metadata document covers rank by
+  their facts, and the rest keep the session's order. A session's listing
+  and limits reads are cached under its kind and ChatGPT account, so a token
+  refresh keeps them
+  ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
+  D2 to D4, D6).
 
 ## [v1.35.1] - 2026-11-29
 
