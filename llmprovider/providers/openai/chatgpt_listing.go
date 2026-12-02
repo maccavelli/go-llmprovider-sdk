@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
@@ -23,16 +21,10 @@ const chatGPTListingTimeout = 10 * time.Second
 // version sends (internal/chatgpt.ModelsClientVersion).
 const chatgptModelsClientVersion = chatgpt.ModelsClientVersion
 
-type chatGPTCatalogModel struct {
-	Slug       string `json:"slug"`
-	Visibility string `json:"visibility"`
-	Priority   int    `json:"priority"`
-	Supported  *bool  `json:"supported_in_api"`
-}
-
 // listChatGPT returns the live Codex catalog for a ChatGPT session, by
 // priority. A failure is an error: no static OpenAI catalog stands in, because
-// those models may not be available to the account (MADR 0008 D11).
+// those models may not be available to the account (MADR 0008 D11). The
+// parsing is internal/chatgpt's (0100-MADR D2).
 func (p *provider) listChatGPT(ctx context.Context, token llmprovider.Token) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, chatGPTListingTimeout)
 	defer cancel()
@@ -45,13 +37,13 @@ func (p *provider) listChatGPT(ctx context.Context, token llmprovider.Token) ([]
 	if err != nil {
 		return nil, err
 	}
-	return rankChatGPTModels(models)
+	return chatgpt.CodexSlugs(models)
 }
 
 // listPlan returns a plan session's catalog: the "models" array of the
 // platform's GET /models, the entries with visibility "list", in the
 // listing's order, once each (0043-MADR D5, M6). A failure is an error, as
-// listChatGPT's is.
+// listChatGPT's is. The parsing is internal/chatgpt's (0100-MADR D2).
 func (p *provider) listPlan(ctx context.Context, token llmprovider.Token) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, chatGPTListingTimeout)
 	defer cancel()
@@ -64,26 +56,12 @@ func (p *provider) listPlan(ctx context.Context, token llmprovider.Token) ([]str
 	if err != nil {
 		return nil, err
 	}
-	if models == nil {
-		// The platform's "data" array is a key's listing, not the account's.
-		return nil, fmt.Errorf(`%w: model listing: the plan catalog has no "models" array`, llmprovider.ErrIncomplete)
-	}
-	var out []string
-	for _, model := range models {
-		slug := strings.TrimSpace(model.Slug)
-		if slug != "" && strings.EqualFold(strings.TrimSpace(model.Visibility), "list") && !slices.Contains(out, slug) {
-			out = append(out, slug)
-		}
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: model listing: the plan catalog listed no models", llmprovider.ErrIncomplete)
-	}
-	return out, nil
+	return chatgpt.PlanSlugs(models)
 }
 
 // fetchCatalog sends req and reads its "models" array, nil when the reply
 // has none; what names the catalog in errors.
-func (p *provider) fetchCatalog(req *http.Request, what string) ([]chatGPTCatalogModel, error) {
+func (p *provider) fetchCatalog(req *http.Request, what string) ([]chatgpt.CatalogModel, error) {
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("model listing: %s models: %w", what,
@@ -110,7 +88,7 @@ func (p *provider) fetchCatalog(req *http.Request, what string) ([]chatGPTCatalo
 			what, chatGPTListingLimit>>20)
 	}
 	var payload struct {
-		Models []chatGPTCatalogModel `json:"models"`
+		Models []chatgpt.CatalogModel `json:"models"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, fmt.Errorf("%w: model listing: decode %s catalog: %w", llmprovider.ErrIncomplete, what, err)
@@ -121,55 +99,3 @@ func (p *provider) fetchCatalog(req *http.Request, what string) ([]chatGPTCatalo
 // chatGPTListingLimit bounds the ChatGPT listing, as catalog bounds one
 // listing page (0021-MADR C3).
 const chatGPTListingLimit = 8 << 20
-
-// rankChatGPTModels keeps the listed models, by priority then listing order,
-// once each.
-func rankChatGPTModels(models []chatGPTCatalogModel) ([]string, error) {
-	type ranked struct {
-		slug     string
-		priority int
-		order    int
-	}
-	var listed []ranked
-	for i, model := range models {
-		if chatGPTCatalogModelListed(model) {
-			listed = append(listed, ranked{slug: model.Slug, priority: model.Priority, order: i})
-		}
-	}
-	slices.SortStableFunc(listed, func(a, b ranked) int {
-		if a.priority != b.priority {
-			return a.priority - b.priority
-		}
-		return a.order - b.order
-	})
-	out := make([]string, 0, len(listed))
-	seen := make(map[string]struct{}, len(listed))
-	for _, model := range listed {
-		if _, duplicate := seen[model.slug]; duplicate {
-			continue
-		}
-		seen[model.slug] = struct{}{}
-		out = append(out, model.slug)
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: model listing: chatgpt catalog listed no models", llmprovider.ErrIncomplete)
-	}
-	return out, nil
-}
-
-// chatGPTCatalogModelListed keeps a model with a slug, usable in the API, that
-// the catalog lists.
-func chatGPTCatalogModelListed(model chatGPTCatalogModel) bool {
-	if strings.TrimSpace(model.Slug) == "" {
-		return false
-	}
-	if model.Supported != nil && !*model.Supported {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(model.Visibility)) {
-	case "", "list":
-		return true
-	default:
-		return false
-	}
-}

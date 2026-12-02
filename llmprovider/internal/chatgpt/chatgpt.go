@@ -2,7 +2,8 @@
 // providers/openai and catalog's ListRaw (0041-MADR D9): the session check,
 // the headers Codex sends, and the listing request. Moved from
 // providers/openai in 0041-PLAN Phase 8, unchanged. A ChatGPT plan session's
-// check and listing request are here too (0043-MADR D5).
+// check and listing request are here too (0043-MADR D5), and both listings'
+// parsing (0100-MADR D2).
 package chatgpt
 
 import (
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
@@ -147,4 +149,98 @@ func ModelsRequestAs(ctx context.Context, baseURL, userAgent, originator string,
 	token.Apply(req, "Authorization", "Bearer")
 	SetHeadersAs(req, src, originator)
 	return req, nil
+}
+
+// CatalogModel is one entry of a session's listing: the "models" array of
+// the Codex backend's GET /models, or of the platform's for a plan session.
+type CatalogModel struct {
+	Slug       string `json:"slug"`
+	Visibility string `json:"visibility"`
+	Priority   int    `json:"priority"`
+	Supported  *bool  `json:"supported_in_api"`
+}
+
+// ErrPlanListedNone and ErrCodexListedNone are a listing whose "models" array
+// keeps no entry: PlanSlugs' and CodexSlugs' errors, with the texts the
+// openai provider's listing has always given, named so that a caller can
+// tell a valid listing of nothing from an unreadable reply (0100-MADR D2,
+// D3).
+var (
+	ErrPlanListedNone  = fmt.Errorf("%w: model listing: the plan catalog listed no models", llmprovider.ErrIncomplete)
+	ErrCodexListedNone = fmt.Errorf("%w: model listing: chatgpt catalog listed no models", llmprovider.ErrIncomplete)
+)
+
+// PlanSlugs is a plan session's catalog: the entries with visibility "list",
+// in the listing's order, once each (0043-MADR D5, M6). nil models, a reply
+// with no "models" array, is an error: the platform's "data" array is a
+// key's listing, not the account's. A listing that keeps none is
+// ErrPlanListedNone.
+func PlanSlugs(models []CatalogModel) ([]string, error) {
+	if models == nil {
+		return nil, fmt.Errorf(`%w: model listing: the plan catalog has no "models" array`, llmprovider.ErrIncomplete)
+	}
+	var out []string
+	for _, model := range models {
+		slug := strings.TrimSpace(model.Slug)
+		if slug != "" && strings.EqualFold(strings.TrimSpace(model.Visibility), "list") && !slices.Contains(out, slug) {
+			out = append(out, slug)
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrPlanListedNone
+	}
+	return out, nil
+}
+
+// CodexSlugs is a ChatGPT session's Codex catalog: the listed entries, by
+// priority then listing order, once each (MADR 0008 D11). A listing that
+// keeps none is ErrCodexListedNone.
+func CodexSlugs(models []CatalogModel) ([]string, error) {
+	type ranked struct {
+		slug     string
+		priority int
+		order    int
+	}
+	var listed []ranked
+	for i, model := range models {
+		if codexListed(model) {
+			listed = append(listed, ranked{slug: model.Slug, priority: model.Priority, order: i})
+		}
+	}
+	slices.SortStableFunc(listed, func(a, b ranked) int {
+		if a.priority != b.priority {
+			return a.priority - b.priority
+		}
+		return a.order - b.order
+	})
+	out := make([]string, 0, len(listed))
+	seen := make(map[string]struct{}, len(listed))
+	for _, model := range listed {
+		if _, duplicate := seen[model.slug]; duplicate {
+			continue
+		}
+		seen[model.slug] = struct{}{}
+		out = append(out, model.slug)
+	}
+	if len(out) == 0 {
+		return nil, ErrCodexListedNone
+	}
+	return out, nil
+}
+
+// codexListed keeps a model with a slug, usable in the API, that the catalog
+// lists.
+func codexListed(model CatalogModel) bool {
+	if strings.TrimSpace(model.Slug) == "" {
+		return false
+	}
+	if model.Supported != nil && !*model.Supported {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(model.Visibility)) {
+	case "", "list":
+		return true
+	default:
+		return false
+	}
 }

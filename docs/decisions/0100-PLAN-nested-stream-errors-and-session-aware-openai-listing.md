@@ -312,3 +312,69 @@ A first race run was stopped before it started, because it had copied the tree b
 * `docs/architecture.md`, `docs/guides/` and `AGENTS.md`: nothing states the error event's classification; no edit.
 
 Phase 1 exit: no blocker; NE1 to NE11 tested; every plant caught.
+
+**Commit.** The owner committed and pushed `3de4246` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30). Phase 1 is complete.
+
+### 2026-12-02: Phase 2, build pass 1 (D2, SL16)
+
+Base `3de4246`. Passes of this phase: 1, with the review's comment fixes.
+
+**Re-grounded first.** `tools/claims.py --rev self=HEAD` passed 44 of 49. Five rows had moved, all in `responses.go`, each with its text unchanged; Phase 1's own lines moved them:
+
+* E3 to `:831`;
+* E4 to `:683`;
+* E5 to `:843`;
+* E6 to `:719`;
+* E41 to `:698`.
+
+None is a line Phase 2 cites. Phase 2's rows (E19 to E24, E37) passed.
+
+**What changed.**
+
+* `llmprovider/internal/chatgpt/chatgpt.go` gains `CatalogModel`, `PlanSlugs`, `CodexSlugs`, `codexListed`, `ErrPlanListedNone` and `ErrCodexListedNone`. The logic of `listPlan`'s loop, `rankChatGPTModels` and `chatGPTCatalogModelListed` was moved; the texts are unchanged.
+* `llmprovider/providers/openai/chatgpt_listing.go` calls them and drops its own copies.
+* New `slugs_0100_test.go`.
+* `docs/architecture.md`: the `internal/chatgpt` row and the layout line.
+
+**Red.** The names are new, so the red comes from the plants (`tools/plant.py`, each run alone, both caught):
+
+* "`PlanSlugs` keeps an empty visibility": `PlanSlugs = ["gpt-b" "gpt-a" "gpt-blank"], <nil>; want [gpt-b gpt-a]`. The existing `TestPlan_Listing_0043` failed too, which shows that the provider runs the moved code.
+* "`CodexSlugs` ignores priority": `CodexSlugs = ["gpt-low" "gpt-top" "gpt-tie"]; want [gpt-top gpt-tie gpt-low]`. So did the existing `TestListModels_ChatGPTListsCodexCatalog`.
+
+**Branch audit.**
+
+* `PlanSlugs`: nil, a kept slug, a dropped slug (blank, hidden, duplicate) and none kept are each tested.
+* `CodexSlugs` and `codexListed`: a blank slug, `supported_in_api` false, a `list` or empty visibility kept, another visibility dropped, a priority tie, a duplicate and none kept are each tested.
+
+**Unchanged behaviour.**
+
+* The existing provider tests pass unchanged.
+* `tools/goldendiff.py --rev 3de4246`: "total: changed 0, unchanged 360, new 0", 0 findings.
+* `tools/apidiff.py v1.35.1` printed no change.
+
+**Review.** One `code-reviewer` pass returned PASS WITH NOTES.
+
+* It found the move token for token, and the texts, wrapping, nil and empty handling all as before.
+* One Minor finding, fixed: two doc comments and the architecture row said `catalog`'s `List` shares the parser, which is not true until Phase 3. They now say only what holds at this commit; Phase 3's docs step names `List`. After the fix, gofmt, golangci-lint on both packages ("0 issues"), both packages' tests and `make docs-check links-check markdownlint` were run again, all clean.
+* An open question for Phase 3, outside the rows: a ChatGPT session's reply with no `models` array. `CodexSlugs(nil)` returns `ErrCodexListedNone`, as `rankChatGPTModels(nil)` did. Under D3, `catalog` would then show such a reply as a valid empty listing, but SL5's "unreadable" covers only a plan reply. It goes to the owner before Phase 3.
+
+**Gates** (each exit taken before any filter):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="chatgpt.go slugs_0100_test.go chatgpt_listing.go"` | this Mac | 0: "3 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)" |
+| `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop, the coordinator's routing while this Mac's queue was full | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `make docs-check links-check markdownlint tables-check` | this Mac | 0 problems each |
+
+The Linux race run copied the tree before the comment fixes. Those fixes change comments and one docs row only, and were checked as listed above. The local `go test ./...` entry waited 39 minutes in this Mac's queue, so it was stopped before it started, and the suite ran on Windows instead.
+
+**Docs rows.**
+
+* `docs/architecture.md:189`, the `internal/chatgpt` row: fixed.
+* `docs/architecture.md:79`, the layout line: fixed.
+* `CHANGELOG.md`: none, since no behaviour changes.
+* `README.md`, `AGENTS.md` and `docs/guides/`: nothing names the moved functions; no edit.
+
+Phase 2 exit: no blocker; SL16 tested; two plants caught; no provider test or golden changed.
