@@ -364,12 +364,14 @@ class GateSelfTest(unittest.TestCase):
     def test_records_check_record_outside_its_directories(self) -> None:
         """A record placed under docs/guides/ is reported, and its number is
         counted by --next, since AGENTS.md numbers records found anywhere
-        under docs/ (0026-MADR F61)."""
-        (self.tree / "docs/guides/0099-MADR-stray-record.md").write_text("# Stray\n", encoding="utf-8")
-        self.assertFails("records-check", "docs/guides/0099-MADR-stray-record.md")
+        under docs/ (0026-MADR F61). The stray's number is above every
+        record's, so the expected --next never depends on the tree's highest
+        number (0100-MADR RL5)."""
+        (self.tree / "docs/guides/9998-MADR-stray-record.md").write_text("# Stray\n", encoding="utf-8")
+        self.assertFails("records-check", "docs/guides/9998-MADR-stray-record.md")
         proc = subprocess.run([sys.executable, "-B", GATES["records-check"], "--next"], cwd=self.tree,
                               capture_output=True, text=True, check=False)
-        self.assertEqual(proc.stdout.strip(), "0100", f"--next printed {proc.stdout.strip()!r}, want 0100")
+        self.assertEqual(proc.stdout.strip(), "9999", f"--next printed {proc.stdout.strip()!r}, want 9999")
 
     def test_tables_check_architecture_stale(self) -> None:
         """An architecture row names a package its package does not import
