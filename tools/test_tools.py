@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import getpass
+import http.server
 import io
 import json
 import os
@@ -21,6 +22,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -34,6 +37,7 @@ import consumer
 import denyscan
 import edit
 import gate
+import grokprobe
 import leakfind
 import linkcheck
 import liveskips
@@ -1654,6 +1658,199 @@ class Test0093(unittest.TestCase):
             self.assertEqual(rc, 2, out)
             self.assertIn("b2917f0", out)
             self.assertEqual(list(Path(tmp).iterdir()), [], "something was written")
+
+
+class _ProbeServer:
+    """A loopback server answering grokprobe's request with a set reply, counting requests and keeping their
+    Authorization headers. A reply may echo the bearer token, as a careless server's error could."""
+
+    def __init__(self, test: unittest.TestCase) -> None:
+        self.status, self.body, self.content_type = 200, b"", "application/json"
+        self.headers = {"Retry-After": "7", "X-Ratelimit-Remaining-Requests": "0", "X-Request-Id": "req-secret-0100"}
+        self.auth: list[str] = []
+        self.paths: list[str] = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self) -> None:
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+                outer.auth.append(self.headers.get("Authorization", ""))
+                outer.paths.append(self.path)
+                body = outer.body.replace(b"{TOKEN}", token.encode())
+                self.send_response(outer.status)
+                self.send_header("Content-Type", outer.content_type)
+                for name, value in outer.headers.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self) -> None:  # noqa: N802 (http.server's name)
+                self.answer()
+
+            def do_GET(self) -> None:  # noqa: N802 (a followed redirect would arrive as a GET)
+                self.answer()
+
+            def log_message(self, *args) -> None:
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        test.addCleanup(self.server.server_close)
+        test.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+
+class TestGrokProbe(unittest.TestCase):
+    """0100-MADR D9, GQ5 to GQ8: the Grok probe redacts what it writes, records the status, the event types and
+    the error objects, refuses a stale or foreign session before it sends anything, and reads both stores."""
+
+    # No digit, so only the token rule, not the key-like run rule, removes it.
+    TOKEN = "grok-session-access-token-abcdefghij"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.out = self.tmp / "result.json"
+
+    def sdk_store(self, expiry_seconds: float = 3600, kind: str = "grok") -> Path:
+        # A directory of its own per call, so that one case's store never
+        # replaces another's.
+        store = Path(tempfile.mkdtemp(dir=self.tmp))
+        at = time.gmtime(time.time() + expiry_seconds)
+        expiry = time.strftime("%Y-%m-%dT%H:%M:%S", at) + ".123456789Z"
+        (store / "grok.json").write_text(json.dumps({"provider": "grok", "access": self.TOKEN, "expiry": expiry,
+                                                     "kind": kind}), encoding="utf-8")
+        return store
+
+    def gobble_auth(self, expires_ms: float | None = None) -> Path:
+        path = self.tmp / "auth.json"
+        if expires_ms is None:
+            expires_ms = (time.time() + 3600) * 1000
+        path.write_text(json.dumps({"grok": {"type": "oauth", "access": self.TOKEN, "expires": int(expires_ms),
+                                             "kind": "grok"}}), encoding="utf-8")
+        return path
+
+    def run_probe(self, server: _ProbeServer, *source: str) -> tuple[int, str]:
+        return call(grokprobe.main, *source, "--base-url", server.base, "--out", str(self.out))
+
+    def test_redaction(self) -> None:
+        token = "tok-Abcdefgh0123456789Zyxw"
+        planted = {"error": {
+            "code": "subscription_sharing_usage_limit_exceeded",
+            "message": f"key {token[:12]} {token[12:]} for someone@corp.example, "
+                       "request 3f2b8c1e-1d2a-4b3c-8d9e-0a1b2c3d4e5f, key xai-AbCdEf0123456789XyZ0123",
+            "account_id": "acct-planted-0100", "user_id": "user-planted", "team_id": "team-planted",
+            "detail": "a32characteridabcdef0123456789ab", "account_ids": ["acct-list-0100"],
+            "user": {"name": "Jane Roe", "handle": "jroe-planted"}, "valid_until": "2026-12-03T00:00:00Z",
+            "resets_at": 1764720000}}
+        redacted = grokprobe.redact(planted, token)
+        text = json.dumps(redacted)
+        for secret in [token, "someone@corp.example", "3f2b8c1e-1d2a-4b3c-8d9e-0a1b2c3d4e5f",
+                       "xai-AbCdEf0123456789XyZ0123", "acct-planted-0100", "user-planted", "team-planted",
+                       "a32characteridabcdef0123456789ab", "acct-list-0100", "Jane Roe", "jroe-planted"]:
+            self.assertNotIn(secret, text)
+        for i in range(len(token) - 5):
+            self.assertNotIn(token[i:i + 6], text, "a piece of the token survived")
+        err = redacted["error"]
+        self.assertEqual(err["code"], "subscription_sharing_usage_limit_exceeded", "the error code was redacted")
+        self.assertEqual(err["valid_until"], "2026-12-03T00:00:00Z", "a reset time was redacted")
+        self.assertEqual(err["resets_at"], 1764720000)
+        self.assertEqual(err["account_ids"], ["REDACTED"])
+        self.assertEqual(err["user"], {"name": "REDACTED", "handle": "REDACTED"})
+        self.assertIn(grokprobe.NIL_UUID, text)
+        self.assertIn("user@example.com", text)
+
+    def test_end_to_end(self) -> None:
+        server = _ProbeServer(self)
+        cases = [
+            (402, "application/json", b'{"code":"Payment required","error":"token {TOKEN} has no credits"}', [],
+             "Payment required"),
+            (200, "text/event-stream", b'event: response.created\ndata: {"type":"response.created"}\n\n'
+                                       b'event: error\ndata: {"type":"error","error":{"code":"quota_spent",'
+                                       b'"message":"spent for {TOKEN}"}}\n\n',
+             ["response.created", "error"], "quota_spent"),
+            (200, "text/event-stream", b'data: {"type":"response.failed","response":{"error":{"code":"usage_limit",'
+                                       b'"message":"limit"}}}\n\n', ["response.failed"], "usage_limit"),
+            # A stream that opens with a comment, and an error object with no type, named by its event line.
+            (200, "text/event-stream", b': keep-alive\n\nevent: error\ndata: {"error":{"code":"typeless_quota",'
+                                       b'"message":"spent"}}\n\n', ["error"], "typeless_quota"),
+        ]
+        for status, content_type, body, events, code in cases:
+            with self.subTest(status=status, events=events):
+                server.status, server.content_type, server.body = status, content_type, body
+                rc, out = self.run_probe(server, "--sdk-store", str(self.sdk_store()))
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(out.strip(), f"{self.out}: HTTP {status}")
+                result = json.loads(self.out.read_text(encoding="utf-8"))
+                self.assertEqual(sorted(result), ["errors", "events", "headers", "other_headers", "status"])
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["events"], events)
+                self.assertEqual(result["headers"], {"retry-after": "7", "x-ratelimit-remaining-requests": "0"})
+                self.assertIn("x-request-id", result["other_headers"])
+                written = self.out.read_text(encoding="utf-8")
+                self.assertIn(code, written)
+                self.assertNotIn(self.TOKEN, written)
+                self.assertNotIn("req-secret-0100", written)
+        self.assertEqual(server.auth, ["Bearer " + self.TOKEN] * len(cases))
+
+    def test_reset_headers(self) -> None:
+        """An HTTP-date Retry-After and a duration or a time in x-ratelimit-* are kept; anything else is a name."""
+        server = _ProbeServer(self)
+        server.status, server.body = 429, b'{"code":"rate","error":"slow"}'
+        server.headers = {"Retry-After": "Wed, 02 Dec 2026 20:00:00 GMT", "X-Ratelimit-Reset-Requests": "6m0s",
+                          "X-Ratelimit-Reset-Tokens": "2026-12-02T20:00:00Z", "X-Ratelimit-Team": "team-planted"}
+        rc, out = self.run_probe(server, "--sdk-store", str(self.sdk_store()))
+        self.assertEqual(rc, 0, out)
+        result = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(result["headers"], {"retry-after": "Wed, 02 Dec 2026 20:00:00 GMT",
+                                             "x-ratelimit-reset-requests": "6m0s",
+                                             "x-ratelimit-reset-tokens": "2026-12-02T20:00:00Z"})
+        self.assertIn("x-ratelimit-team", result["other_headers"])
+        self.assertNotIn("team-planted", self.out.read_text(encoding="utf-8"))
+
+    def test_no_redirect(self) -> None:
+        """A redirect is recorded, not followed: the token is sent once, to one URL."""
+        server = _ProbeServer(self)
+        server.status, server.body = 302, b""
+        server.headers = {"Location": server.base + "/elsewhere"}
+        rc, out = self.run_probe(server, "--sdk-store", str(self.sdk_store()))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(self.out.read_text(encoding="utf-8"))["status"], 302)
+        self.assertEqual(server.paths, ["/v1/responses"])
+
+    def test_refuses_stale_session(self) -> None:
+        server = _ProbeServer(self)
+        no_grok = self.tmp / "other.json"
+        no_grok.write_text(json.dumps({"openai": {"type": "oauth", "access": self.TOKEN}}), encoding="utf-8")
+        bad_token = Path(tempfile.mkdtemp(dir=self.tmp))
+        (bad_token / "grok.json").write_text(json.dumps({"provider": "grok", "kind": "grok", "access": "tok\nen",
+                                                         "expiry": "2099-01-01T00:00:00Z"}), encoding="utf-8")
+        cases = {
+            "under five minutes": (["--sdk-store", str(self.sdk_store(expiry_seconds=60))], "under five minutes"),
+            "another kind": (["--sdk-store", str(self.sdk_store(kind="chatgpt"))], "not a Grok session"),
+            "no file": (["--gobble-auth", str(self.tmp / "missing.json")], "does not exist"),
+            "no grok entry": (["--gobble-auth", str(no_grok)], "no Grok OAuth login"),
+            "a token with a line break": (["--sdk-store", str(bad_token)], "no well-formed access token"),
+        }
+        for name, (source, cause) in cases.items():
+            with self.subTest(name=name):
+                rc, out = self.run_probe(server, *source)
+                self.assertEqual(rc, 2, out)
+                self.assertIn(cause, out)
+                self.assertNotIn(self.TOKEN, out)
+        self.assertEqual(server.auth, [], "a refused session sent a request")
+        self.assertFalse(self.out.exists(), "a refused session wrote a result")
+
+    def test_sources(self) -> None:
+        server = _ProbeServer(self)
+        server.body = b'{"code":"x","error":"y"}'
+        for source in (["--gobble-auth", str(self.gobble_auth())], ["--sdk-store", str(self.sdk_store())]):
+            with self.subTest(source=source[0]):
+                rc, out = self.run_probe(server, *source)
+                self.assertEqual(rc, 0, out)
+        self.assertEqual(server.auth, ["Bearer " + self.TOKEN] * 2)
 
 
 if __name__ == "__main__":

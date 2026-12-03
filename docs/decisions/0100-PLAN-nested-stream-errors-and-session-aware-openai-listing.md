@@ -582,3 +582,93 @@ The first Windows and race runs, and the first local gate, were stopped before t
 * No user-facing doc changes; this phase adds tests only.
 
 Phase 4 exit: no blocker; LC3, LC4 and LC1's capture writer tested; every plant caught. The owner's two live runs (LC1, LC2) gate Phase 6.
+
+**Commit.** The owner committed and pushed `081f1b4` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30) and `go vet -tags live_gateways`. Phase 4 is complete. The review's pre-existing finding at `auth/oauth_plan.go:169` to `:174` is on the coordinator's follow-ups list for the owner to place; this record leaves it alone.
+
+### 2026-12-02: Phase 5, build pass 1 (D8, D9; GQ1, GQ3 and GQ4's decided cases, GQ5 to GQ8)
+
+Base `081f1b4`. Passes of this phase: 1, with the review's in-row fixes. Step 5.4 waits for the owner's capture (OQ4, as ruled).
+
+**What changed.**
+
+* New `llmprovider/providers/grok/quota_0100_test.go`: `TestGrok_Quota402_0100` (GQ1), and `TestGrok_RateLimit429_0100` with `/retry-after` and `/retry-after-date` (GQ3, and GQ4 as amendment 8 states it).
+* New `tools/grokprobe.py`, built to D9 as amendment 9 states it.
+* `tools/test_tools.py`: `TestGrokProbe`, six tests: `test_redaction`, `test_end_to_end`, `test_reset_headers`, `test_no_redirect`, `test_refuses_stale_session` and `test_sources`; and `_ProbeServer`, a loopback server.
+* `tools/README.md`: a row. `AGENTS.md`: one "Tools" line.
+* MADR amendments 8 (two asserted facts corrected) and 9 (D9's redaction built as an allowlist), each before the code it describes.
+
+**Red.**
+
+* The Grok tests are guards of existing rules. Their red is their plants, 3 of 3 caught (`tools/plant.py`):
+  * the 402 row excluded for `grok`;
+  * the 429 row made terminal for `grok`;
+  * the Retry-After header ignored for `grok`.
+* The probe is new. Its red is its plants, 8 of 8 caught:
+  * the allowlist disabled;
+  * the token-piece rule disabled;
+  * the expiry check removed;
+  * the token alphabet check removed;
+  * the `FileTokenStore` reader taking `expires`;
+  * a redirect followed;
+  * an HTTP-date Retry-After dropped;
+  * a typeless error event's name ignored.
+* The expiry plant first went uncaught. Two of the test's stores shared one directory, so the stale case was refused for its kind instead. The test was fixed, giving each store its own directory, and the plant is caught.
+
+**Branch audit.** Every branch of `load_session`, `redact`, `_scrub`, `_headers`, `_is_stream`, `_read_events` and `probe` has a case, except:
+
+* a non-object `grok.json`;
+* an undecodable `data:` line;
+* a transport error (`URLError`).
+
+Each of these refuses or records without writing an identifier.
+
+**Review.** One `code-reviewer` pass returned FIX REQUIRED: 3 Important and 4 Minor. Each was fixed in its row, and amendment 9 records the design points; they wait for the coordinator's acceptance.
+
+* **Important.** The name rule missed values in lists and objects, and over-matched names such as `valid_until` and `provider`. Replaced by the allowlist.
+* **Important.** Evidence was dropped:
+  * an HTTP-date Retry-After;
+  * a compound duration in `x-ratelimit-*`;
+  * a typeless error event;
+  * a stream opening with a comment.
+
+  Each is now kept, and each has a case.
+* **Important.** urllib followed a redirect with the bearer token. Redirects are now refused and recorded.
+* **Minor.** Token fragments survived. Whole runs holding any 8 characters of the token now go, and no 6-character piece of the token remains (asserted).
+* **Minor.** A token with a CR or LF printed itself. It is now refused, and any unexpected exception prints its type name only.
+* **Minor.** The refusals did not assert their cause, and a missing `grok` entry had no case. Both added.
+* **Minor.** A nil `e` dereference in the Go test. It now uses `t.Fatalf` first.
+
+The review's open questions:
+
+* The corrections live in amendments, as amendments 3 and 5 did.
+* Tool file modes follow the other tools, 644.
+* Error text no longer names the path.
+
+**Gates** (each exit taken before any filter, after the fixes):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="llmprovider/providers/grok/quota_0100_test.go"` | this Mac | 0: "1 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)" |
+| `run-heavy -- make tools-test` | this Mac | 0: "Ran 140 tests … OK" |
+| `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `python3.12 -B -m unittest test_tools.TestGrokProbe` | this Mac | OK, 6 tests: the floor version |
+| `go vet -tags live_gateways ./...`; `make markdownlint docs-check links-check tables-check records-check` | this Mac | 0; 0 problems each |
+| `tools/claims.py`; `tools/recordlint.py --changed`; `tools/denyscan.py --changed` | this Mac | 50 of 50; no rule rose; 0 hits in 7 files |
+
+The first gates were stopped before the review's fixes and run again.
+
+**Docs rows.**
+
+* `tools/README.md`, the `grokprobe.py` row: fixed.
+* `AGENTS.md`'s "Tools": fixed.
+* `CHANGELOG.md`: none, since the probe is a maintainer tool and the Grok tests are guards; no behaviour changes.
+
+Phase 5 exit: no blocker; GQ1, GQ3's and GQ4's decided cases, and GQ5 to GQ8 tested; every plant caught. Step 5.4 waits for the owner's capture.
+
+The owner's probe command, run when the Grok quota is spent and after letting gobble use Grok once:
+
+```bash
+python3 -B tools/grokprobe.py --gobble-auth "${XDG_CONFIG_HOME:-$HOME/.config}/gobble/auth.json"
+```

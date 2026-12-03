@@ -215,6 +215,9 @@ a gate that reads Markdown: a new gate goes in `MARKDOWN_GATES` or
   clones, one per release state (the date step untagged, tagged, and a tag
   made before it), with their plants; run it after a change to
   `scripts/check_changelog.py` or its cases (0094-MADR RS17).
+- `tools/grokprobe.py` is the owner's Grok quota probe: it reads a stored
+  Grok session, sends one request, and writes only redacted fields to
+  `tmp/grokprobe-0100/` (0100-MADR D9). The owner runs it, never an agent.
 - `tools/records.py add RECORD...` and `status RECORD STATUS` change a
   record's status and its index row together, and `open` lists the
   records still open (0067-MADR D3); `tools/recordlint.py

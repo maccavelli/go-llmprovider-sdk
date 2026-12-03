@@ -53,6 +53,22 @@ Associated PLAN: [0100-PLAN-nested-stream-errors-and-session-aware-openai-listin
 * *The capture comes from the owner's Phase 4 live check: LC1 also writes each plan entry's field names and JSON types, with no values, to `tmp/live-0100/plan-fields.txt`.*
 * *SL23 stays restored, as Phase 3b's target (FS5).)*
 
+*(2026-12-02, amendment 8, from Phase 5's build. Two facts this record asserted were wrong; each is corrected to what the code does. Neither changes a decision.*
+
+* *GQ4 and D8 said a `Retry-After` header "sets `RetryAfter` and `ResetAt`, as on every service". `transport.RetryAfterAt` (`llmprovider/internal/transport/transport.go:253` to `:272`) sets `ResetAt` only for an HTTP-date value. A value in seconds sets `RetryAfter` alone. GQ4 now reads: a seconds value sets `RetryAfter`; an HTTP-date value sets both. `TestGrok_RateLimit429_0100` has a case for each.*
+* *D9's redaction said "any run of 20 or more token characters" becomes `REDACTED`. That would also remove the error codes the capture exists to record, such as `subscription_sharing_usage_limit_exceeded` (41 characters). The rule is now: a run of 20 or more token characters that holds both a letter and a digit, as a key, a JWT segment or a hex id does. A code holds no digit and is kept; `test_redaction` asserts both.)*
+
+*(2026-12-02, amendment 9, from Phase 5's code review. It waits for the coordinator's acceptance before the commit. D9's redaction by name pattern left identifiers through, and dropped evidence the capture needs. D9 is built as follows; its intent, a probe that writes no identifier, is unchanged.*
+
+* *An error object is written by an allowlist. A member keeps its value when its name is `type`, `code`, `message`, `param`, `error` or `status`, or names a reset, retry, limit, window, quota, remaining, plan, tier or time. Any other member keeps its name, and its value, at any depth and in any list, becomes `REDACTED`.*
+* *Kept text is scrubbed: every token-character run that holds any 8 characters of the session's token goes whole, as do UUIDs, e-mail addresses, and 20-character runs holding a letter and a digit.*
+* *The rate-limit headers keep their values when they are well formed: `retry-after` in seconds or as an HTTP date; `x-ratelimit-*` as a number, a duration such as `6m0s`, or an RFC 3339 time. Every other header is written by its name alone.*
+* *A stream is told by its content type or any SSE field line, a leading comment included. An error event is told by its type, its `event:` line, or an `error` member.*
+* *The probe follows no redirect: a 3xx is recorded, and the token is sent once, to one URL.*
+* *It refuses a token outside the token alphabet. Any unexpected exception prints only its type name.*
+
+*A stated limit: an identifier inside a kept message, shorter than 20 characters or holding no digit, survives. So the capture goes through `tools/denyscan.py` and `make fixtures-check` on a scratch copy before a fixture is cut from it (PLAN step 5.4). Plants of each rule are caught by `TestGrokProbe`.)*
+
 ## Context and Problem Statement
 
 Issue #14 reports two defects on the OpenAI ChatGPT plan-session path (`auth.SessionChatGPTPlan`). Both were found while diagnosing a gobble 0.12.0 sign-in that worked in the browser and failed in the agent, and both were reproduced live against api.openai.com with this module at `a100a97`. The affected code is the same at v1.35.0 and v1.35.1.
