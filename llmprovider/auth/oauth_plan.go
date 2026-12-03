@@ -101,7 +101,17 @@ type ChatGPTPlanOptions struct {
 // loopback redirect at 127.0.0.1. Every endpoint comes from the issuer's
 // discovery document and must be on its origin. The ID token is verified,
 // and a grant without plan usage (chatgpt.tokens.use.direct) is refused,
-// matching llmprovider.ErrNotPermitted. There is no device flow.
+// matching llmprovider.ErrNotPermitted. A grant refused after the code
+// exchange, for its scope or its ID token, is revoked before the error
+// returns, as RevokeOAuthSession revokes a plan session, since the caller
+// holds nothing to revoke it with. If that revocation fails, the error still
+// matches the refusal's kind, and its text says the grant could not be
+// revoked. The revocation outlasts a cancelled context, for at most 10 s
+// more (0100-MADR PB1 to PB4). On a re-sign-in with opts.Previous, that
+// revocation may also end the Previous session, if OpenAI revokes by client
+// and user rather than by grant: a failed re-sign-in may sign the user out of
+// the old session too, and the user signs in again (0100-MADR PB6). There is
+// no device flow.
 //
 // The sign-in binds one of OpenAI's two registered ports, 1455 and 1457. When
 // neither can be bound the error begins "oauth: registered callback ports
@@ -166,18 +176,60 @@ func LoginChatGPTPlan(ctx context.Context, opts ChatGPTPlanOptions) (*OAuthSessi
 			if exchangeErr != nil {
 				return nil, exchangeErr
 			}
+			// A check that fails after the exchange revokes the grant it
+			// leaves, which the caller would hold nothing to revoke
+			// (0100-MADR PB1, PB2).
 			if !slices.Contains(strings.Fields(payload.Scope), planDirectScope) {
-				return nil, fmt.Errorf("oauth: %w: the grant does not include ChatGPT plan usage (%s)", llmprovider.ErrNotPermitted, planDirectScope)
+				return nil, revokeUnreturned(ctx, config, payload, fmt.Errorf("oauth: %w: the grant does not include ChatGPT plan usage (%s)",
+					llmprovider.ErrNotPermitted, planDirectScope))
 			}
 			session, sessionErr := verifiedSession(ctx, config, endpoints, payload, nonce)
 			if sessionErr != nil {
-				return nil, sessionErr
+				return nil, revokeUnreturned(ctx, config, payload, sessionErr)
 			}
 			session.Resource, session.Scope, session.IDToken, session.HostID = planResource, payload.Scope, payload.IDToken, hostID
 			session.Kind = SessionChatGPTPlan
 			return session, nil
 		},
 	})
+}
+
+// revokeUnreturnedLimit bounds the revocation of a grant a sign-in does not
+// return (0100-MADR PB4). A variable, so that a test can shorten it.
+var revokeUnreturnedLimit = 10 * time.Second
+
+// revokeUnreturned revokes the grant payload holds, which the sign-in will
+// not return, as RevokeOAuthSession revokes a plan session's, and returns
+// cause. It runs on a context detached from ctx's cancellation and bounded by
+// revokeUnreturnedLimit, so a sign-in cancelled just after the exchange still
+// revokes. A revocation that fails leaves cause in charge: its kind, as a
+// word, is added to cause's text, never its error, and errors.Is matches
+// cause alone. Nothing is logged: the plan sign-in has no logger (0100-MADR
+// PB3). On a re-sign-in, the revocation may also end the Previous session,
+// if the issuer revokes by client and user rather than by grant; that is
+// accepted (0100-MADR PB6).
+func revokeUnreturned(ctx context.Context, config oauthFlowConfig, payload oauthTokenResponse, cause error) error {
+	if payload.RefreshToken == "" && payload.AccessToken == "" {
+		return cause
+	}
+	session := &OAuthSession{Provider: llmprovider.ProviderOpenAI, Issuer: config.issuer, ClientID: config.clientID,
+		Access: payload.AccessToken, Refresh: payload.RefreshToken, Resource: planResource, Kind: SessionChatGPTPlan,
+		HTTPClient: config.httpClient}
+	session.UseIdentity(config.identity)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeUnreturnedLimit)
+	defer cancel()
+	err := RevokeOAuthSession(rctx, session)
+	if err == nil {
+		return cause
+	}
+	kind := "failed"
+	switch {
+	case errors.Is(err, llmprovider.ErrUnsupported):
+		kind = "no revocation endpoint"
+	case errors.Is(err, context.DeadlineExceeded):
+		kind = "timed out"
+	}
+	return fmt.Errorf("%w; the grant it issued could not be revoked (%s), and lasts until it expires", cause, kind)
 }
 
 // resolvePlanConfig checks opts and fills in the defaults.

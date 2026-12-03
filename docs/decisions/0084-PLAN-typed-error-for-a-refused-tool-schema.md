@@ -3249,3 +3249,5 @@ Tag `v1.32.0` (annotated, the owner's) on `f86933c`, pushed 2026-11-23. Tag CI r
 * The scanned list restored alone stays uncaught, as the amendment records.
 * The Windows laptop, `go test -count=30 -run '^TestClassify_ManyDetails_0084$' ./llmprovider/`: 30 of 30 passed.
 * This PLAN's status stays `complete`; the work runs under 0100's session and is committed on its own.
+
+**Commit.** The owner committed and pushed `f6db542` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30).

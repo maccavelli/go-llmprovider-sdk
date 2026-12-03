@@ -157,6 +157,18 @@ The owner reports each `tail` line, `verdict pass` or `verdict fail`, and sends 
 
 Exit: no blocker; LC3 and LC4 tested; two plants caught; the commands checked on a scratch clone with `LLMPROVIDER_LIVE_0100` unset, where the test must skip.
 
+### Phase 4b: revoke a plan grant the sign-in does not return (PB1 to PB5, amendment 10)
+
+*(Added 2026-12-03 by the owner's ruling, "Fold into SDK 0100 as a Phase 4b before the v1.35.2 tag (Recommended)".)*
+
+| Step | Row | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 4b.1 | PB1, PB2, PB5 | `llmprovider/auth/oauth_plan.go`: on the scope check's and the ID token's failure after the exchange, `revokeUnreturned` revokes the grant through `RevokeOAuthSession`, on a plan session built from the token response, the issuer, the issued client and the sign-in's client and identity | `TestLoginChatGPTPlan_GrantWithoutPlanUsage_Revokes_0100` and `TestLoginChatGPTPlan_IDTokenRefused_Revokes_0100`: one revocation, with the refresh token and the issued client id. `/success`: none. Red at the base: no revocation request | the revocation removed from each path; the revocation run on every exchange |
+| 4b.2 | PB3, PB4 | the revocation's failure is added to the error's text as a kind word, with the check's error kept as the wrapped one; the revocation runs on a detached context, bounded by 10 s | `/revoke-fails` (500 with a marker body), `/transport-error` (connection closed), `/no-endpoint` (discovery names none) and `/timed-out` (no answer, 200 ms bound): the check's kind, the added word, and nothing of the revocation's error. `TestRevokeUnreturned_Detached_0100` | the failure dropped; the failure joined; the failure's text appended; the revocation under the sign-in's context; the time bound removed |
+| 4b.3 | PB1 to PB3 | Docs: `LoginChatGPTPlan`'s doc comment; `CHANGELOG.md` `[Unreleased]`, **Fixed** | `make changelog-check docs-check markdownlint` | none |
+
+Exit: no blocker; PB1 to PB5 tested; every plant caught.
+
 ### Phase 5: Grok's documented rows and the probe (D8, D9)
 
 | Step | Row | Change | Test, and its red | Plant |
@@ -674,3 +686,66 @@ python3 -B tools/grokprobe.py --gobble-auth "${XDG_CONFIG_HOME:-$HOME/.config}/g
 ```
 
 **Commit.** The owner ruled on 2026-12-02, "Accept amendment 9; commit Phase 5 (Recommended)", recorded in the MADR's "Owner rulings". The owner committed and pushed `f451ae2` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30) and `make tools-test`. Phase 5 is complete, but for step 5.4, which waits for the owner's capture.
+
+### 2026-12-03: the 0084 timing fix, and Phase 4b, build pass 1 (PB1 to PB5)
+
+The 0084 timing fix is recorded in 0084-PLAN's deviation entry, and was committed as `f6db542`. Phase 4b's base is `f6db542`. Passes: 1, with the review's in-row fixes.
+
+**Records first.** MADR amendment 10 and rows PB1 to PB5, and this PLAN's Phase 4b, came before any code.
+
+**What changed.**
+
+* `llmprovider/auth/oauth_plan.go`:
+  * `revokeUnreturned`, called on the scope check's failure and the ID token's failure after the exchange;
+  * `revokeUnreturnedLimit`, a variable;
+  * `LoginChatGPTPlan`'s doc comment.
+* New `plan_revoke_0100_test.go`.
+* `CHANGELOG.md` `[Unreleased]`, **Fixed**.
+
+**Red at the base.** `tools/redgreen.py --expect fail --rev f6db542`: 2 of 2 fail as expected (`TestRevokeUnreturned_Detached_0100` dropped there; its subject is new). The failure: `revocations []; want one of the refresh token, by the issued client`.
+
+**Plants** (`tools/plant.py`, each run alone): 8 of 8 caught.
+
+* PB1: the revocation removed from the scope check's path.
+* PB2: the revocation removed from the ID token's path.
+* PB3: the failure dropped; the failure joined; the failure's text appended.
+* PB4: run under the sign-in's context; the time bound removed.
+* PB5: the revocation run on every exchange.
+
+**Branch audit.**
+
+* `revokeUnreturned`: no token (an empty response); a revocation that succeeds; and one that fails for each kind word (failed, no revocation endpoint, timed out). Each has a case except the empty response, which the exchange's own check refuses before this is reached.
+
+**Review.** One `code-reviewer` pass returned FIX REQUIRED: 1 Important and 2 Minor. The production code was found correct on every point. Each finding was fixed in its row:
+
+* **Important.** PB3's "never the revocation's text" and PB4's bound had no assertion that could fail. Now:
+  * the 500 reply carries a marker body, and the error is asserted to hold neither the marker, the status, the issuer's address nor a token;
+  * `/timed-out` shortens the bound to 200 ms against an endpoint that never answers.
+
+  Both new plants are caught.
+* **Minor.** A vacuous `ErrProviderUnavailable` clause. Replaced by the `ErrUnsupported` check every failure case now makes.
+* **Minor.** PB3's transport error had no case. `/transport-error` closes the connection unanswered.
+
+The docs now say that the revocation outlasts a cancelled sign-in by at most 10 s.
+
+The review's open question, put to the coordinator: on a re-sign-in with `Previous`, revoking the new grant's refresh token could also end the live `Previous` session, if OpenAI revokes per client and user rather than per grant. That is not verifiable from source.
+
+**Gates** (each exit taken before any filter, after the fixes):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="oauth_plan.go plan_revoke_0100_test.go"` | this Mac | 0: "2 file(s) clean" |
+| `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `make changelog-check docs-check markdownlint records-check`; claims; recordlint; denyscan | this Mac | 0 problems; 50 of 50; no rule rose; 0 hits |
+
+**Docs rows.**
+
+* `CHANGELOG.md` `[Unreleased]`, **Fixed**: fixed.
+* `LoginChatGPTPlan`'s doc comment: fixed.
+* README, `docs/architecture.md` and the guides: nothing states the plan sign-in's failure handling; no edit.
+
+Phase 4b exit: no blocker; PB1 to PB5 tested; every plant caught.
+
+**The owner's ruling on the open question (2026-12-03), quoted exactly:** "Accept it; document it in a row and the doc comment (Recommended)" (option text: "A failed re-sign-in may sign you out of the old session too; you just sign in again."). It is recorded as MADR row PB6, a stated consequence with no test, and in the doc comments of `LoginChatGPTPlan` and `revokeUnreturned`. These are comments and records only; `make pre-add-check` on `oauth_plan.go`, records-check, claims and recordlint were run again.

@@ -46,6 +46,14 @@ listed under **Removed** below.)*
   refresh keeps them
   ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
   D2 to D4, D6).
+- `auth.LoginChatGPTPlan` revokes the grant it was issued when that grant is
+  refused after the code exchange, for lacking plan usage or for its ID
+  token. Before, it returned the error and left the grant live, with nothing
+  the caller could revoke it with. The error still matches the refusal's
+  kind; if the revocation fails, its text says the grant could not be
+  revoked. The revocation outlasts a cancelled sign-in by at most 10 s
+  ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
+  PB1 to PB4).
 
 ## [v1.35.1] - 2026-11-29
 
