@@ -119,6 +119,7 @@ Each ruling was made on 2026-12-01 and relayed by the coordinator. Each is quote
 | Phase 3b's plan evidence (amendment 7, 2026-12-02) | "Hold Phase 3b until a plan capture exists" | "No per-model facts for either session kind yet." | Phase 3b's entry condition; LC1 |
 | Efforts the SDK does not define (amendment 7) | "Drop efforts the SDK doesn't know (Recommended)" | "Only known efforts are emitted; `ultra` is skipped until the SDK defines it." | FS1 |
 | A session's window evidence (amendment 7) | "Window in the listing facts; limits keep only the backend read (Recommended)" | "Each fact has one source of evidence." | FS1 |
+| Amendment 9, the probe's redaction (2026-12-02) | "Accept amendment 9; commit Phase 5 (Recommended)" | "Stated limit: a short identifier inside a kept message could survive, so the capture still goes through denyscan before any fixture is cut." | D9; GQ5 to GQ8; amendment 9 |
 | Phase 3's deviations (amendment 6, 2026-12-02) | "Accept all three (Recommended)" | "Recorded as amendment 5; commit proceeds." | amendment 5 |
 | The shared fetch under D6's key (amendment 6) | "Accept it; record it under SL22 (Recommended)" | "Rare (same account, simultaneous, stale token); costs one extra refresh." | SL22 |
 | A session's token passed as a raw key (amendment 6) | "Note it for gobble's adoption record (Recommended)" | "gobble's #20 record checks it uses session credentials, not raw tokens." | the PLAN's hand-off |

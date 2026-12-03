@@ -672,3 +672,5 @@ The owner's probe command, run when the Grok quota is spent and after letting go
 ```bash
 python3 -B tools/grokprobe.py --gobble-auth "${XDG_CONFIG_HOME:-$HOME/.config}/gobble/auth.json"
 ```
+
+**Commit.** The owner ruled on 2026-12-02, "Accept amendment 9; commit Phase 5 (Recommended)", recorded in the MADR's "Owner rulings". The owner committed and pushed `f451ae2` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30) and `make tools-test`. Phase 5 is complete, but for step 5.4, which waits for the owner's capture.

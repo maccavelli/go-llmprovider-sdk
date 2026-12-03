@@ -3228,3 +3228,24 @@ Tag `v1.32.0` (annotated, the owner's) on `f86933c`, pushed 2026-11-23. Tag CI r
 *(2026-11-27: taken up by [0095-MADR-clear-the-sdk-follow-ups.md](0095-MADR-clear-the-sdk-follow-ups.md): Gemini's single-quoted name is its FU11, read; Zen Google's `additionalProperties` refusal is FU12, left; the per-day quota past the 32nd is FU13, read; the read buffer is FU14, left; Claude's deferral form is FU15, computed once, the positional `reply bool` left; the recorder's left-overs are FU21, four closed as records only and two stopped in pass 1 for the owner.)*
 
 *(2026-11-27, later: of FU21's two stopped items, the live runner's move is built, on the owner's "Build both"; keeping a provider-build failure's text needs an outcome ST67 does not have, so it is stopped again, for the owner; 0095-MADR's third amendment.)*
+
+### Deviation, 2026-12-02: ST87's timing on Windows (MADR tenth amendment)
+
+**Found.** `TestClassify_ManyDetails_0084` failed on windows-2025 in CI at `e8daaa6` and at `081f1b4`, at `llmprovider/api_error_details_0084_test.go:71`. The 64 KiB parse read 0s under the clock tick, and the 1 µs floor gave ratios of 10,882 and 12,050. It was pre-existing, and not caused by 0100's changes.
+
+**Decided.** The owner's two rulings are quoted in MADR's tenth amendment. The first rested on an unverified premise, that the scanned list alone must still fail, which this run disproved. The second set the ratio's break to the scanned list together with the cap removed.
+
+**Done.** Only the test changed; `api_error.go` is unchanged.
+
+* `bestOf0084` times batches of at least 100 ms, takes the best of three, and returns the time per classification.
+* The ratio has no floor, and a zero measurement fails the test.
+* The test's comment names the amended break.
+
+**Verification.**
+
+* `tools/plant.py`, each plant run alone:
+  * the scanned list restored with the details cap removed: caught by the ratio, "a ratio of 191";
+  * the details cap removed alone: caught by the count check, "kept 32340 types", and not by the ratio.
+* The scanned list restored alone stays uncaught, as the amendment records.
+* The Windows laptop, `go test -count=30 -run '^TestClassify_ManyDetails_0084$' ./llmprovider/`: 30 of 30 passed.
+* This PLAN's status stays `complete`; the work runs under 0100's session and is committed on its own.

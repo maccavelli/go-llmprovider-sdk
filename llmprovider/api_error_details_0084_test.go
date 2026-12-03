@@ -26,19 +26,33 @@ func manyDetails0084(total int, item func(i int) string) string {
 	return b.String()
 }
 
-// bestOf0084 is the shortest of five classifications of body, and the last
-// error, so that a slow moment of the host does not fail the ratio.
+// batch0084 is how long one batch of classifications runs: far above any
+// host's clock tick, Windows' coarsest being 15.6 ms, so that a batch's time is
+// a measurement and not a count of ticks.
+const batch0084 = 100 * time.Millisecond
+
+// bestOf0084 is the time one classification of body takes, and the last error.
+// Each batch repeats the classification until its total time reaches
+// batch0084, and its time per classification is the total over the count; the
+// best of three batches is taken, so that a slow moment of the host does not
+// fail the ratio (0084-MADR ST87, its amendment of 2026-12-02).
 func bestOf0084(body string) (time.Duration, *APIError) {
 	var best time.Duration
 	var last *APIError
-	for i := range 5 {
+	for b := range 3 {
+		n := 0
 		start := time.Now()
-		err := ClassifyHTTPError("gemini", &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{},
-			Body: io.NopCloser(strings.NewReader(body))})
-		if d := time.Since(start); i == 0 || d < best {
+		var elapsed time.Duration
+		for elapsed < batch0084 {
+			err := ClassifyHTTPError("gemini", &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{},
+				Body: io.NopCloser(strings.NewReader(body))})
+			last, _ = err.(*APIError) //nolint:errorlint // the error ClassifyHTTPError returns is the *APIError itself
+			n++
+			elapsed = time.Since(start)
+		}
+		if d := elapsed / time.Duration(n); b == 0 || d < best {
 			best = d
 		}
-		last, _ = err.(*APIError) //nolint:errorlint // the error ClassifyHTTPError returns is the *APIError itself
 	}
 	return best, last
 }
@@ -48,8 +62,11 @@ func bestOf0084(body string) (time.Duration, *APIError) {
 // distinct details costs time in proportion to its size, not its square, and
 // leaves a bounded number of entries on the error. A body of distinct reasons
 // costs time in proportion to its size: the best time at about 1 MiB over the
-// best time at 64 KiB, measured in the same run, is under 64 (about 16 as
-// built; the code that scanned the list it built gave 140 to 250). A ratio is
+// best time at 64 KiB, per classification, each timed over batches well above
+// the clock tick, is under 64. The quadratic it guards against, the scanned
+// list with the details cap removed, gave 183 and 191 (0084-MADR, the
+// amendment of 2026-12-02: with the cap in place the scanned list alone costs
+// no more, so it is not this check's break). A ratio is
 // used and not an absolute bound because the race detector slows the parse
 // about twentyfold, which an absolute bound cannot allow for without losing
 // its headroom. The entries kept are counted apart, which is what catches a cap
@@ -67,7 +84,10 @@ func TestClassify_ManyDetails_0084(t *testing.T) {
 	body := manyDetails0084(size, reasons)
 	small, _ := bestOf0084(manyDetails0084(64<<10, reasons))
 	large, _ := bestOf0084(body)
-	if ratio := float64(large) / float64(max(small, time.Microsecond)); ratio >= 64 {
+	if small <= 0 {
+		t.Fatalf("a 64 KiB body's classification measured %v; want a time above zero", small)
+	}
+	if ratio := float64(large) / float64(small); ratio >= 64 {
 		t.Errorf("a %d-byte body of distinct reasons took %v, and one of 64 KiB %v: a ratio of %.0f; want under 64 (the cost grows in proportion to the size, 16 times)",
 			len(body), large, small, ratio)
 	}

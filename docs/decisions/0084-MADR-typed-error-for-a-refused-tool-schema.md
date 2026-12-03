@@ -1433,3 +1433,30 @@ outcome.
 ## Release note (2026-11-22)
 
 `CHANGELOG.md`'s `[Unreleased]` became the `v1.32.0` section dated 2026-11-22 (R53: a section is dated by its tag's commit, so the date is re-checked by `make changelog-check` once the owner's commit exists); `[Unreleased]` is empty. `python3 -B tools/apidiff.py v1.31.0` lists additions only (`APIError.Tool`, `ErrToolSchemaRefused`, `x/signin.VerifyKilo`, `wizard.Options.NoBrowserQuestion`, `wizard.Options.NoLoopback`): a minor version. The tag is the owner's. This record's status stays as it is and goes to `complete` when the tag exists, its CI has passed, and `tools/consumer.py` and `tools/offline.py` are recorded (`tools/records.py status`). This record's entries are under `Added` and `Changed`. `docs/guides/migrating-from-mcplib.md`'s `APIError.Unwrap` row now lists `ErrToolSchemaRefused` beneath `ErrInvalidRequest`.
+
+## Tenth amendment of 2026-12-02: ST87's timing, and the break its ratio guards
+
+**What failed.** `TestClassify_ManyDetails_0084` failed on the Windows CI runner (windows-2025) at `e8daaa6` and again at `081f1b4`, at `llmprovider/api_error_details_0084_test.go:71`.
+
+* The 64 KiB parse measured 0s: one parse is shorter than the Windows clock tick.
+* The 1 µs floor at `:69` then gave ratios of 10,882 and 12,050 against the limit of 64.
+
+The ratio rule was sound; the measurement was not.
+
+**The owner's ruling (2026-12-02, relayed by the coordinator).**
+
+* On the measurement: "Time each size over repeated parses until it reads well above the clock tick (Recommended)", option text "Same ratio rule, honest measurements on every OS; plant (the old scanned list) must still fail; small test change."
+* That option's premise, "plant (the old scanned list) must still fail", was not verified when it was written, and it is false at HEAD. With the details cap of 32 entries in place (`llmprovider/api_error.go:866`), a scanned list costs at most about 32 × 32 comparisons, so its cost does not grow with the body's size and no timing can see it.
+  * `tools/plant.py` with the scanned list restored alone: NOT CAUGHT, by the old test and by the new one alike.
+  * The details cap removed alone is caught by the count check: "a body of distinct reasons kept 32340 types".
+  * Both together, the real quadratic, are caught by the ratio: 786.0 ms against 4.11 ms, a ratio of 191; a first run gave 183.
+* On that evidence the owner ruled: "Its break = scanned list AND cap removed together (the real quadratic) (Recommended)", option text "The ratio catches that (183 vs limit 64); the cap keeps its own break via the count check. Dated 0084 amendment."
+
+**ST87, as amended.**
+
+* The ratio is per classification. Each size is classified in batches of at least 100 ms, well above any host's clock tick; the time per classification is a batch's total over its count, and the best of three batches is taken. A size measured at zero fails the test.
+* The ratio's break is the scanned list restored together with the details cap removed.
+* The count checks' break is the cap removed alone.
+* The set stays as built. With the cap, it no longer bounds a cost a test can measure, and it is kept as the cheaper form.
+
+**Evidence of the fix.** `run-on-host --need windows -- go test -count=30 -run '^TestClassify_ManyDetails_0084$' ./llmprovider/` on the Windows laptop: 30 of 30 passed, exit 0. Both plants were rerun with `tools/plant.py`, each caught by its own check.
