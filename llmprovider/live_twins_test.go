@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/internal/wiretest"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/auth"
+	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/catalog"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/providers/openai"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/x/signin"
 )
@@ -2697,3 +2699,98 @@ func (b *bodyProbe) Read(p []byte) (int, error) {
 }
 
 func (b *bodyProbe) Close() error { return nil }
+
+// TestCatalogListTwin_0100 is TestLive_SessionCatalogList_0100's checks,
+// offline (0100-MADR D7, LC3, LC4, LC1): checkCatalogList passes on a plan
+// session's good listing and fails on a 503; what it writes holds neither the
+// session's token nor its account id; writePlanFields writes field names and
+// types and no value.
+func TestCatalogListTwin_0100(t *testing.T) {
+	const access, account = "twin-plan-access-0100", "acct-twin-0100"
+	session := func() *auth.OAuthSession {
+		return &auth.OAuthSession{Provider: llmprovider.ProviderOpenAI, Issuer: auth.DefaultOpenAIIssuer, Access: access,
+			Expiry: time.Now().Add(time.Hour), AccountID: account, Resource: "https://api.openai.com/v1"}
+	}
+	serve := func(t *testing.T, status int, body string) []llmprovider.Option {
+		t.Helper()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}))
+		t.Cleanup(srv.Close)
+		return []llmprovider.Option{llmprovider.WithBaseURL(srv.URL), catalog.WithCache(new(catalog.Cache))}
+	}
+	const listing = `{"models":[{"slug":"gpt-6.2-sol","visibility":"list"},{"slug":"gpt-6-hidden","visibility":"hide"}]}`
+	t.Run("pass", func(t *testing.T) {
+		var out bytes.Buffer
+		if err := checkCatalogList(context.Background(), "plan", session(), &out, serve(t, http.StatusOK, listing)...); err != nil ||
+			!strings.HasSuffix(out.String(), "verdict pass\n") {
+			t.Errorf("checkCatalogList = %v, wrote %q; want a pass", err, out.String())
+		}
+	})
+	t.Run("unavailable", func(t *testing.T) {
+		var out bytes.Buffer
+		err := checkCatalogList(context.Background(), "plan", session(), &out,
+			serve(t, http.StatusServiceUnavailable, `{"error":{"message":"unavailable"}}`)...)
+		if err == nil || !strings.HasSuffix(out.String(), "verdict fail\n") || !strings.Contains(out.String(), "err_kind unavailable\n") {
+			t.Errorf("checkCatalogList = %v, wrote %q; want a fail with the kind unavailable", err, out.String())
+		}
+	})
+	t.Run("lists-nothing", func(t *testing.T) {
+		var out bytes.Buffer
+		err := checkCatalogList(context.Background(), "plan", session(), &out, serve(t, http.StatusOK, `{"models":[]}`)...)
+		if err == nil || !strings.Contains(err.Error(), "no model") || !strings.HasSuffix(out.String(), "verdict fail\n") {
+			t.Errorf("checkCatalogList = %v, wrote %q; want a fail naming no model", err, out.String())
+		}
+	})
+	t.Run("not-subset", func(t *testing.T) {
+		// List's request is answered with one slug and ListRaw's with another,
+		// so every check passes but the subset.
+		var requests atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slug := "gpt-listed"
+			if requests.Add(1) > 1 {
+				slug = "gpt-raw-only"
+			}
+			_, _ = io.WriteString(w, `{"models":[{"slug":"`+slug+`","visibility":"list"}]}`)
+		}))
+		t.Cleanup(srv.Close)
+		var out bytes.Buffer
+		err := checkCatalogList(context.Background(), "plan", session(), &out, llmprovider.WithBaseURL(srv.URL),
+			catalog.WithCache(new(catalog.Cache)))
+		if err == nil || err.Error() != "catalog.List check: not a subset of the raw listing" ||
+			!strings.Contains(out.String(), "subset false\n") || !strings.HasSuffix(out.String(), "verdict fail\n") {
+			t.Errorf("checkCatalogList = %v, wrote %q; want a fail naming the subset alone", err, out.String())
+		}
+	})
+	t.Run("redacted", func(t *testing.T) {
+		var out bytes.Buffer
+		_ = checkCatalogList(context.Background(), "plan", session(), &out, serve(t, http.StatusOK, listing)...)
+		for _, secret := range []string{access, account, "gpt-6.2-sol", "http"} {
+			if strings.Contains(out.String(), secret) {
+				t.Errorf("wrote %q, which holds %q", out.String(), secret)
+			}
+		}
+	})
+	t.Run("plan-fields", func(t *testing.T) {
+		raw := catalog.RawListing{Models: []catalog.RawModel{
+			{ID: "gpt-planted-0100", Raw: json.RawMessage(`{"slug":"gpt-planted-0100","visibility":"list","context_window":272001,` +
+				`"account_id":"acct-planted-0100","supported_reasoning_levels":[{"effort":"low"}]}`)},
+			{ID: "gpt-other", Raw: json.RawMessage(`{"slug":"gpt-other","context_window":null,"bad\nverdict pass":1}`)},
+		}}
+		var out bytes.Buffer
+		if err := writePlanFields(&out, raw); err != nil {
+			t.Fatal(err)
+		}
+		want := "entries 2\nfield account_id string 1\nfield \"bad\\nverdict pass\" number 1\nfield context_window null,number 2\n" +
+			"field slug string 2\nfield supported_reasoning_levels array 1\nfield visibility string 1\n"
+		if out.String() != want {
+			t.Errorf("wrote %q; want %q", out.String(), want)
+		}
+		for _, value := range []string{"gpt-planted-0100", "acct-planted-0100", "272001", "low", "list"} {
+			if strings.Contains(out.String(), value) {
+				t.Errorf("wrote %q, which holds the value %q", out.String(), value)
+			}
+		}
+	})
+}

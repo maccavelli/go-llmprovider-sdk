@@ -127,24 +127,33 @@ Docs rows to return (`path:line — fixed` or `— open: <reason>`): `llmprovide
 
 Exit: no blocker; every Phase 3b row tested; every plant caught.
 
+*(2026-12-02, MADR amendment 7.)* Step 1 is done: the rows are FS1 to FS5. Phase 3b is **held** by the owner's ruling, "Hold Phase 3b until a plan capture exists".
+
+* **Entry condition:** a plan `/v1/models` capture exists, which is `tmp/live-0100/plan-fields.txt` from the owner's Phase 4 plan run (LC1).
+* **Once it holds:** Phase 3b builds the Codex and plan facts together, FS1 to FS5, with SL23's keying (FS5) as its target. The capture's field names are checked against FS1's fields first; a field FS1 reads that the plan does not carry stays unknown (FS2).
+
 ### Phase 4: the live check and its twin (D7)
 
 | Step | Row | Change | Test, and its red | Plant |
 | :--- | :--- | :--- | :--- | :--- |
 | 4.1 | LC3, LC4 | `checkCatalogList(ctx, t testing.TB, src, out io.Writer)` in `llmprovider/live_checks_test.go`, as D7 says. It writes allowlisted lines (`kind`, `live`, `source`, `err_kind`, `usable`, `recommended`, `raw`, `subset`, `verdict`) and never an id, token, URL or model id | `TestCatalogListTwin_0100` in `live_twins_test.go`, against a fake plan server: a good listing passes; a 503 makes the check fail on a recording `testing.TB`. `/redacted`: the fake session's token and account id appear nowhere in `out`. Red from the plants: the check is new | LC3: the `Live` assertion dropped. LC4: the account id written in the `kind` line |
+| 4.1b | LC1 (amendment 7) | `writePlanFields(out io.Writer, raw catalog.RawListing) error` in `live_checks_test.go`: for each entry of a plan `ListRaw`, its top-level field names, each with its JSON types and the count of entries that carry it, sorted; never a value | `TestCatalogListTwin_0100/plan-fields`: a raw listing whose entries hold planted values (a slug, an account-like id, a number) yields the field names and types only, and none of the values. Red from the plant: the writer is new | the writer appends each field's first value |
 | 4.2 | LC1, LC2 | `llmprovider/live_0100_catalog_test.go`, `//go:build live_gateways`: `TestLive_SessionCatalogList_0100`, switched on by `LLMPROVIDER_LIVE_0100` (`plan` or `chatgpt`; anything else skips). `chatgpt` uses `liveChatGPTSession`; `plan` signs in as `TestLive_ChatGPTPlan` does and revokes at cleanup. It writes `tmp/live-0100/<kind>.txt` through `checkCatalogList`, and logs only the sign-in URL | `go vet -tags live_gateways ./...`; `make tables-check` (the variable is named by this record, whose number it carries) | caught on the twin (4.1) |
 
 The owner's two commands, run from the repository root after Phase 4 is committed. Each prints nothing secret; the plan run prints the sign-in URL. Each result file's last line is the verdict:
 
 ```bash
 # ChatGPT session: needs the Codex CLI signed in (~/.codex/auth.json, or $CODEX_HOME). No sign-in, no generation.
-mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_0100=chatgpt go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 5m > /dev/null; tail -n 1 tmp/live-0100/chatgpt.txt
+mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_CHATGPT=1 LLMPROVIDER_LIVE_0100=chatgpt go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 5m > /dev/null; tail -n 1 tmp/live-0100/chatgpt.txt
 
 # ChatGPT plan session: open the URL it prints and sign in within ten minutes; the session is revoked at the end.
 mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_0100=plan go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 15m 2>&1 | grep -F 'open this URL'; tail -n 1 tmp/live-0100/plan.txt
+
+# Phase 3b's plan capture, written by the plan run above: field names, JSON types and counts only, no values.
+cat tmp/live-0100/plan-fields.txt
 ```
 
-The owner reports each `tail` line, `verdict pass` or `verdict fail`, and nothing else. A `fail` is a stop: the coordinator reads the file's allowlisted lines with the owner's consent and brings three options.
+The owner reports each `tail` line, `verdict pass` or `verdict fail`, and sends `plan-fields.txt`, which holds no value. Each run first removes its earlier files, so `tail: … No such file or directory` means the run skipped or failed before it listed: the Codex CLI's login has under ten minutes left or is missing, the sign-in failed, or the plan's raw listing failed. Such a run is run again. A `fail` is a stop: the coordinator reads the file's allowlisted lines with the owner's consent and brings three options.
 
 Exit: no blocker; LC3 and LC4 tested; two plants caught; the commands checked on a scratch clone with `LLMPROVIDER_LIVE_0100` unset, where the test must skip.
 
@@ -495,3 +504,81 @@ Phase 3 exit: no blocker; SL1 to SL17, SL5b and SL23 to SL25 tested; every plant
 * the shared fetch: "Accept it; record it under SL22 (Recommended)", recorded in SL22;
 * the raw token: "Note it for gobble's adoption record (Recommended)", recorded in the hand-off under "Rollout and Rollback";
 * `CachedModel`: "Emit per-model facts for sessions now", which adds Phase 3b with SL23's keying as its target.
+
+**Commit.** The owner committed and pushed `55cc0d1` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30). Phase 3 is complete.
+
+**SL17's deferred claims row, landed after the commit.** E46 pins the new `Catalog.Err` sentence at `go-llmprovider-sdk:llmprovider/catalog/discovery.go:150`, and the marker gains `go-llmprovider-sdk=55cc0d1`.
+
+* `tools/claims.py --repo go-llmprovider-sdk=<this checkout>`: 50 of 50 pass.
+* `tools/claims.py --plants`, with E46 made false: caught (`FAIL E46 … line 150 is '// is an empty catalog with its failure here, never the static catalog'`).
+
+### 2026-12-02: Phase 4, build pass 1 (D7; LC1 to LC4)
+
+Base `55cc0d1`. Passes of this phase: 1, with the review's in-row fixes.
+
+**Records first.** MADR amendment 7 came before any code. It records the rulings and Phase 3b's rows, FS1 to FS5, held until a plan capture exists, and LC1's plan capture.
+
+**What changed.**
+
+* `llmprovider/live_checks_test.go`:
+  * `checkCatalogList`, which returns an error naming the failed checks (LC3's in-row change);
+  * `errorKindWord`;
+  * `writePlanFields`, which quotes a field name holding a space or a control character;
+  * `jsonKind`.
+* `llmprovider/live_twins_test.go`: `TestCatalogListTwin_0100`, with `/pass`, `/unavailable`, `/lists-nothing`, `/not-subset`, `/redacted` and `/plan-fields`.
+* New `llmprovider/live_0100_catalog_test.go` (`live_gateways`). Before it lists, it:
+  * refuses a go test deadline under 13 minutes;
+  * removes the earlier run's files;
+  * logs only an error's kind, never its text.
+
+**Red.** The names are new, so each red comes from a plant (`tools/plant.py`, each run alone): 6 of 6 caught.
+
+* the verdict ignoring the failed checks;
+* the no-model check dropped;
+* the subset loop dropped, caught by `/not-subset`;
+* the account id written in the kind line (LC4);
+* the field writer writing each value (LC1);
+* a field name written unquoted (LC1).
+
+The `Live` check alone was planted first and went uncaught, because every listing that is not live also fails another check. LC3's row records that in place.
+
+**Branch audit.**
+
+* `checkCatalogList`: every one of the seven checks that can fail alone has a case: no model, the subset, and the list error with its listing error and not-live and not-read-now in `/unavailable`. The kind label is tested too.
+* `writePlanFields`: an object entry, a non-object entry (an error), a new and a repeated field, and a quoted name each have a case.
+* `jsonKind`: string, number, null, array; bool and object are not exercised.
+* The live test's paths are the owner's run. Its skip was checked on a scratch clone with `LLMPROVIDER_LIVE_0100` unset: `--- SKIP`.
+
+**Review.** One `code-reviewer` pass returned PASS WITH NOTES: 2 Important and 3 Minor (one pre-existing). Each was fixed in its row:
+
+* **Important.** A re-run could show an earlier run's verdict or capture. Each run now removes its files first, and the PLAN says what a missing file means.
+* **Important.** No twin case tested the subset check. `/not-subset` added; its plant is caught.
+* **Minor.** Two log lines printed SDK error text. They now print the kind only.
+* **Minor.** No guard on go test's deadline. One added.
+* **Minor, pre-existing (`auth/oauth_plan.go:169` to `:174`).** A plan grant is left live when its scope check fails after the token exchange. Not this record's to fix; it is reported to the coordinator as a follow-up.
+
+The review's open questions:
+
+* LC3's stated reason is corrected in the row: the check returns an error so that the twin asserts which check failed.
+* Control characters in field names are quoted.
+* LC2's Codex route has no twin case. The check is the same for both kinds; the route is covered by `TestList_ChatGPTSession_0100`.
+
+**Gates** (each exit taken before any filter, after the fixes):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="<the three test files>"` | this Mac | 0: "3 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)" |
+| `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL and not a fallback | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `go vet -tags live_gateways ./...`; `golangci-lint` with `--build-tags live_gateways`; `make tables-check records-check markdownlint` | this Mac | 0; 0 issues; 0 problems each |
+| `tools/claims.py`; `tools/recordlint.py --changed`; `tools/denyscan.py --changed` | this Mac | 50 of 50; no rule rose; 0 hits in 5 files |
+
+The first Windows and race runs, and the first local gate, were stopped before the review's fixes and run again.
+
+**Docs rows.**
+
+* `AGENTS.md`'s "Live tests": `LLMPROVIDER_LIVE_0100` is named by this record, whose number it carries, so no edit (`make tables-check`: 0 problems).
+* No user-facing doc changes; this phase adds tests only.
+
+Phase 4 exit: no blocker; LC3, LC4 and LC1's capture writer tested; every plant caught. The owner's two live runs (LC1, LC2) gate Phase 6.

@@ -41,6 +41,18 @@ Associated PLAN: [0100-PLAN-nested-stream-errors-and-session-aware-openai-listin
 * *Raw token: "Note it for gobble's adoption record (Recommended)". A caller that hands `CachedLimits` or `CachedFacts` a session's token through `WithAPIKey`, rather than the session, misses the session-keyed reads. The openai provider does not do so. The PLAN's hand-off to gobble-cli's adoption record names the check.*
 * *`CachedModel`: "Emit per-model facts for sessions now". SL23's session keying becomes a target again, under PLAN Phase 3b. That phase first drafts its rows from the facts each session listing actually carries. Its rows are added to this record by a later amendment, before any code.)*
 
+*(2026-12-02, amendment 7: Phase 3b's rows, FS1 to FS5, and the owner's three rulings on them, quoted in "Owner rulings".*
+
+* *The evidence for each session listing's per-model facts.*
+  * *Codex backend: the recorded fixture `llmprovider/catalog/testdata/rawlistings-2026-10-15/chatgpt.json`, 6 entries, agrees with upstream Codex's `ModelInfo` (`codex-rs/protocol/src/openai_models.rs:426` to `:528`). Each entry carries `display_name`, `context_window` (272000) and `max_context_window` (872000); upstream's window is `context_window`, else `max_context_window` (`:564`). It also carries `input_modalities` and `supported_reasoning_levels[].effort` (`low` to `max`, and `ultra`).*
+  * *No session listing states a maximum output, tool use, a release date or a cost.*
+  * *The plan's `/v1/models` entries are evidenced only as far as `slug` and `visibility`. Issue #14 elides the rest, and SL1's fixture is synthetic.*
+* *Ruled: "Hold Phase 3b until a plan capture exists". No per-model facts are emitted for either session kind until a plan `/v1/models` capture exists. Phase 3b then builds Codex and plan facts together.*
+* *Ruled: "Drop efforts the SDK doesn't know (Recommended)". FS1 emits only the efforts `llmprovider` defines; `ultra` is skipped until the SDK defines it.*
+* *Ruled: "Window in the listing facts; limits keep only the backend read (Recommended)". FS1 emits the window as a listing fact. For a session, `assembleLimits` takes its window only from the backend read, so each fact has one source of evidence.*
+* *The capture comes from the owner's Phase 4 live check: LC1 also writes each plan entry's field names and JSON types, with no values, to `tmp/live-0100/plan-fields.txt`.*
+* *SL23 stays restored, as Phase 3b's target (FS5).)*
+
 ## Context and Problem Statement
 
 Issue #14 reports two defects on the OpenAI ChatGPT plan-session path (`auth.SessionChatGPTPlan`). Both were found while diagnosing a gobble 0.12.0 sign-in that worked in the browser and failed in the agent, and both were reproduced live against api.openai.com with this module at `a100a97`. The affected code is the same at v1.35.0 and v1.35.1.
@@ -88,6 +100,9 @@ Each ruling was made on 2026-12-01 and relayed by the coordinator. Each is quote
 | The PLAN | "Approve; build phases 0–5 (Recommended)" | "Each phase gated and committed as it passes; phase 6 waits for your live-check results." | the PLAN's status, `in-progress` |
 | The self-test's fixed number (amendment 2) | "Fix the test to plant 9998 and expect 9999 (Recommended)" | "Never depends on the tree's highest number; seen failing on a plant; its own commit right after the records commit, before any push." | RL5 |
 | A ChatGPT reply with no `models` array (amendment 4, 2026-12-02) | "Treat it as unreadable, like a plan reply (Recommended)" | "Returns ErrIncomplete with a named reason; one row and test under SL5; provider unchanged." | D3; SL5b |
+| Phase 3b's plan evidence (amendment 7, 2026-12-02) | "Hold Phase 3b until a plan capture exists" | "No per-model facts for either session kind yet." | Phase 3b's entry condition; LC1 |
+| Efforts the SDK does not define (amendment 7) | "Drop efforts the SDK doesn't know (Recommended)" | "Only known efforts are emitted; `ultra` is skipped until the SDK defines it." | FS1 |
+| A session's window evidence (amendment 7) | "Window in the listing facts; limits keep only the backend read (Recommended)" | "Each fact has one source of evidence." | FS1 |
 | Phase 3's deviations (amendment 6, 2026-12-02) | "Accept all three (Recommended)" | "Recorded as amendment 5; commit proceeds." | amendment 5 |
 | The shared fetch under D6's key (amendment 6) | "Accept it; record it under SL22 (Recommended)" | "Rare (same account, simultaneous, stale token); costs one extra refresh." | SL22 |
 | A session's token passed as a raw key (amendment 6) | "Note it for gobble's adoption record (Recommended)" | "gobble's #20 record checks it uses session credentials, not raw tokens." | the PLAN's hand-off |
@@ -322,11 +337,16 @@ Tests named "new" are added by the PLAN. A plant is one production change on a s
 | SL21 | The session's `context_window` emitted as listing facts | out of scope | A follow-up: the limits reads already read it (0089-MADR D3) | none | none |
 | SL22 | Concurrent callers and a cancelled caller | out of scope | The shared fetch per key applies unchanged (0053-MADR D4). *(Amendment 6, as ruled: under D6's key, two sessions of one account share one in-flight fetch, so a stale leader token gives the follower the leader's 401 and costs one extra refresh. Accepted.)* | existing | none |
 | SL23 | `LookupModel` and `CachedModel` on a plan session (`lookup.go:109`, `:144`; `listing_cache.go:288`) | decided | `LookupModel` lists through the session's catalog: one plan request, the document's facts, `err` nil. A failed listing is its error, as for any listing. `CachedModel` keys under D6's key, so a second call after the background fetch finds it and sends nothing | new `TestLookupModel_Session_0100`; red at the base (the `data` request is sent) | `CachedModel` computes its key without the session (the token's fingerprint): the second call starts another fetch. *(Amendment 5 restated this row for Phase 3. Amendment 6 makes the session keying of `CachedModel` and `CachedFacts` a target again, once sessions emit per-model facts: PLAN Phase 3b.)* |
+| FS1 | A session listing's entry, Codex or plan (amendment 7; held until a plan capture exists) | decided, held | Emits its slug, `display_name` as Name, the window (`context_window`, else `max_context_window`), `input_modalities` as Input, and the efforts `llmprovider` defines from `supported_reasoning_levels` (`ultra` skipped). For a session, `assembleLimits` takes the window from the backend read alone | Phase 3b: from the recorded Codex fixture and the plan capture | the window dropped; an unknown effort emitted; the listing window counted beside the backend read |
+| FS2 | A field an entry does not carry (amendment 7, held) | decided, held | That fact stays unknown, never zero; no upstream default is applied | Phase 3b, a guard | an absent field read as 0 or as the upstream default |
+| FS3 | Maximum output, tool use, release date and cost (amendment 7, held) | decided, held | Unknown for every session entry, as no session listing states them | Phase 3b, a guard | any of them set |
+| FS4 | A hidden or unsupported entry with a slug (amendment 7, held) | decided, held | Emits its facts too, as the `data` listers do, though it is not usable | Phase 3b | facts emitted for listed entries only |
+| FS5 | SL23's target: `CachedModel` and `CachedFacts` with a refreshed token on the same account, after a `List` (amendment 7, held) | decided, held | The listing's window and name, found under D6's session key | Phase 3b | the lookups keyed by the token's fingerprint |
 | SL24 | Two plan sessions: one account with two tokens; two accounts; a session with no account | decided | One account shares one listing; two accounts never do; with no account, the token's fingerprint keys it | `TestList_SessionCacheKey_0100/{same-account,other-account,no-account}` | the account dropped from the key (the token's fingerprint only) |
 | SL25 | The limits reads' key for a session (`discoverService`, E26), and a ChatGPT session's key base | decided | Both come from D6's `listingKeyFor`; the reads survive a refresh, and the base is `chatgpt.BaseURL` | existing `TestDiscover_ReadsSurviveRefresh_0089` stays green; new `TestListingKey_SessionBase_0100` (internal) | the ChatGPT key base left at `openAIListingBase` |
-| LC1 | `LLMPROVIDER_LIVE_0100=plan`, the owner signed in | decided | `checkCatalogList` passes; `tmp/live-0100/plan.txt` ends `verdict pass` | `TestLive_SessionCatalogList_0100` (live, the owner's run) | caught on the twin (LC3) |
+| LC1 | `LLMPROVIDER_LIVE_0100=plan`, the owner signed in | decided | `checkCatalogList` passes; `tmp/live-0100/plan.txt` ends `verdict pass`. *(Amendment 7:)* it also writes each plan entry's field names and JSON types, with a count of the entries that carry each, and no value, to `tmp/live-0100/plan-fields.txt`. That is Phase 3b's plan capture | `TestLive_SessionCatalogList_0100` (live, the owner's run); the field writer on the twin, `TestCatalogListTwin_0100/plan-fields` | caught on the twin (LC3); the field writer writing a value, caught by `/plan-fields` |
 | LC2 | `LLMPROVIDER_LIVE_0100=chatgpt`, the Codex CLI signed in | decided | As LC1, `tmp/live-0100/chatgpt.txt` | the same test | caught on the twin |
-| LC3 | `checkCatalogList`'s offline twin against a fake plan server: a good listing, and a fake that answers 503 | decided | The good fake passes; the failing one fails the check (on a recording `testing.TB`) | new `TestCatalogListTwin_0100` (`llmprovider/live_twins_test.go`) | the check's `Live` assertion dropped: the 503 case passes |
+| LC3 | `checkCatalogList`'s offline twin against a fake plan server: a good listing, and a fake that answers 503 | decided | The good fake passes; the failing one fails the check. *(Phase 4 build: the check returns an error naming the failed checks, which the twin reads and the live test passes to `t.Fatal`. That needs no stand-in `testing.TB`, and lets the twin assert which check failed. A valid empty listing fails it, naming "no model". A listing whose models are not all in the raw listing fails it, naming the subset alone.)* | new `TestCatalogListTwin_0100` (`llmprovider/live_twins_test.go`), with `/pass`, `/unavailable`, `/lists-nothing` and `/not-subset` | the verdict ignoring the failed checks; the no-model check dropped; the subset loop dropped. *(The `Live` check alone was not a plant any case catches: every session listing that is not live also fails another check, so it was replaced.)* |
 | LC4 | The result file's content | decided | Allowlisted lines only; the fake session's token and account id appear nowhere in it | `TestCatalogListTwin_0100/redacted` | the account id written in the kind line |
 | GQ1 | xAI answers HTTP 402 to a Grok request | decided | Terminal `ErrQuotaExhausted` with xAI's message, by the status rule; not live-verified for a Grok session | new `TestGrok_Quota402_0100` (`providers/grok`; a guard) | the 402 row excluded for `grok` |
 | GQ2 | A Grok stream `error` event or `response.failed` carrying xAI's subscription-quota object | decided (OQ4) | Nothing xAI-specific until the owner's capture: classified by D1 and xAI's table as today. The capture's rows come by a dated amendment, in v1.35.2 if before the tag, else the next patch | none until the capture | none until the capture |
@@ -342,7 +362,7 @@ Tests named "new" are added by the PLAN. A plant is one production change on a s
 | RL4 | The tag's gate | decided | No tag until the owner reports LC1 and LC2 at `verdict pass` | the two result files' last lines, as the owner reports them | none |
 | RL5 | `gate-selftest`'s `test_records_check_record_outside_its_directories` (`scripts/test_gates.py:372`) once a record numbered 0100 exists (amendment 2) | decided | The test plants a stray `docs/guides/9998-MADR-stray-record.md` and expects `--next` to print `9999`, whatever the tree's highest number; its own commit, right after the records commit and before any push | the same test, in `make gate-selftest` | `--next` made to skip `docs/guides/`: the test fails |
 
-Counts: 57 rows. 52 decided, 5 out of scope, none open. *(Amendment 4 adds SL5b.)* *(Amendment 2 adds RL5.)* *(Amendment 1: GQ2, GQ3's second case and GQ4's body field were open under OQ4; the owner's ruling decides them.)*
+Counts: 62 rows. 57 decided, 5 of them (FS1 to FS5) held until a plan capture exists; 5 out of scope; none open. *(Amendment 7 adds FS1 to FS5.)* *(Amendment 4 adds SL5b.)* *(Amendment 2 adds RL5.)* *(Amendment 1: GQ2, GQ3's second case and GQ4's body field were open under OQ4; the owner's ruling decides them.)*
 
 ## Decisions Needed
 
@@ -420,7 +440,7 @@ Plants that overlap, each still run alone and caught by its own row's test:
 
 ### Evidence index
 
-<!-- claims: self=a100a97 gobble-cli=83f4f1f -->
+<!-- claims: self=a100a97 gobble-cli=83f4f1f go-llmprovider-sdk=55cc0d1 -->
 
 | Id | Claim | Where | Text |
 | :--- | :--- | :--- | :--- |
@@ -473,3 +493,4 @@ Plants that overlap, each still run alone and caught by its own row's test:
 | G2 | gobble passes the stored login itself | `gobble-cli:llm/provider/list.go:117` | `src = login` |
 | G3 | gobble keeps logins in its config directory's `auth.json` | `gobble-cli:internal/cli/credentials.go:34` | `return filepath.Join(dirs.Config, "auth.json")` |
 | G4 | which follows `XDG_CONFIG_HOME`, else `.config` | `gobble-cli:internal/appdirs/dirs.go:150` | `Config: xdg("XDG_CONFIG_HOME", ".config"),` |
+| E46 | SL17: `Catalog.Err` says a session's failed listing is never the static catalog, at the Phase 3 commit | `go-llmprovider-sdk:llmprovider/catalog/discovery.go:150` | `is an empty catalog with its failure here, never the static catalog` |

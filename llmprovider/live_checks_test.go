@@ -1833,3 +1833,146 @@ func grantUseKiloProfile(opts ...llmprovider.Option) func(context.Context, *auth
 		return err
 	}
 }
+
+// checkCatalogList is 0100-MADR D7's check of a session's catalog.List: the
+// listing is live, read now, with no error, lists at least one model, and
+// lists only what ListRaw shows of the same account. It writes allowlisted
+// lines to out (the kind, Live, the source, the error's kind word, three
+// counts, whether the subset holds, and the verdict), never a token, an id, a
+// URL or a model id, and returns an error naming the failed checks. kind is
+// "plan" or "chatgpt"; any other is written as "other". It is the live test's
+// check and its offline twin's (0046-MADR D3).
+func checkCatalogList(ctx context.Context, kind string, src llmprovider.TokenSource, out io.Writer,
+	opts ...llmprovider.Option) error {
+	if kind != "plan" && kind != "chatgpt" {
+		kind = "other"
+	}
+	opts = append([]llmprovider.Option{catalog.WithProfile(catalog.ProfileCapable)}, opts...)
+	cat, err := catalog.List(ctx, llmprovider.ProviderOpenAI, src, opts...)
+	raw, rawErr := catalog.ListRaw(ctx, llmprovider.ProviderOpenAI, src, opts...)
+	listed := make(map[string]bool, len(raw.Models))
+	for _, m := range raw.Models {
+		listed[m.ID] = true
+	}
+	subset := len(cat.Usable) > 0
+	for _, id := range cat.Usable {
+		subset = subset && listed[id]
+	}
+	var failed []string
+	for _, c := range []struct {
+		ok   bool
+		name string
+	}{
+		{err == nil, "list error"}, {rawErr == nil, "raw listing error"}, {cat.Live, "not live"},
+		{cat.Source == catalog.ListLive, "not read now"}, {cat.Err == nil, "listing error"},
+		{len(cat.Usable) > 0, "no model"}, {subset, "not a subset of the raw listing"},
+	} {
+		if !c.ok {
+			failed = append(failed, c.name)
+		}
+	}
+	verdict := "pass"
+	if len(failed) > 0 {
+		verdict = "fail"
+	}
+	listingErr := err
+	if listingErr == nil {
+		listingErr = cat.Err
+	}
+	_, werr := fmt.Fprintf(out, "kind %s\nlive %t\nsource %s\nerr_kind %s\nusable %d\nrecommended %d\nraw %d\nsubset %t\nverdict %s\n",
+		kind, cat.Live, cat.Source, errorKindWord(listingErr), len(cat.Usable), len(cat.Recommended),
+		len(raw.Models), subset, verdict)
+	if len(failed) > 0 {
+		return fmt.Errorf("catalog.List check: %s", strings.Join(failed, ", "))
+	}
+	return werr
+}
+
+// errorKindWord is err's kind as one word, from the SDK's sentinels: "none"
+// for nil, "other" for an error of no known kind. It never writes the error's
+// text.
+func errorKindWord(err error) string {
+	if err == nil {
+		return "none"
+	}
+	for _, k := range []struct {
+		kind error
+		word string
+	}{
+		{llmprovider.ErrQuotaExhausted, "quota"}, {llmprovider.ErrRateLimited, "rate_limited"},
+		{llmprovider.ErrAuthFailure, "auth"}, {llmprovider.ErrNotPermitted, "not_permitted"},
+		{llmprovider.ErrIncomplete, "incomplete"}, {llmprovider.ErrInvalidRequest, "invalid_request"},
+		{llmprovider.ErrOffline, "offline"}, {llmprovider.ErrProviderUnavailable, "unavailable"},
+	} {
+		if errors.Is(err, k.kind) {
+			return k.word
+		}
+	}
+	return "other"
+}
+
+// writePlanFields writes what a plan session's listing entries carry, for
+// 0100-MADR amendment 7's plan capture: the entry count, then each top-level
+// field name, sorted, with its JSON types and the count of entries that carry
+// it. It never writes a value.
+func writePlanFields(out io.Writer, raw catalog.RawListing) error {
+	type field struct {
+		types map[string]bool
+		count int
+	}
+	fields := map[string]*field{}
+	for i, m := range raw.Models {
+		var entry map[string]json.RawMessage
+		if err := json.Unmarshal(m.Raw, &entry); err != nil {
+			return fmt.Errorf("plan entry %d is not an object", i)
+		}
+		for name, v := range entry {
+			f := fields[name]
+			if f == nil {
+				f = &field{types: map[string]bool{}}
+				fields[name] = f
+			}
+			f.count++
+			f.types[jsonKind(v)] = true
+		}
+	}
+	if _, err := fmt.Fprintf(out, "entries %d\n", len(raw.Models)); err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		f := fields[name]
+		// A name holding a space or a control character is quoted, so that it
+		// cannot add a line of its own to the capture.
+		shown := name
+		if strings.ContainsFunc(name, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+			shown = strconv.Quote(name)
+		}
+		if _, err := fmt.Fprintf(out, "field %s %s %d\n", shown, strings.Join(slices.Sorted(maps.Keys(f.types)), ","),
+			f.count); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// jsonKind is a JSON value's type by its first byte: object, array, string,
+// bool, null or number.
+func jsonKind(v json.RawMessage) string {
+	b := bytes.TrimSpace(v)
+	if len(b) == 0 {
+		return "none"
+	}
+	switch b[0] {
+	case '{':
+		return "object"
+	case '[':
+		return "array"
+	case '"':
+		return "string"
+	case 't', 'f':
+		return "bool"
+	case 'n':
+		return "null"
+	}
+	return "number"
+}
