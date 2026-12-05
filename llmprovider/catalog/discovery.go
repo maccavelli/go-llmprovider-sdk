@@ -244,7 +244,10 @@ const (
 // session's listing is kept under its kind and ChatGPT account, else its
 // token, so that a refresh keeps it. A slug the metadata document covers is
 // ranked by its facts, and the rest keep the session's order (0100-MADR D2
-// to D4, D6). A source that wraps a session is listed as a key.
+// to D4, D6). A session's entries state their display name, window, input
+// modalities and the efforts the SDK defines as listing facts, which
+// CachedModel and CachedFacts find under the session's key (FS1 to FS5). A
+// source that wraps a session is listed as a key.
 func List(ctx context.Context, id llmprovider.ProviderID, src llmprovider.TokenSource, opts ...llmprovider.Option) (Catalog, error) {
 	// Ids are matched without case, options included (0020-MADR F35). An id
 	// List does not list is refused before its options: an option scoped to
@@ -983,6 +986,13 @@ func fetchSessionUsable(ctx context.Context, token llmprovider.Token, cfg config
 	if err := decodeLimited(resp.Body, &page, what+": models"); err != nil {
 		return nil, fmt.Errorf("%w: model listing: %w", llmprovider.ErrIncomplete, err)
 	}
+	// Every entry with a slug states its facts, a hidden one too, as the
+	// data listers' entries do (0100-MADR FS1, FS4).
+	for _, m := range page.Models {
+		if strings.TrimSpace(m.Slug) != "" {
+			cfg.emit(sessionInfo(m))
+		}
+	}
 	var slugs []string
 	if s.kind == sessionCodex {
 		if page.Models == nil {
@@ -996,6 +1006,63 @@ func fetchSessionUsable(ctx context.Context, token llmprovider.Token, cfg config
 		return []string{}, nil
 	}
 	return slugs, err
+}
+
+// sessionEfforts are the efforts a session's supported_reasoning_levels may
+// name that llmprovider defines; any other, such as ultra, is skipped
+// (0100-MADR FS1, amendment 7).
+var sessionEfforts = map[string]llmprovider.Effort{
+	string(llmprovider.EffortNone): llmprovider.EffortNone, string(llmprovider.EffortMinimal): llmprovider.EffortMinimal,
+	string(llmprovider.EffortLow): llmprovider.EffortLow, string(llmprovider.EffortMedium): llmprovider.EffortMedium,
+	string(llmprovider.EffortHigh): llmprovider.EffortHigh, string(llmprovider.EffortXHigh): llmprovider.EffortXHigh,
+	string(llmprovider.EffortMax): llmprovider.EffortMax,
+}
+
+// sessionInfo is what a session listing's entry states of its model: its
+// display name, its window (context_window, else max_context_window when
+// context_window is absent or null, as upstream Codex resolves it), its input
+// modalities, and the reasoning
+// efforts the SDK defines. A field that is absent, empty or of another shape
+// states nothing, and no upstream default is applied; no session listing
+// states a maximum output, tool use, a release date or a cost (0100-MADR FS1
+// to FS3).
+func sessionInfo(m chatgpt.CatalogModel) ModelInfo {
+	b := newInfo(llmprovider.ProviderOpenAI, strings.TrimSpace(m.Slug))
+	var name string
+	if json.Unmarshal(m.DisplayName, &name) == nil && strings.TrimSpace(name) != "" {
+		b.info.Name = name
+		b.set(FieldName)
+	}
+	raw := m.ContextWindow
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = m.MaxContextWindow
+	}
+	var window int
+	if json.Unmarshal(raw, &window) == nil && window > 0 {
+		b.info.ContextWindow = window
+		b.set(FieldContextWindow)
+	}
+	var input []string
+	if json.Unmarshal(m.InputModalities, &input) == nil && len(input) > 0 {
+		b.info.Input = modalities(input)
+		b.set(FieldInput)
+	}
+	var levels []struct {
+		Effort string `json:"effort"`
+	}
+	if json.Unmarshal(m.ReasoningLevels, &levels) == nil {
+		var efforts []llmprovider.Effort
+		for _, l := range levels {
+			if e, ok := sessionEfforts[l.Effort]; ok && !slices.Contains(efforts, e) {
+				efforts = append(efforts, e)
+			}
+		}
+		if len(efforts) > 0 {
+			b.info.Reasoning.Supported, b.info.Reasoning.Efforts = true, efforts
+			b.set(FieldReasoning, FieldReasoningEfforts)
+		}
+	}
+	return b.done()
 }
 
 // sessionCurate ranks a session's slugs: those the document covers by their

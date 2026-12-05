@@ -47,10 +47,10 @@ func TestCodexSlugs_0100(t *testing.T) {
 	got, err := CodexSlugs([]CatalogModel{
 		{Slug: "gpt-low", Priority: 9, Visibility: "list"}, {Slug: "gpt-hidden", Priority: 1, Visibility: "hide"},
 		{Slug: "gpt-off", Priority: 0, Supported: &off}, {Slug: "gpt-top", Priority: 2},
-		{Slug: "gpt-tie", Priority: 2, Visibility: "list"}, {Slug: "gpt-low", Priority: 3},
+		{Slug: "gpt-tie", Priority: 2, Visibility: "list"}, {Slug: "gpt-low", Priority: 3}, {Slug: " gpt-low ", Priority: 4},
 	})
 	if err != nil || !slices.Equal(got, []string{"gpt-top", "gpt-tie", "gpt-low"}) {
-		t.Errorf("CodexSlugs = %q, %v; want [gpt-top gpt-tie gpt-low]: by priority, then order, once each", got, err)
+		t.Errorf("CodexSlugs = %q, %v; want [gpt-top gpt-tie gpt-low]: by priority, then order, once each, trimmed as its facts are (FS1)", got, err)
 	}
 	const want = "llmprovider: incomplete response: model listing: chatgpt catalog listed no models"
 	for name, models := range map[string][]CatalogModel{

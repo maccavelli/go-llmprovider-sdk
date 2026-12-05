@@ -538,6 +538,11 @@ func serviceEvidence(b *limitFacts, id llmprovider.ProviderID, model string, cfg
 			info.MaxOutputTokens = extra.output
 			info = info.Known(FieldMaxOutputTokens)
 		}
+		// A session's window is the backend read's alone, so that each fact
+		// has one source of evidence (0100-MADR FS1, amendment 7).
+		if key.session != sessionNone {
+			info = info.without(FieldContextWindow)
+		}
 		b.addInfo(info, rankService, src, at, stale(at))
 	}
 	if w, ok := extra.window(model); hasExtra && ok {

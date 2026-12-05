@@ -113,8 +113,9 @@
 // Model facts (0041-MADR D1, D2, A3). Each request reads what the caches
 // already hold of its model: a caller's catalog.WithModelLayer, a listing
 // that ListModels or catalog.List read, and the models.dev document given
-// to New with catalog.WithMetadata (0093-MADR D2). A request never
-// fetches, and never waits.
+// to New with catalog.WithMetadata (0093-MADR D2). A ChatGPT or plan
+// session's request reads the listing catalog.List read for that session
+// (0100-MADR FS6). A request never fetches, and never waits.
 // The output limit is optional on this wire (0089-MADR D6, DL47, DL48): a
 // request's own MaxOutputTokens is sent as given, and WithMaxTokens' value
 // cut to the model's stated limit, never raised; otherwise none is sent,
@@ -459,10 +460,16 @@ func (p *provider) checkBackground(ctx context.Context) error {
 
 // facts is what the caches know of req's model, read for each request and
 // never waited for (0041-MADR D1). The request's own token finds the cached
-// listing, so the token source is not asked again.
+// listing, so the token source is not asked again: a key's under its token,
+// and a ChatGPT or plan session's under the session's key, so a session's
+// request reads its listing's facts (0100-MADR FS6 to FS8).
 func (p *provider) facts(ctx context.Context, req *llmprovider.Request, token llmprovider.Token) catalog.ModelInfo {
+	credential := llmprovider.WithAPIKey(token.Value)
+	if p.chatGPT || p.plan {
+		credential = chatgpt.WithRequestSession(p.src, token)
+	}
 	info, _ := catalog.CachedFacts(ctx, llmprovider.ProviderOpenAI, cmp.Or(req.Model, p.model),
-		slices.Concat(p.listing, []llmprovider.Option{llmprovider.WithAPIKey(token.Value)})...)
+		slices.Concat(p.listing, []llmprovider.Option{credential})...)
 	return info
 }
 

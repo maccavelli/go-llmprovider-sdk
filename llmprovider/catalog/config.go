@@ -13,6 +13,7 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/internal/kiloendpoint"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/cacheref"
+	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/chatgpt"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/compatid"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/limitmemo"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/listlimit"
@@ -90,6 +91,9 @@ type config struct {
 	// set by withSession; its zero value is a key, or another provider
 	// (0100-MADR D2, D6).
 	listingSession listingSession
+	// requestSession is a session's request, which CachedFacts reads its
+	// listing for with the request's token (0100-MADR FS6).
+	requestSession *chatgpt.RequestSession
 }
 
 // document is the call's models.dev document, and whether it has one: a
@@ -251,6 +255,8 @@ func configFor(id llmprovider.ProviderID, opts []llmprovider.Option) (config, er
 			cfg.ClaudeWorkspace = workspace
 		case modelLayerOption:
 			cfg.layers = append(cfg.layers, v.layer)
+		case chatgpt.RequestSession:
+			cfg.requestSession = &v
 		case Metadata:
 			// The last given wins (0093-MADR D2).
 			cfg.meta = v

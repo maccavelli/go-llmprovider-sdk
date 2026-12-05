@@ -1,0 +1,9 @@
+{"models":[
+{"slug":"gpt-6.2-sol","visibility":"list","supported_in_api":true,"priority":1,"display_name":"GPT-6.2-Sol","context_window":272000,"max_context_window":872000,"input_modalities":["text","image"],"supported_reasoning_levels":[{"effort":"low"},{"effort":"high"},{"effort":"ultra"}]},
+{"slug":"gpt-6.2-max-only","visibility":"list","supported_in_api":true,"priority":2,"display_name":"","max_context_window":400000},
+{"slug":"gpt-6.2-bare","visibility":"list"},
+{"slug":"gpt-6-hidden","visibility":"hide","display_name":"Hidden","context_window":128000},
+{"slug":"gpt-6.2-dup","visibility":"list","display_name":"GPT-6.2-Dup","context_window":0,"max_context_window":500000,"supported_reasoning_levels":[{"effort":"low"},{"effort":"low"},{"effort":"ultra"}]},
+{"slug":"gpt-6.2-null","visibility":"list","context_window":null,"max_context_window":300000},
+{"slug":"gpt-6.2-odd","visibility":"list","display_name":7,"context_window":"big","input_modalities":"text","supported_reasoning_levels":[{"effort":5}]}
+]}

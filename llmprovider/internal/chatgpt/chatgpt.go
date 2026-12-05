@@ -9,6 +9,7 @@ package chatgpt
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -59,6 +60,20 @@ func IsSession(src llmprovider.TokenSource) bool {
 func IsPlanSession(src llmprovider.TokenSource) bool {
 	session, ok := src.(*auth.OAuthSession)
 	return ok && session.PlanUsage()
+}
+
+// RequestSession is a request's session and the token the request was sent
+// with. The openai provider hands it to catalog.CachedFacts, which reads the
+// session's listing under its key with that token, never asking the source
+// again (0100-MADR FS6; 0041-MADR D1).
+type RequestSession struct {
+	Src   llmprovider.TokenSource
+	Token llmprovider.Token
+}
+
+// WithRequestSession is RequestSession as an option catalog reads.
+func WithRequestSession(src llmprovider.TokenSource, token llmprovider.Token) llmprovider.Option {
+	return llmprovider.SharedOption("chatgpt.WithRequestSession", RequestSession{Src: src, Token: token})
 }
 
 // PlanModelsRequest is a plan session's listing request: GET baseURL/models
@@ -158,6 +173,14 @@ type CatalogModel struct {
 	Visibility string `json:"visibility"`
 	Priority   int    `json:"priority"`
 	Supported  *bool  `json:"supported_in_api"`
+	// The facts catalog's List emits for the entry, kept raw so that a value
+	// of an unexpected shape stays unknown and never fails the listing
+	// (0100-MADR FS1, FS2).
+	DisplayName      json.RawMessage `json:"display_name"`
+	ContextWindow    json.RawMessage `json:"context_window"`
+	MaxContextWindow json.RawMessage `json:"max_context_window"`
+	InputModalities  json.RawMessage `json:"input_modalities"`
+	ReasoningLevels  json.RawMessage `json:"supported_reasoning_levels"`
 }
 
 // ErrPlanListedNone and ErrCodexListedNone are a listing whose "models" array
@@ -204,7 +227,7 @@ func CodexSlugs(models []CatalogModel) ([]string, error) {
 	var listed []ranked
 	for i, model := range models {
 		if codexListed(model) {
-			listed = append(listed, ranked{slug: model.Slug, priority: model.Priority, order: i})
+			listed = append(listed, ranked{slug: strings.TrimSpace(model.Slug), priority: model.Priority, order: i})
 		}
 	}
 	slices.SortStableFunc(listed, func(a, b ranked) int {

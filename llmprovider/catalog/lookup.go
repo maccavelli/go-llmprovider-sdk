@@ -137,6 +137,9 @@ func CachedModel(ctx context.Context, provider llmprovider.ProviderID, src llmpr
 	if src != nil && !nilsource.Is(src) && hasListingLayer(id, cfg) {
 		nameSession(src, cfg)
 		if token, err := src.Token(ctx); err == nil {
+			// A session's listing, and its facts, are keyed as List keys
+			// them (0100-MADR D6, FS5).
+			cfg = withSession(cfg, id, src)
 			key := listingKeyFor(id, cfg, token)
 			models, fresh := cfg.store.cachedListing(key)
 			lst, lstOK = models[model]
@@ -159,7 +162,10 @@ func CachedModel(ctx context.Context, provider llmprovider.ProviderID, src llmpr
 // it reads (0041-MADR A3). It asks the
 // credential opts give for its token, to find the listing: a provider passes
 // its request's own token, as WithAPIKey(token.Value) after its options, so
-// that its token source is not asked a second time.
+// that its token source is not asked a second time. The openai provider
+// passes a ChatGPT or plan session's request with the session and that token
+// instead, through an internal option, and the session's listing is read
+// under the session's key without asking the source (0100-MADR FS6).
 // Before it asks the credential opts give for its token, it gives a session WithClientInfo's name, as List does (0079-MADR D4).
 func CachedFacts(ctx context.Context, provider llmprovider.ProviderID, model string, opts ...llmprovider.Option) (ModelInfo,
 	bool) {
@@ -172,10 +178,16 @@ func CachedFacts(ctx context.Context, provider llmprovider.ProviderID, model str
 	if m, ok := cfg.document(); ok {
 		dev, devOK = m.modelFor(cfg, id, model)
 	}
-	if cfg.tokens != nil && hasListingLayer(id, cfg) {
+	switch rs := cfg.requestSession; {
+	case rs != nil && hasListingLayer(id, cfg):
+		// A session's request: its listing, by the request's token (0100-MADR
+		// FS6).
+		models, _ := cfg.store.cachedListing(listingKeyFor(id, withSession(cfg, id, rs.Src), rs.Token))
+		lst, lstOK = models[model]
+	case cfg.tokens != nil && hasListingLayer(id, cfg):
 		nameSession(cfg.tokens, cfg)
 		if token, err := cfg.tokens.Token(ctx); err == nil {
-			models, _ := cfg.store.cachedListing(listingKeyFor(id, cfg, token))
+			models, _ := cfg.store.cachedListing(listingKeyFor(id, withSession(cfg, id, cfg.tokens), token))
 			lst, lstOK = models[model]
 		}
 	}

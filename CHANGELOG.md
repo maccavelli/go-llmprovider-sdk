@@ -19,6 +19,21 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Changed
+
+- On `openai`, a ChatGPT or plan session's requests now use the per-model
+  facts that `catalog.List` read from the session's listing, as an API key's
+  requests use its listing's. When the listing names a model's efforts, a
+  request for an effort it does not name is sent the nearest it does, lower
+  first, and `EffortNone` the lowest. Either way the response carries a
+  `WarningEffortDegraded`. A ChatGPT session's image input to a model whose
+  listing states text input alone is refused before the network with
+  `ErrUnsupported`; a plan session's images were already refused. Before a
+  `List`, or for a model the listing does not state, requests behave as
+  before. An API key's requests are unchanged
+  ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
+  FS6 to FS8).
+
 ### Fixed
 
 - On the Responses wire (`openai`, `grok`, OpenCode's responses route and a
@@ -45,7 +60,14 @@ listed under **Removed** below.)*
   and limits reads are cached under its kind and ChatGPT account, so a token
   refresh keeps them
   ([0100-MADR](docs/decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md)
-  D2 to D4, D6).
+  D2 to D4, D6). A session's listing also states each model's display
+  name, context window (`context_window`, else `max_context_window`), input
+  modalities and the reasoning efforts the SDK defines, for hidden entries
+  too. So the menu, `CachedModel` and `CachedFacts` carry them, the last two
+  found under the session's key after a token refresh. A field that is
+  absent or of another shape states nothing, and a session's limits do not
+  count the listing's window, so of the service's sources only the backend
+  read states it (0100-MADR FS1 to FS5).
 - `auth.LoginChatGPTPlan` revokes the grant it was issued when that grant is
   refused after the code exchange, for lacking plan usage or for its ID
   token. Before, it returned the error and left the grant live, with nothing

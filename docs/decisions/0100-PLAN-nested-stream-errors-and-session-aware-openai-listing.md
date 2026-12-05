@@ -132,6 +132,8 @@ Exit: no blocker; every Phase 3b row tested; every plant caught.
 * **Entry condition:** a plan `/v1/models` capture exists, which is `tmp/live-0100/plan-fields.txt` from the owner's Phase 4 plan run (LC1).
 * **Once it holds:** Phase 3b builds the Codex and plan facts together, FS1 to FS5, with SL23's keying (FS5) as its target. The capture's field names are checked against FS1's fields first; a field FS1 reads that the plan does not carry stays unknown (FS2).
 
+* **Addition (2026-12-04, amendment 12):** the openai provider's request-time `facts` hands `CachedFacts` a session and the request's token, through an internal option that `catalog` reads, so a session's request reads FS1's facts. FS6 to FS8: red first, plants alone, a delta review. The CHANGELOG states the change for session sign-ins.
+
 ### Phase 4: the live check and its twin (D7)
 
 | Step | Row | Change | Test, and its red | Plant |
@@ -144,7 +146,9 @@ The owner's two commands, run from the repository root after Phase 4 is committe
 
 ```bash
 # ChatGPT session: needs the Codex CLI signed in (~/.codex/auth.json, or $CODEX_HOME). No sign-in, no generation.
-mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_CHATGPT=1 LLMPROVIDER_LIVE_0100=chatgpt go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 5m > /dev/null; tail -n 1 tmp/live-0100/chatgpt.txt
+mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_CHATGPT=1 LLMPROVIDER_LIVE_0100=chatgpt go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 15m > /dev/null; tail -n 1 tmp/live-0100/chatgpt.txt
+# (2026-12-04, corrected: this command first said -timeout 5m, which the test's own guard,
+# live_0100_catalog_test.go:38, refuses; it needs at least 13m.)
 
 # ChatGPT plan session: open the URL it prints and sign in within ten minutes; the session is revoked at the end.
 mkdir -p tmp/live-0100 && LLMPROVIDER_LIVE_0100=plan go test -tags live_gateways ./llmprovider -run '^TestLive_SessionCatalogList_0100$' -count=1 -v -timeout 15m 2>&1 | grep -F 'open this URL'; tail -n 1 tmp/live-0100/plan.txt
@@ -597,6 +601,17 @@ Phase 4 exit: no blocker; LC3, LC4 and LC1's capture writer tested; every plant 
 
 **Commit.** The owner committed and pushed `081f1b4` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30) and `go vet -tags live_gateways`. Phase 4 is complete. The review's pre-existing finding at `auth/oauth_plan.go:169` to `:174` is on the coordinator's follow-ups list for the owner to place; this record leaves it alone.
 
+**The owner's live runs, 2026-12-04 (LC1, LC2 and the capture): passed.** The owner ran both through a runner the coordinator built. It ran the compiled test binary from a clean clone of `main` at `57850e7`, and the results are the owner's own files.
+
+* LC2, ChatGPT session: `kind chatgpt`, `live true`, `source live`, `err_kind none`, `usable 2`, `recommended 2`, `raw 6`, `subset true`, `verdict pass`.
+* LC1, plan session: `kind plan`, `live true`, `source live`, `err_kind none`, `usable 8`, `recommended 8`, `raw 12`, `subset true`, `verdict pass`.
+* LC1's plan capture: `plan-fields.txt`, `entries 12`, field names and JSON types only, no value. Phase 3b's entry condition now holds.
+* LC3, the twin, passed in Phase 4's gates. With the live runs, LC1 to LC3 have passed.
+
+**Correction.** The ChatGPT command first said `-timeout 5m`, which the test's own guard (`live_0100_catalog_test.go:38`) refuses: it needs at least 13 minutes. The command now says `-timeout 15m`.
+
+**The release.** The owner ruled on 2026-12-04, quoted exactly: "we will hold off on tagging and releasing the SDK for now. proceed." Phase 6 stays held: no tag and no release.
+
 ### 2026-12-02: Phase 5, build pass 1 (D8, D9; GQ1, GQ3 and GQ4's decided cases, GQ5 to GQ8)
 
 Base `081f1b4`. Passes of this phase: 1, with the review's in-row fixes. Step 5.4 waits for the owner's capture (OQ4, as ruled).
@@ -749,3 +764,152 @@ The review's open question, put to the coordinator: on a re-sign-in with `Previo
 Phase 4b exit: no blocker; PB1 to PB5 tested; every plant caught.
 
 **The owner's ruling on the open question (2026-12-03), quoted exactly:** "Accept it; document it in a row and the doc comment (Recommended)" (option text: "A failed re-sign-in may sign you out of the old session too; you just sign in again."). It is recorded as MADR row PB6, a stated consequence with no test, and in the doc comments of `LoginChatGPTPlan` and `revokeUnreturned`. These are comments and records only; `make pre-add-check` on `oauth_plan.go`, records-check, claims and recordlint were run again.
+
+**Commit.** The owner committed and pushed `57850e7` on `main`, after the coordinator's clean-clone `tools/gate.py` (30 of 30). Phase 4b is complete.
+
+### 2026-12-04: Phase 3b, build pass 1 (FS1 to FS5)
+
+Base: `57850e7`. Passes: 1, with the review's in-row fixes.
+
+**Records first.** MADR amendment 11 came before any code. It records that the plan capture carries FS1's fields on all 12 entries, that FS1 to FS5 stand and are built, and that no case is open. The review's fixes added to it: FS1's window fallback, the trimmed Codex slugs, the element-shape wording, and a correction to amendment 6.
+
+**What changed.**
+
+* `llmprovider/internal/chatgpt/chatgpt.go`:
+  * `CatalogModel` keeps `display_name`, `context_window`, `max_context_window`, `input_modalities` and `supported_reasoning_levels` as raw JSON, so a value of another shape never fails a listing;
+  * `CodexSlugs` trims each slug, as `PlanSlugs` does.
+* `llmprovider/catalog/discovery.go`:
+  * `fetchSessionUsable` emits `sessionInfo` for every entry with a slug, hidden entries included;
+  * `sessionInfo` and `sessionEfforts`;
+  * `List`'s doc comment.
+* `llmprovider/catalog/lookup.go`: `CachedModel` and `CachedFacts` key by `withSession` (FS5).
+* `llmprovider/catalog/limits.go`: `assembleLimits` drops a session listing's window.
+* New `session_facts_0100_test.go`, and the synthetic fixture `testdata/session-listing-0100/plan-facts.json`, which is in the capture's shape.
+* `slugs_0100_test.go`: a padded Codex slug.
+* `CHANGELOG.md` `[Unreleased]` and `docs/architecture.md`.
+
+A `withSession` change to `listingModel` was tried and reverted, because the listing cache answers either way and no test could observe it.
+
+**Red at the base.** `tools/redgreen.py --expect fail --rev 57850e7`: 4 of 4 fail as expected:
+
+* `TestList_SessionFacts_0100`, `TestList_CodexSessionFacts_0100` and `TestCachedFacts_Session_0100`, whose failures include `gpt-6.2-sol: {... Name: ... ContextWindow:0 ...}`;
+* `TestCodexSlugs_0100`, whose failure is `CodexSlugs = [... " gpt-low "]`.
+
+`TestLookupLimits_SessionWindowOnce_0100` passes at the base. It is a guard, and its red is its plant.
+
+**Plants** (`tools/plant.py`, each run alone): 14 of 14 caught.
+
+* FS1:
+  * the window dropped;
+  * an unknown effort emitted;
+  * the listing's window counted beside the backend read;
+  * `max_context_window` not read;
+  * `max_context_window` read beside a present zero `context_window`;
+  * a null `context_window` not falling back;
+  * a repeated effort kept twice;
+  * the Codex slugs left untrimmed.
+* FS2: an absent input read as upstream's default; an empty name stated.
+* FS3: a maximum output stated.
+* FS4: facts for listed entries only.
+* FS5: `CachedFacts` keyed by the token; `CachedModel` keyed by the token.
+
+**Branch audit.** `sessionInfo` has these branches, and each has a fixture case:
+
+* name present, empty or of another shape;
+* window present, zero, null or absent with `max_context_window`, or of another shape;
+* input present, absent or of another shape;
+* efforts known, unknown (`ultra`), repeated, or of another shape.
+
+**Review.** One `code-reviewer` pass returned FIX REQUIRED: 1 Important and 3 Minor. Each was fixed in its row:
+
+* **Important.** The repeated-effort branch had no case. `gpt-6.2-dup` now carries one, and its plant is caught.
+* **Minor.** A padded Codex slug was listed untrimmed while its facts were trimmed. `CodexSlugs` now trims it.
+* **Minor.** The window fell back to `max_context_window` on a zero or odd `context_window`, where upstream falls back only on absence. It now falls back on absent or null only (amendment 11).
+* **Minor.** The changelog and architecture text said the backend read is the window's only evidence. Caller layers and the document still count; the text now says only the listing's window is dropped.
+
+The review's open questions:
+
+* Request-time facts: the openai provider hands `CachedFacts` a raw token, so a session's requests see no FS1 fact. Amendment 6's claim is corrected in amendment 11, and the question goes to the owner.
+* The backend limits read decodes `context_window` strictly, with no `max_context_window` fallback, so one odd entry fails the read, and a max-only entry's limits window stays unknown. This is pre-existing (0089) and a follow-up.
+* Session facts now add facet words to the search index of usable models, as other providers' facts do. No row states this.
+
+**Follow-ups:** listed in "Follow-ups" below.
+
+**Gates** (each exit taken before any filter, after the fixes):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="<the six changed Go files>"` | this Mac | 0: "6 file(s) clean" |
+| `run-on-host --need linux -- go test -count=1 ./...` | WSL on the Windows laptop | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" (a first try ran nothing: the load stayed above 10 for 1500 s) |
+| `make changelog-check docs-check markdownlint records-check links-check tables-check fixtures-check`; claims; recordlint; denyscan | this Mac | 0 problems; 50 of 50; no rule rose; 0 hits |
+
+**Docs rows.**
+
+* `CHANGELOG.md` `[Unreleased]`, the catalog's **Fixed** entry: fixed.
+* `docs/architecture.md`, the listing paragraph: fixed.
+* `List`'s and `sessionInfo`'s doc comments: fixed.
+* README and the guides: nothing states a session's per-model facts; no edit.
+
+Phase 3b exit: no blocker; FS1 to FS5 tested; every plant caught.
+
+### 2026-12-04: Phase 3b addition, build pass 1 (FS6 to FS8, amendment 12)
+
+**The ruling.** The owner ruled on 2026-12-04, quoted exactly: "Pass the session through to requests in a new row now". The option text: "Requests start enforcing efforts and image support; more build." Amendment 12 and rows FS6 to FS8 came before any code. The API-key path decides each case (effort: `openai.go:36` to `:45`, `wire/learn.go:280`; image: `wire/images.go:23`), so no case went back to the owner.
+
+**What changed.**
+
+* `internal/chatgpt`: `RequestSession` and `WithRequestSession`, an internal option, so no exported API is added.
+* `catalog`: `configFor` reads the option. `CachedFacts` reads a session's request's listing with the request's token under D6's key, without asking the source.
+* `providers/openai`: `facts` passes a ChatGPT or plan session with `WithRequestSession`, and an API key, as before, with `WithAPIKey`.
+* Tests: the new `providers/openai/session_facts_0100_test.go`, and `TestCachedFacts_RequestSession_0100`.
+* `CHANGELOG.md` `[Unreleased]`, **Changed**; `docs/architecture.md`; the package's doc comment.
+
+**Red at the base.** `tools/redgreen.py --expect fail --rev 57850e7`: 2 of 2 fail as expected. Both kinds give `medium: sent medium, warnings []; want low, with a WarningEffortDegraded`, and the image test gives `Generate = <nil>; want ErrUnsupported`. `TestKeyRequest_Unchanged_0100` passes at the base; it is a guard. `TestCachedFacts_RequestSession_0100`'s subject, the option, is new.
+
+**Review.** One delta `code-reviewer` pass returned PASS WITH NOTES: 0 Critical, 0 Important, 2 Minor. Each was fixed in its row:
+
+* **Minor.** FS8's "never reaches it" half could not fail: the key's request went to a test server's base, not the plan listing's. The key's requests now go through a transport at the platform's base, and the leak plant is caught.
+* **Minor.** `CachedFacts`' doc comment named only `WithAPIKey`. It now names the session's request.
+
+The review's open question: no test drives FS6 through a `VendorCLISession`. Both the provider and `catalog` use the shared `chatgpt.IsSession` check, which accepts it, and the source keys it by its account. A dedicated test is left to the owner.
+
+**Plants** (`tools/plant.py`, each run alone): 6 of 6 caught.
+
+* FS6 and FS7: a session's request reads facts by a raw key.
+* FS6:
+  * `CachedFacts` ignores the request's session. This plant was first missed, because the source answered. The expired-source test now catches it.
+  * The key is built without the session.
+  * A plan session is left on the raw key.
+* FS8:
+  * the API key's facts lookup dropped;
+  * a plan session's listing keyed as its token alone. Run against `TestKeyRequest_Unchanged_0100` alone, it fails with `a key with no facts: sent low`.
+
+**Branch audit.** `facts` has two cases, a session and a key, and each has a test. `CachedFacts` has three cases: a request's session, a token source, and neither. The third is unchanged, and the existing 0041 tests cover it.
+
+**Gates** (each exit taken before any filter, after the review's fixes; they cover all of Phase 3b):
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `run-heavy -- make pre-add-check FILES="<the nine changed Go files>"` | this Mac | 0: "9 file(s) clean" |
+| `run-on-host --need linux -- go test -count=1 ./...` | WSL on the Windows laptop | 0, 46 packages ok |
+| `run-on-host --need linux --race -- go test -race -shuffle=on -count=1 ./...` | the Linux machine, not WSL | 0, 46 packages ok |
+| `run-heavy -- python3 -B tools/gate.py` | this Mac, its own clone | 0, "gate: 30 of 30 passed" |
+| `make changelog-check docs-check markdownlint records-check links-check tables-check`; claims; recordlint; denyscan | this Mac | 0 problems; 50 of 50; no rule rose; 0 hits |
+
+**Docs rows.**
+
+* `CHANGELOG.md` `[Unreleased]`, **Changed**: added, for session sign-ins.
+* `docs/architecture.md`, the `CachedFacts` paragraph: fixed.
+* The doc comments on `CachedFacts` and the openai package's model facts: fixed.
+
+Phase 3b addition exit: no blocker; FS6 to FS8 tested; every plant caught.
+
+## Follow-ups
+
+Not rows of this record; each waits for its own record or the owner:
+
+* The backend limits read (`limits_reads.go`, 0089) decodes `context_window` strictly as an int and has no `max_context_window` fallback. One entry of another shape fails the whole read, and a max-only entry's limits window stays unknown while its facts state it.
+* `chatgpt.PlanSlugs` (0043-MADR D5) reads neither `supported_in_api` nor `priority`, which plan entries carry.
+* A session's facts now add facet words (vision, reasoning, context size) and display names to the search index of usable models, as other providers' facts do. No row states it.

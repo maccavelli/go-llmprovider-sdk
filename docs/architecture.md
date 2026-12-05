@@ -293,7 +293,14 @@ its `Err`, or the last good listing after a transient one. A session's
 listing is cached under its kind and ChatGPT account, else its token, so a
 refresh keeps it, and so are its limits reads. The slugs the metadata
 document covers rank by their facts; the rest keep the session's order
-(0100-MADR D2 to D4, D6).
+(0100-MADR D2 to D4, D6). A session's entries state their display name,
+window (`context_window`, else `max_context_window` when `context_window` is
+absent or null), input modalities and
+the reasoning efforts the SDK defines as listing facts, hidden entries
+included. `CachedModel` and `CachedFacts` find them under the session's key.
+A field absent or of another shape states nothing, and a session's limits
+do not count the listing's window, so of the service's sources only the
+backend read states it (0100-MADR FS1 to FS5).
 
 `catalog.ListRaw(ctx, id, src, opts...)` sends the same requests through
 the same code, with a recording transport over the caller's, and returns
@@ -370,7 +377,12 @@ layers and its document without waiting, and starts a refresh where one is missi
 `CachedFacts` is what a request reads (0041-MADR D1, A3): the same merge,
 from the caches, the layers and the document given to the provider's `New`
 (0093-MADR D2, Q4), starting no fetch. A provider passes its request's
-own token, so its token source is asked once per request. Every built-in
+own token, so its token source is asked once per request. The openai
+provider passes an API key's token as a key, and a ChatGPT or plan
+session's with the session, through `internal/chatgpt`'s
+`WithRequestSession`. So a session's request reads its listing's facts under
+the session's key: its efforts, and for a ChatGPT session its input
+(0100-MADR FS6 to FS8). Every built-in
 provider reads it once per request for its output limit and the efforts
 the model takes; Claude and OpenCode's messages and google routes for the
 thinking shape; and Together, Hugging Face and Ollama for the replay field,
