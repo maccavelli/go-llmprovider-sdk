@@ -945,6 +945,23 @@ Base `87d3f1b` (= `origin/main`), clean tree, latest tag `v1.35.1`, 11 commits s
 
 **The checks after the tag** are those under "Rollout and Rollback". This PLAN is not set `complete` by this release.
 
+### 2026-12-06: v1.35.2 tagged and post-tag checks
+
+The owner committed, tagged and pushed. Tag `v1.35.2` names `71742d6ff840b0e37e9cfde0f0cc3fa337e4f95b` (= `origin/main`). Passes of this entry: 1. This PLAN stays `in-progress`: OQ4's rows remain (step 5.4).
+
+| Check | Result | Exit |
+| :--- | :--- | :--- |
+| Tag CI, run 47726601229 (headBranch `v1.35.2`) | `completed`, `success`: `validate` on ubuntu-24.04, windows-2025 and macos-15 all `success`, and the `release` job `success`. The Docs run 47725680932 on `main` at the same commit is `success` | 0 |
+| `gh release view v1.35.2` | published 2026-12-07T01:15:34Z, not a draft; `gh release list` marks it Latest (`isLatest` is not a `gh` field; the first query naming it exited 1 and was repeated without it) | 0 |
+| `gh release list --limit 10` | seven Releases, `v1.35.2` to `v1.31.0` | 0 |
+| `git ls-remote --tags origin v1.31.0` | still lists `refs/tags/v1.31.0` (`6127b41`) | 0 |
+| Proxy: `go list -m github.com/maccavelli/go-llmprovider-sdk@v1.35.2` from an empty directory | resolves `v1.35.2` | 0 |
+| `run-heavy -- python3 -B tools/consumer.py v1.35.2 --dependent <fresh gobble-cli clone at main>` | "consumer: every step passed" (17 packages linked; dependent `go get`, tidy, build, vet on three systems, test, lint, all rc 0); 604 s | 0 |
+| `python3 -B tools/offline.py v1.35.2` | "offline: every step passed" (its planted case prints a caught FAIL by design) | 0 |
+| `scripts/check_changelog.py --section v1.35.2 --repo maccavelli/go-llmprovider-sdk` on a clone checked out at the tag | no output | 0 |
+
+**Owner's pending step.** Deleting `v1.31.0`'s Release (R53, RL3): `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`. Not done by the agent; seven Releases remain until then, and the tag stays.
+
 ## Follow-ups
 
 Not rows of this record; each waits for its own record or the owner:
