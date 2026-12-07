@@ -751,7 +751,7 @@ evolution rules, and how to pin it and read its schema and vectors.
 
 ## Status
 
-The current release is `v1.35.1`. The module requires Go 1.27.4.
+The current release is `v1.35.2`. The module requires Go 1.27.4.
 
 What each release changed, from `v1.0.0` on, is in
 [CHANGELOG.md](CHANGELOG.md); the six newest tags' GitHub Releases carry

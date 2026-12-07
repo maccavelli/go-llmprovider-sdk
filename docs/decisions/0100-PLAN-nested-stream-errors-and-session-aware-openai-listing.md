@@ -906,6 +906,45 @@ The review's open question: no test drives FS6 through a `VendorCLISession`. Bot
 
 Phase 3b addition exit: no blocker; FS6 to FS8 tested; every plant caught.
 
+### 2026-12-06: Phase 6, release prep for v1.35.2 (RL1 to RL4)
+
+Base `87d3f1b` (= `origin/main`), clean tree, latest tag `v1.35.1`, 11 commits since. Docs and records only; no Go file changes. Nothing is committed, tagged or pushed. Passes of this phase: 1.
+
+**The owner's ruling, 2026-12-06,** lifting the hold of 2026-12-04 ("we will hold off on tagging and releasing the SDK for now. proceed.", above): "Lift it; I prepare, you tag (Recommended)". So the prep is made and staged by the agent; the owner commits, tags and pushes.
+
+**Entry conditions (re-grounded).**
+
+* RL4: both Phase 4 verdicts are recorded `verdict pass`, dated 2026-12-04 (LC2, ChatGPT session; LC1, plan session), in "The owner's live runs, 2026-12-04" above.
+* Phases 1 to 5, and Phase 4b, are committed (`3de4246` to `87d3f1b`); CI and Docs are green on `87d3f1b`.
+* Step 5.4 (OQ4, the Grok capture) is **not built**. As this PLAN (Phase 5, step 5.4) and 0100-MADR D5 provide, its rows ship in a later patch under this record. This PLAN stays `in-progress` until then.
+
+**What changed.**
+
+* **The date step (0094-MADR; R53).** `CHANGELOG.md`: `[Unreleased]`'s two **Changed** and **Fixed** sections are now `## [v1.35.2] - 2026-12-06` under a new empty `[Unreleased]`. The compare links are `v1.35.1...v1.35.2` and `v1.35.2...HEAD`. `[v1.35.1]` and its link are untouched.
+* **The heading's date.** `scripts/check_changelog.py` holds a tagged section's date to `git log -1 --format=%cs <tag>`. The heading reads 2026-12-06, so the owner's commit must carry a 2026-12-06 committer date, and the tag must name it. A commit made on another day needs the heading changed to that day first.
+* **Version strings.** `README.md:754`: "The current release is `v1.35.2`" (the PLAN's `README.md:746` is the line's old number). No other doc outside the records and the changelog names v1.35.1.
+* **RL1.** `tools/apidiff.py v1.35.1` exit 0, nothing printed: no exported change, a patch.
+
+**Gates** (each exit taken before any filter, on this Mac, on the final tree):
+
+| Gate | Exit |
+| :--- | :--- |
+| `tools/apidiff.py v1.35.1` | 0, nothing printed |
+| `make records-check` | 0: 211 records, 0 problems |
+| `make disclosure-check` | 0: 0 hits in 2032 files |
+| `run-heavy -- python3 -B tools/gate.py`, the full gate (`make all` only prints the help) | 0: "gate: 30 of 30 passed" |
+
+**Not needed.** `tools/releasewindow.py`: `scripts/check_changelog.py` and its cases did not change. `docs/README.md`: no record is added and no status changes.
+
+**The owner's steps after the commit.**
+
+1. `git log -1 --format=%cs HEAD` prints `2026-12-06`. If not, the heading changes first.
+2. `git tag -a v1.35.2 -m v1.35.2 HEAD`.
+3. `git push origin main`, then `git push origin v1.35.2`. The tag's CI validates on three systems, and its `release` job publishes the Release.
+4. Once that Release is published, `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag` (R53, RL3).
+
+**The checks after the tag** are those under "Rollout and Rollback". This PLAN is not set `complete` by this release.
+
 ## Follow-ups
 
 Not rows of this record; each waits for its own record or the owner:

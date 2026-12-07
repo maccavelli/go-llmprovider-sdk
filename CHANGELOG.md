@@ -19,6 +19,8 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+## [v1.35.2] - 2026-12-06
+
 ### Changed
 
 - On `openai`, a ChatGPT or plan session's requests now use the per-model
@@ -2140,7 +2142,8 @@ The release notes are in
   Phase 4), and released after the live identity gates of its Phase 8. From
   it on, `make api-check` fails on an incompatible change.
 
-[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.1...HEAD
+[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.2...HEAD
+[v1.35.2]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.1...v1.35.2
 [v1.35.1]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.0...v1.35.1
 [v1.35.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.34.0...v1.35.0
 [v1.34.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.33.0...v1.34.0
