@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-211 records. Cite them by full filename.
+213 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -221,6 +221,8 @@ documents a reader follows to do something.
 | 0099 | PLAN | [Implement: Clear the SDK Follow-ups Left After v1.35.0](decisions/0099-PLAN-clear-the-sdk-follow-ups-after-v1-35-0.md) | complete |
 | 0100 | MADR | [Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota](decisions/0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md) | accepted |
 | 0100 | PLAN | [Implement: Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota](decisions/0100-PLAN-nested-stream-errors-and-session-aware-openai-listing.md) | in-progress |
+| 0101 | MADR | [Require Go 1.27.5 for the Standard Library Advisories of 2026-12-11](decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md) | proposed |
+| 0101 | PLAN | [Implement Go 1.27.5 as the Floor](decisions/0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md) | proposed |
 
 ## I want to…
 
