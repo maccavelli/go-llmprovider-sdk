@@ -8,7 +8,7 @@ argument, and [README.md](README.md) indexes them.
 
 The Go module `github.com/maccavelli/go-llmprovider-sdk`: a library for calling
 LLM providers and authenticating to them. It has no binary. It requires Go
-1.27.4, `golang.org/x/term` and `golang.org/x/sys`, and its own nested module
+1.27.5, `golang.org/x/term` and `golang.org/x/sys`, and its own nested module
 `authcontract` (below).
 
 The code came from `mcplib` `v1.6.0` with its history. Its API is the v1 API

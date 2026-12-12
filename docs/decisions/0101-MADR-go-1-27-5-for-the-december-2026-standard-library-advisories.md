@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-11
 decision-makers: repository owner
 consulted: "govulncheck v1.8.0, CI's pin, run on 2026-12-11 over this repository at 1bbd0b8, under Go 1.27.4 and under Go 1.27.5, in the root module and in authcontract; the setup-go source at CI's pinned commit, read through the GitHub API on the same day; a scratch pair of modules built under Go 1.27.5; 0077-MADR-go-1-27-4-for-go-2026-6859.md, 0055-MADR-go-1-27-3-and-the-v1-20-0-release.md and 0029-MADR-go-1-27-2-for-standard-library-fixes.md, the three earlier raises; gobble-cli at 8aa992e4 and magic-cli-remote at b1815e31, read on 2026-12-11"
@@ -96,7 +96,8 @@ R54's rule applied as 0029-MADR, 0055-MADR and 0077-MADR applied it; it is the
 only option that protects a consumer (F7); and its one cost, a raised minimum
 for consumers, falls on two repositories that already build with 1.27.5 and
 bump by their own records (F8, F9). O2-A is no tag: the floor rides the next
-release. The record stays `proposed` until the owner accepts it.
+release. The record was `proposed` until the owner accepted it; it is
+`accepted` (2026-12-11).
 
 Every other row is decided below on the evidence above. O1-B, O1-C, O2-B and
 O2-C are kept below as the options considered and rejected; the PLAN is
@@ -249,7 +250,7 @@ For the chosen options (O1-A, O2-A):
 
 * The PLAN:
   [0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md](0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md).
-  It is `proposed`; the decision has no open row.
+  It is `in-progress` (2026-12-11); the decision has no open row.
 * The earlier raises:
   [0077-MADR-go-1-27-4-for-go-2026-6859.md](0077-MADR-go-1-27-4-for-go-2026-6859.md),
   [0055-MADR-go-1-27-3-and-the-v1-20-0-release.md](0055-MADR-go-1-27-3-and-the-v1-20-0-release.md)
@@ -303,3 +304,14 @@ For the chosen options (O1-A, O2-A):
 | C21 | A called advisory in production code, `net/http` | `llmprovider/catalog/discovery.go:1661` | `cfg.HTTPClient.Do(req)` |
 | C22 | A called advisory in production code, `encoding/json` | `llmprovider/internal/wire/messages/messages.go:316` | `json.NewDecoder(body).Decode(&m)` |
 | C23 | authcontract's one called advisory | `authcontract/internal/schemacheck/schemacheck.go:342` | `dec.Decode(&v)` |
+
+## Amendment 2026-12-11: the "no `toolchain` line" pin is narrowed
+
+S1 and S3 pin "no `toolchain` line" as `git grep -n '^toolchain'`. That command
+cannot pass: it hits prose at
+`docs/decisions/0010-MADR-windows-stdio-oauth-tokenstore-ci.md:181`. The owner,
+2026-12-11, on the builder's two departures: "Accept both, record them
+(Recommended)". The pin of S1 and S3 is now `git grep -n '^toolchain' -- go.mod
+authcontract/go.mod Makefile tools scripts .github`, which finds none. The
+earlier text above is unchanged. The PLAN's execution record, deviations D1 and
+D2, holds both departures.

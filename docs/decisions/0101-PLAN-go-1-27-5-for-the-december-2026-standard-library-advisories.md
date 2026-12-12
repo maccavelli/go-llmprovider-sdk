@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-11
 associated-madr: "0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md"
 decision-makers: repository owner
@@ -24,9 +24,9 @@ repository's build.
 * Every current statement of the floor says 1.27.5.
 * No exported name, golden or test changes.
 
-The MADR is `proposed`, with no open row. This PLAN is `proposed`: nothing
-below starts before the MADR is `accepted`, this PLAN is approved, and the
-owner says `proceed`, `execute the plan` or `do phase N`.
+The MADR is `accepted`, with no open row. This PLAN is `in-progress`: the owner
+approved it on 2026-12-11 ("Approve all, in waves (Recommended)"); see the
+execution record.
 
 ## Scope
 
@@ -259,3 +259,113 @@ Each place the floor is written, and the lines left as they are, checked by
 | P13 | A gate test's scratch module, left | `scripts/test_gates.py:207` | `go 1.27.1` |
 | P14 | 0048-MADR's last amendment | `docs/decisions/0048-MADR-adopt-go-sdk-best-practices.md:493` | `### A6 (2026-11-11): the floor is` |
 | P15 | History left: the 1.27.4 changelog entry | `CHANGELOG.md:955` | `The module requires Go 1.27.4` |
+
+## Execution record
+
+The owner approved this PLAN on 2026-12-11 ("Approve all, in waves"). `python3
+-B tools/records.py status RECORD accepted` and `... in-progress --date
+2026-12-11` set the MADR and this PLAN, with their rows in `docs/README.md`
+(`records-check: 0 problem(s)`). Nothing is committed; the owner commits.
+
+### Phase 0 (2026-12-11)
+
+Run on `main` at `b97917b`, tree clean (`git status --porcelain` empty).
+
+* `python3 -B tools/claims.py` on this PLAN: "15 of 15 pass"; on the MADR:
+  "23 of 23 pass".
+* `go list -m all` in the root: the root, `authcontract v0.1.0`,
+  `golang.org/x/sys v0.47.0`, `golang.org/x/term v0.43.0`; in `authcontract`:
+  itself only. `go mod why -m golang.org/x/net golang.org/x/crypto`, both
+  modules: "main module does not need module" for each (S10).
+* Consumer fact for the delta review: mcp-server-magictools also requires this
+  module (its `go.mod:18`, `v1.35.0`), besides gobble-cli and magic-cli-remote
+  (MADR F8). It is not a new row; its own PLAN moves its line.
+
+### Phase 1 (2026-12-11)
+
+Run at `b97917b`, `go version` "go1.27.5 darwin/arm64" (`GOTOOLCHAIN=go1.27.5`).
+
+* Step 1, red first, before step 2, with the cached go1.27.4 first on `PATH`
+  and `GOTOOLCHAIN=local` (`go version` "go1.27.4 darwin/arm64"):
+  * `make vuln`: exit 2, govulncheck's "exit status 3"; "Vulnerability #1:
+    GO-2026-7052", "#2: GO-2026-7051", "#3: GO-2026-7049", "#4:
+    GO-2026-7038", each "Found in" `@go1.27.4` (`net/http/internal/http2`,
+    `net/http` twice, `encoding/json`). The root fails first, so the
+    `authcontract` run was made alone: exit 1, "Vulnerability #1:
+    GO-2026-7038", "exit status 3".
+  * `git grep -n "1\.27\.4" -- ':!docs/decisions' ':!docs/reports'`: 13
+    12 lines (`w2-llm-grep-before.log`), the statements of
+    "In scope" and S13's history (`CHANGELOG.md` two lines, `docs/README.md`
+    two rows).
+* Step 2: `go mod edit -go=1.27.5` and `go -C authcontract mod edit
+  -go=1.27.5`. `git diff` is one line per file, "-go 1.27.4", "+go 1.27.5";
+  `git diff --stat go.sum` is empty; no `toolchain` line in either `go.mod`
+  (nor in `Makefile`, `tools`, `scripts`, `.github`).
+* Step 3: P3 to P7, P8, P9, P11 replaced by `Edit` (each old text unique).
+  R54 names the 2026-12-11 advisories as the `.5` patch's reason, cites
+  0101, and keeps "The floor is raised with each Go security patch." The
+  index row (P10) was already exact under O1-A and is unchanged. The migration
+  guide's parenthetical now cites 0101-MADR in place of 0077-MADR.
+* Step 4: 0048-MADR A7, and a dated amendment in 0055-MADR and 0077-MADR
+  (appended after its Code claims), each one paragraph pointing to the 0101
+  MADR; earlier text unchanged.
+* Step 5: `CHANGELOG.md` `[Unreleased]` gains `### Security` with the entry;
+  `make changelog-check`: exit 0, "51 release section(s), 51 compared, 0
+  problem(s)".
+* Step 6, checks:
+  * `go mod tidy -diff`, root and `authcontract`: exit 0 each.
+  * `make vuln` (go1.27.5): exit 0, "No vulnerabilities found." for both
+    modules.
+  * `make lint`: exit 0, "0 issues." for the host, `GOOS=windows`, and both
+    for `authcontract`.
+  * The cached go1.27.4, `GOTOOLCHAIN=local ... build ./...`: "go: go.mod
+    requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local)" (V4).
+  * `git grep -n "1\.27\.4" -- ':!docs/decisions' ':!docs/reports'` after:
+    `CHANGELOG.md:966`, `:972`, `docs/README.md:173`, `:174` only (S13).
+  * `git grep -n '^go '` shows 1.27.5 on both `go.mod` lines;
+    `git tag -l v1.35.3` is empty (S16); neither `x/net` nor `x/crypto` in
+    either `go list -m all` (S10).
+  * `python3 -B tools/apidiff.py v1.35.2`: exit 0, no output.
+  * `make pre-add-check` through `run-heavy` (`w2-llm-preadd.log`): exit 0,
+    "1186 file(s) clean", "nested module(s) clean: authcontract".
+  * `git grep 1\.27\.1 -- scripts tools` (S15, run 2026-12-11 in the fix
+    pass): one line, `scripts/test_gates.py:207`, the scratch module's
+    `go 1.27.1`, left as P13 and S15 say.
+  * Full gate, `run-on-host --need linux --race -- python3 -B tools/gate.py`,
+    on the Linux machine: exit 0, remote status 0, elapsed 1656 s; every
+    stage line "rc=0".
+  * Record checks: `make records-check` ("213 records, 0 problem(s)"),
+    `make markdownlint` (0 issues), `tools/recordlint.py --changed`,
+    `tools/denyscan.py --changed` ("0 hit(s) in 14 file(s)"),
+    `make links-check` ("0 problem(s)") and `scripts/check_changelog.py`,
+    each exit 0; `tools/claims.py` on this pair and the three amended
+    records: all rows pass.
+* Step 7: not applicable (no binary).
+* No new gate, assertion or test was added, so there is no plant of its own;
+  the two red checks above (`make vuln` under 1.27.4, `build` under 1.27.4
+  after the change) were seen to fail.
+
+### Deviations
+
+* **D1 (2026-12-11): the "no `toolchain` line" check is narrowed.** MADR S1
+  and S3 and step 6 pin it as `git grep -n '^toolchain'`, which cannot pass:
+  it hits prose at
+  `docs/decisions/0010-MADR-windows-stdio-oauth-tokenstore-ci.md:181`
+  ("toolchain to 1.26.6 ..."). The builder narrowed it to `go.mod`,
+  `authcontract/go.mod`, `Makefile`, `tools`, `scripts` and `.github`
+  (`git grep -n '^toolchain' -- go.mod authcontract/go.mod Makefile tools
+  scripts .github`: no match). The owner, 2026-12-11, on the builder's two
+  departures: "Accept both, record them (Recommended)". MADR S1 and S3 are
+  amended by the dated amendment in the MADR.
+* **D2 (2026-12-11): two edits not in step 3.** The migration guide's
+  "(0077-MADR)" became "(0101-MADR)", and "; 0101" was added to R54's
+  citations (`docs/guides/api-standards.md:438`); step 3 specified neither.
+  Commit `ef432b7` (the 1.27.4 raise) is the precedent: it updated R54's
+  citations and its index row together. The index row's "From" column took
+  `, 0101-MADR` for the same reason. The owner's ruling is the one quoted in
+  D1: "Accept both, record them (Recommended)".
+
+### Phase 2
+
+Waits on the owner's commit and push (CI run ids), and on the next release's
+tag (O2-A). This PLAN stays `in-progress`.

@@ -429,12 +429,13 @@ These rules are
   tag's Release as an owner step. That commit must be in CI's clone, so
   the fix commit lands before its entry or with it. (0048 D5, A4; 0055, amendment of
   2026-11-10; 0094)
-- **R54. The Go floor is `go 1.27.4`,** with no `toolchain` line, and CI
+- **R54. The Go floor is `go 1.27.5`,** with no `toolchain` line, and CI
   builds with the version `go.mod` names. Go 1.27 is the least the module
   builds with: it uses `encoding/json/v2` and `encoding/json/jsontext`, in
-  the standard library from Go 1.27.0. The patch, `.4`, carries the
-  standard library's security fixes through GO-2026-6859 (`net/http`).
-  The floor is raised with each Go security patch. (0048 D6, A1; 0055; 0077)
+  the standard library from Go 1.27.0. The patch, `.5`, carries the
+  standard library's security fixes of 2026-12-11 (GO-2026-7038,
+  GO-2026-7049, GO-2026-7051 and GO-2026-7052).
+  The floor is raised with each Go security patch. (0048 D6, A1; 0055; 0077; 0101)
 - **R55. A new export is justified.** A PLAN that adds an exported name
   lists each one in its record with the call site that needs it; `make
   api-check` lists every addition. (0048 D7)
@@ -485,7 +486,7 @@ D9 ("0089 D*n*").
 | R48 | `make api-check` | S12 |
 | R50–R52 | `make docs-check` (`sdkaudit -check`) | 0048-PLAN Phase 6 |
 | R53 | `make changelog-check`, which also compares each released section with its released text | 0048-PLAN Phase 5, 0094-PLAN Phase 1 |
-| R54 | `go.mod`'s `go` line, which CI's `go-version-file` reads | 0048-MADR A1, 0055-MADR, 0077-MADR |
+| R54 | `go.mod`'s `go` line, which CI's `go-version-file` reads | 0048-MADR A1, 0055-MADR, 0077-MADR, 0101-MADR |
 | R56 | `git grep -n -w` of each thinking rule 0062 removed, which 0062-PLAN Phase 6's record names: none found | 0062-MADR Confirmation |
 | R57 | `git grep -n -w` of 32000, 16384 and 8192 in the module's non-test Go code: only the listing probes' given 8192 and `MaxTokens`' default, which decides nothing unless given; 0089-PLAN's merged phase records the run | 0089-MADR D9 |
 

@@ -346,3 +346,10 @@ The floor this record set, `go 1.27.3`, is raised to `go 1.27.4` for
 GO-2026-6859 in `net/http`, by
 [0077-MADR-go-1-27-4-for-go-2026-6859.md](0077-MADR-go-1-27-4-for-go-2026-6859.md).
 Nothing above is rewritten: it says what ran then.
+
+## Amendment 2026-12-11: the floor is raised again, to `go 1.27.5`
+
+The floor, `go 1.27.4`, is raised to `go 1.27.5` for the standard-library
+advisories of 2026-12-11, by
+[0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md](0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md).
+Nothing above is rewritten: it says what ran then.

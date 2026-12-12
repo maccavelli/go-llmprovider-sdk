@@ -19,6 +19,17 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Security
+
+- The module requires Go 1.27.5, for the standard-library advisories
+  GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052, which
+  govulncheck reports as called through `catalog`, `messages`, the `llmtest`
+  transport wrapper and the loopback test guard, as
+  [0101-MADR](docs/decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md)
+  records. A consumer at a lower `go` line raises its own to take the release;
+  with `GOTOOLCHAIN=auto`, the default, `go` fetches the toolchain. No exported
+  name changes.
+
 ## [v1.35.2] - 2026-12-06
 
 ### Changed
