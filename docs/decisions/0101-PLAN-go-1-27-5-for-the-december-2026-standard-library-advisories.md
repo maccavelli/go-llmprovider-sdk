@@ -369,3 +369,13 @@ Run at `b97917b`, `go version` "go1.27.5 darwin/arm64" (`GOTOOLCHAIN=go1.27.5`).
 
 Waits on the owner's commit and push (CI run ids), and on the next release's
 tag (O2-A). This PLAN stays `in-progress`.
+
+Step 1, 2026-12-11. The owner committed the build as `be11608` and pushed it.
+CI run 48911192270 on `be11608` ended `success`: `validate (ubuntu-24.04)`,
+`validate (windows-2025)` and `validate (macos-15)` passed, and each job's
+setup step printed "Successfully set up Go version 1.27.5"; govulncheck in
+the Ubuntu job printed "No vulnerabilities found." for both modules; the
+`release` job was skipped (no tag). The Docs run 48911192280 on the same
+commit ended `success`. The previous CI run on `1bbd0b8` had ended
+`startup_failure`; this one started normally. Step 1 is met. Step 2 waits on
+the next release's tag.
