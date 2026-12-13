@@ -315,3 +315,7 @@ cannot pass: it hits prose at
 authcontract/go.mod Makefile tools scripts .github`, which finds none. The
 earlier text above is unchanged. The PLAN's execution record, deviations D1 and
 D2, holds both departures.
+
+## Amendment 2026-12-13: the next release is 0102's `v1.36.0`
+
+S16's "the floor rides the next release" now names it. The owner, 2026-12-13, ruling on go-llmprovider-sdk's 0102-MADR-configurable-local-server-discovery.md DE32: "v1.36.0 carries both, closes 0101 (Recommended)". `v1.36.0` carries 0102's feature and 0101's Go 1.27.5 Security entry, and 0101 closes on that tag. The earlier text above is unchanged. 0102-PLAN-configurable-local-server-discovery.md Phase 3 sets this record's PLAN `complete` after the tag.
