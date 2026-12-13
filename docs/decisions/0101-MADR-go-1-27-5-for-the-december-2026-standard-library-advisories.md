@@ -319,3 +319,7 @@ D2, holds both departures.
 ## Amendment 2026-12-13: the next release is 0102's `v1.36.0`
 
 S16's "the floor rides the next release" now names it. The owner, 2026-12-13, ruling on go-llmprovider-sdk's 0102-MADR-configurable-local-server-discovery.md DE32: "v1.36.0 carries both, closes 0101 (Recommended)". `v1.36.0` carries 0102's feature and 0101's Go 1.27.5 Security entry, and 0101 closes on that tag. The earlier text above is unchanged. 0102-PLAN-configurable-local-server-discovery.md Phase 3 sets this record's PLAN `complete` after the tag.
+
+## Amendment 2026-12-13: the nested module's tag closes it too
+
+The owner, 2026-12-13, ruling R2 of go-llmprovider-sdk's 0102-MADR-configurable-local-server-discovery.md record pass 2 (its DE33), verbatim: "Also tag authcontract/v0.1.1 (Recommended)", whose text reads "Phase 3 tags authcontract/v0.1.1 alongside v1.36.0 with a changelog line, so both modules publish the 1.27.5 floor and 0101 closes fully." `authcontract/go.mod` has said `go 1.27.5` since this record's build, and its only tag, `authcontract/v0.1.0`, says `go 1.27.4`. This record therefore closes on two tags, `v1.36.0` and `authcontract/v0.1.1`, once the proxy shows `GoVersion` 1.27.5 for each. The amendment above is unchanged but for that second tag.

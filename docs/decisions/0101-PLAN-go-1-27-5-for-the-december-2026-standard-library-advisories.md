@@ -383,3 +383,7 @@ the next release's tag.
 ### Amendment 2026-12-13: the tag that closes this PLAN
 
 Phase 2, step 2 waits on "the next release's tag". That release is `v1.36.0`, which also carries 0102-MADR-configurable-local-server-discovery.md's feature: the owner's ruling of 2026-12-13 (that record's DE32), "v1.36.0 carries both, closes 0101 (Recommended)". `v1.36.0` carries 0102's feature and 0101's Go 1.27.5 Security entry, and 0101 closes on that tag. This PLAN stays `in-progress` until that tag; 0102-PLAN-configurable-local-server-discovery.md Phase 3 sets it `complete` after the proxy shows `GoVersion` 1.27.5 at `v1.36.0`.
+
+### Amendment 2026-12-13: the nested module's tag too
+
+The owner, 2026-12-13, ruling R2 of 0102-MADR-configurable-local-server-discovery.md record pass 2 (its DE33), verbatim: "Also tag authcontract/v0.1.1 (Recommended)". 0102-PLAN-configurable-local-server-discovery.md Phase 3 tags `authcontract/v0.1.1` alongside `v1.36.0`, with an `authcontract/CHANGELOG.md` line, since `authcontract/go.mod` says `go 1.27.5` and its only tag, `authcontract/v0.1.0`, says `go 1.27.4`. This PLAN stays `in-progress` until both tags exist and the proxy shows `GoVersion` 1.27.5 for each; that Phase 3 then sets it `complete`. The amendment above is unchanged but for that second tag.
