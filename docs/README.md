@@ -223,7 +223,7 @@ documents a reader follows to do something.
 | 0100 | PLAN | [Implement: Plan-Session Fixes: Classify a Nested Stream Error Event, List an OpenAI Session's Own Models in `catalog.List`, and Classify xAI's Quota](decisions/0100-PLAN-nested-stream-errors-and-session-aware-openai-listing.md) | in-progress |
 | 0101 | MADR | [Require Go 1.27.5 for the Standard Library Advisories of 2026-12-11](decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md) | accepted |
 | 0101 | PLAN | [Implement Go 1.27.5 as the Floor](decisions/0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md) | in-progress |
-| 0102 | MADR | [Make the Wizard's Local-Server Discovery Configurable, and Mark the Found Servers a Consumer Cannot Run: a Discovery-Endpoints Option and Variable, a Supported-Providers Field, an Ollama Probe and Unavailable Choices, with the Default Unchanged](decisions/0102-MADR-configurable-local-server-discovery.md) | proposed |
+| 0102 | MADR | [Make the Wizard's Local-Server Discovery Configurable, and Mark the Found Servers a Consumer Cannot Run: a Discovery-Endpoints Option and Variable, a Supported-Providers Field, an Ollama Probe and Unavailable Choices, with the Default Unchanged](decisions/0102-MADR-configurable-local-server-discovery.md) | accepted |
 | 0102 | PLAN | [Implement Configurable Local-Server Discovery and the Marking of Servers a Consumer Cannot Run](decisions/0102-PLAN-configurable-local-server-discovery.md) | proposed |
 
 ## I want to…

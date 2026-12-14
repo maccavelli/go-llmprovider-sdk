@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-13
 decision-makers: repository owner
 consulted: "the owner's rulings of 2026-12-13, relayed by the coordinator (quoted below: the first ruling, Q1, Q2, and record pass 2's R1, R2 and the unsupported-server ruling); the coordinator's missing-case review of record pass 1 (M1 to M12 and five contradictions, 2026-12-13); this repository at 2f6982c, read only (wizard/local_servers.go, wizard/configure.go, wizard/base_url.go, wizard/prompter.go, wizard/text_prompter.go, wizard/localservers_0066_test.go, llmprovider/providers/chatcompat/chatcompat.go, discover.go and its tests, llmprovider/providers/ollama/ollama.go, llmprovider/catalog/discovery.go, llmprovider/internal/compatdialect, llmprovider/options.go, llmprovider/settings.go, llmprovider/auth/oauth_loopback.go, internal/nettest, scripts/check_tables.py, Makefile, authcontract/go.mod and CHANGELOG.md, .github/workflows/ci.yml, docs/guides/api-standards.md, CHANGELOG.md, 0005-MADR, 0061-MADR, 0066-MADR, 0090-MADR, 0101-MADR and 0101-PLAN); mcp-server-magictools at 688a5b2, read only (cmd/mcp-server-magictools/config.go, pterm_prompter_test.go, go.mod, and its 0045-MADR with rows E14, I5, L20 and L20a to L20l)"
@@ -330,3 +330,7 @@ The PLAN's tests map one to one to the decided rows (DE1 to DE30, DE33 to DE53; 
 | R55 | The new-export rule | `docs/guides/api-standards.md:439` | `R55. A new export is justified.` |
 | S16 | 0101's release decision | `docs/decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md:128` | `O2-A: no tag now; the floor rides the next release` |
 | P1 | The changelog's open section | `CHANGELOG.md:20` | `## [Unreleased]` |
+
+## Acceptance (2026-12-13)
+
+The owner accepted this record on 2026-12-13: "accept these", after record passes 1 and 2, the coordinator's missing-case review and a delta check with the verdict READY. No row is open. The PLAN stays `proposed` until the owner approves it and says `proceed`; no source, test, tag or release has been made under this record.
