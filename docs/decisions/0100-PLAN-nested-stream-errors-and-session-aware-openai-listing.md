@@ -962,6 +962,25 @@ The owner committed, tagged and pushed. Tag `v1.35.2` names `71742d6ff840b0e37e9
 
 **Owner's pending step.** Deleting `v1.31.0`'s Release (R53, RL3): `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`. Not done by the agent; seven Releases remain until then, and the tag stays.
 
+### 2026-12-07: Phase 5, step 5.4 — the Grok capture, amendment 13, and the guard test
+
+Base `ee0cbe4` (= `origin/main`), clean tree apart from the files named here. Passes of this entry: 1. The owner approved the agent running the probe for this one run ("no run the online test for me. approved", recorded in the MADR's owner rulings); it is otherwise the owner's to run.
+
+**The capture.** `python3 -B tools/grokprobe.py --gobble-auth "${XDG_CONFIG_HOME:-$HOME/.config}/gobble/auth.json"` printed `tmp/grokprobe-0100/result.json: HTTP 402`, exit 0. xAI answered with the flat body `{"code":"personal-team-blocked:spending-limit","error":"You have run out of credits or need a Grok subscription. Add credits at https://grok.com/?_s=usage or upgrade at https://grok.com/supergrok."}`: no `Retry-After`, no `x-ratelimit-*` values (their names alone), no reset time in the body, and no stream. The quota is refused before the stream starts. The capture passed `tools/denyscan.py` (0 hits) and `scripts/check_fixtures.py` (0 problems) before any fixture was cut.
+
+**What was built (step 5.4).**
+
+* Fixture `llmprovider/providers/grok/testdata/quota-402-0100.json`: the captured body, redacted by the probe, checked by both scans.
+* `TestGrok_QuotaCapture_0100` (`llmprovider/providers/grok/quota_0100_test.go`): the captured body served as the provider's reply; terminal `ErrQuotaExhausted`, `Code` `personal-team-blocked:spending-limit`, xAI's message intact, `Retryable()` false, `RetryAfter` zero and `ResetAt` zero.
+* MADR amendment 13 decides the rows from the capture, with the owner's ruling ("proceed", quoted in the MADR's owner rulings): GQ2 is not observable (no stream exists at the pre-stream refusal; D1 stands, unobserved); GQ3's second case does not exist (xAI answers a spent subscription with 402, not 429; 429 stays retryable); GQ4's body field does not exist (xAI gives no reset time in any form; `ResetAt` stays zero). D8, the state table, OQ4, the owner-rulings table and the prose evidence list were updated to match.
+* This is a guard, not a red-at-base row: v1.35.2 already classifies this reply as terminal quota (E38), so the test passes at the base. Its red is its plants, both caught (`tools/plant.py`, `tmp/plant-0100/spec.json`, exit 0):
+  * the 402 row dropped (`status == http.StatusTeapot`): caught, `TestGrok_Quota402_0100` and `TestGrok_QuotaCapture_0100` both fail;
+  * the flat string-`error` branch's message dropped: caught, the message assertion fails.
+
+**Checks.** `go test ./llmprovider/providers/grok/ -run 'TestGrok_Quota' -count=1`: ok. `make pre-add-check FILES="llmprovider/providers/grok/quota_0100_test.go"`: 1 file clean (gofmt, golangci-lint, go vet, go test, govulncheck). `tools/claims.py` on this MADR: 50 of 50 pass. `tools/denyscan.py --changed`: 0 hits. `tools/recordlint.py --changed`: no rule rose. `make records-check`: 215 records, 0 problems. `make fixtures-check`: clean.
+
+**Nothing committed.** The fixture, the test, the MADR amendment and this entry wait for the owner's commit word. The PLAN stays `in-progress`: the rows ship in the next patch under this record (D5), and that release is the owner's call, as v1.35.2 was. v1.35.2 stays as tagged; it shipped without these rows.
+
 ## Follow-ups
 
 Not rows of this record; each waits for its own record or the owner:
