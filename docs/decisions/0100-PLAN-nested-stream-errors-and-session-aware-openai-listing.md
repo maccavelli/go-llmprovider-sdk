@@ -960,9 +960,11 @@ The owner committed, tagged and pushed. Tag `v1.35.2` names `71742d6ff840b0e37e9
 | `python3 -B tools/offline.py v1.35.2` | "offline: every step passed" (its planted case prints a caught FAIL by design) | 0 |
 | `scripts/check_changelog.py --section v1.35.2 --repo maccavelli/go-llmprovider-sdk` on a clone checked out at the tag | no output | 0 |
 
-**Owner's pending step.** Deleting `v1.31.0`'s Release (R53, RL3): `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`. Not done by the agent; seven Releases remain until then, and the tag stays.
+**Owner's pending step — done 2026-12-18.** The owner said "delete that release"; the agent ran `gh release delete v1.31.0 --repo maccavelli/go-llmprovider-sdk --yes`, without `--cleanup-tag`. The Release is deleted; six remain (`v1.32.0` through `v1.35.2`); the `v1.31.0` tag stays at `6127b41`, and `gh release view v1.31.0` reports "release not found".
 
-### 2026-12-07: Phase 5, step 5.4 — the Grok capture, amendment 13, and the guard test
+*(2026-12-18: R53 and RL3 are closed; the 2026-12-06 text above is kept as it was written that day.)*
+
+### 2026-12-18: Phase 5, step 5.4 — the Grok capture, amendment 13, and the guard test
 
 Base `ee0cbe4` (= `origin/main`), clean tree apart from the files named here. Passes of this entry: 1. The owner approved the agent running the probe for this one run ("no run the online test for me. approved", recorded in the MADR's owner rulings); it is otherwise the owner's to run.
 
