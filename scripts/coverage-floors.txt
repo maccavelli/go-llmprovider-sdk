@@ -17,5 +17,17 @@
 llmprovider                        95.9
 wizard                             86.4
 internal/redact                    100.0
+# 0103-PLAN Phase 1 pass 5 (owner, 2026-12-22, "Unix-only floor until T23
+# (Recommended)"): this floor was measured on Unix and has no @windows row;
+# Windows measures 68.9 and the gate run on a Windows host fails here until
+# phase T23 deletes the package. CI's Windows coverage leg is a follow-up.
 llmprovider/internal/ownerperm     100.0
+# 0103-PLAN Phase 1 (0103-MADR X7, R47): the floor was set in pass 2 at 89.7,
+# the macOS measurement then, minus 2; pass 4 measures 94.2 on macOS and 93.0
+# on Linux, and the floor was not raised. The Windows build holds its own
+# row: 84.6 measured on a Windows host on 2026-12-22 (pass 5), minus 2, read
+# when the gate runs with GOOS=windows (scripts/check_coverage.py); CI has no
+# Windows coverage leg, so a Windows host runs the gate.
+llmprovider/ownerperm              87.7
+llmprovider/ownerperm@windows      82.6
 llmprovider/internal/wirecase      89.5   ./llmprovider/providers/...

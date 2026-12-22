@@ -61,6 +61,7 @@ tool that holds a rule, where one does. For how the code is laid out, read
   | `llmprovider/internal/cmd/catalogs` | the maintainer tool's command, run with `go run` | `llmprovider`, `catalog`, `internal/catalogtool`, `internal/transport` |
   | `llmprovider/internal/cmd/sdkaudit` | the API audit's command, run with `go run` (0048) | the standard library |
   | `llmprovider/internal/ownerperm` | a directory and its files private to the current user: modes on Unix, a protected DACL on Windows through generated `syscall` bindings | the standard library |
+  | `llmprovider/ownerperm` | public and stable (0103-MADR X7): a directory and the files in it private to the current user, strictly, for callers outside the module: `EnsureDir`, `SecureFile`, `CurrentUser`; modes on Unix, an owner and a protected DACL on Windows, read and written through handles, by generated `syscall` bindings | the standard library |
   | `llmprovider/internal/filelock` | an exclusive OS lock on an open file: `flock` on Unix, `LockFileEx` on Windows through generated `syscall` bindings | the standard library |
   | `llmprovider/providers/<id>` | one provider or gateway family: `New`, its options, its `Descriptor` | `llmprovider`, `auth`, `catalog`, internal packages |
   | `llmprovider/providers` | `Default()`, `DefaultWith(opts...)` and `New(id, opts...)` | `llmprovider` and the provider packages |

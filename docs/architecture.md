@@ -79,6 +79,7 @@ llmprovider/internal/compatdialect/ which server a Chat Completions listing is f
 llmprovider/internal/chatgpt/ a ChatGPT session's headers, listing request and listing parse, and a plan session's, for catalog and providers/openai
 llmprovider/internal/opencoderoute/ OpenCode's route snapshot and table, for providers/opencode and catalog's Limits.Required
 llmprovider/internal/ownerperm/ a directory and its files private to the current user
+llmprovider/ownerperm/       public: a directory and its files private to the current user, strictly, for callers outside the module (0103-MADR)
 llmprovider/internal/filelock/ an exclusive OS lock on an open file, for the refresh lock
 llmprovider/internal/wirecase/ G-wire's scenarios through the new API, for tests only
 llmprovider/internal/retired/ the retired model ids, with why, for the catalog tests and the maintainer tool
@@ -189,6 +190,7 @@ standard library is left out.
 | `llmprovider/internal/chatgpt` | a ChatGPT session's `BaseURL`, `IsSession`, `SetHeaders` and its header names, `ClientVersion`, and `ModelsRequest`, the Codex backend's listing request; a plan session's `IsPlanSession` and `PlanModelsRequest`; for `catalog`'s `ListRaw` and `providers/openai` (0041-MADR D9; 0043-MADR D5). Both listings' parsing, `CatalogModel`, `PlanSlugs` and `CodexSlugs`, with `ErrPlanListedNone` and `ErrCodexListedNone` for a listing that keeps no entry, for `providers/openai` and `catalog`'s `List` (0100-MADR D2) | `llmprovider`, `auth`, `internal/transport` |
 | `llmprovider/internal/opencoderoute` | OpenCode's route snapshot, `Snapshot` (the embedded `routes_snapshot.json`), and its table, `Table`, `BuildTable`, `Heuristic`, `ForNPM` and `Of`: the wire format the Zen and Go gateways expect for a model without the models.dev document; for `providers/opencode`'s routing and `catalog`'s `Limits.Required` (0089-MADR DL74) | `llmprovider` |
 | `llmprovider/internal/ownerperm` | `MkdirAll` and `File`, for `FileTokenStore`: modes 0700 and 0600 on Unix, where an existing directory must be the user's and not a symlink, and loses group and other write; on Windows a protected DACL, through `syscall` bindings that `mkwinsyscall` generates into `zsyscall_windows.go` | the standard library |
+| `llmprovider/ownerperm` | public and stable (0103-MADR X7): `EnsureDir`, `SecureFile`, `CurrentUser`, `User`, `ForeignOwnerError`, `ErrLink`, `ErrWrongKind`, `Option` and `WithSystem`, for callers outside the module (gobble-cli): modes 0700 and 0600 on Unix, where an existing directory must be the user's and not a symlink, and loses every group and other bit; on Windows the user as owner and a protected DACL, checked and written through handles opened without following a reparse point, an Administrators-owned leaf taken over only with no link in its path, a converged path not written, through `syscall` bindings that `mkwinsyscall` generates into `zsyscall_windows.go` (0103-MADR D1 to D6) | the standard library |
 | `llmprovider/internal/filelock` | `TryLock`, `Unlock` and `ErrLocked`, for `FileTokenStore`'s refresh lock: `flock` on Unix, `LockFileEx` on Windows through `syscall` bindings that `mkwinsyscall` generates into `zsyscall_windows.go`; the operating system releases a lock when its file is closed or its process ends | the standard library |
 | `llmprovider/internal/transport` | `DefaultClient` and `Config`, over the transports the process keeps; `Identity` and its User-Agent, `BuildVersions`, `ParseRetryAfter`, `RetryAfter`, `RateLimitReset`, and `RetryAfterAt` and `RateLimitResetAt`, which also return the instant a header named; `ProbeGenerateHealth`, and `ProbeGenerateHealthCached` with its `ProbeStore`, `NewProbeStore`, `ProbeKey` and `Fingerprint`; `Unsendable`; `ReplyReader`, the idle and size limits on a reply, and `AfterReply`, the mark `WithRetry` retries once; `AfterEvent`, the mark of a `Generate` read over the stream that failed after its first event, which `WithRetry` does not retry (0088-MADR ST88a) | the standard library |
 | `llmprovider/internal/wirecase` | G-wire's scenarios and canned replies through the new API, shared by the provider packages' tests | `llmprovider`, `internal/wiretest` |
@@ -218,6 +220,7 @@ auth
 internal/wire
 llmprovider                   the contract
 internal/transport   internal/redact   internal/kiloendpoint   internal/listlimit   internal/ownerperm   internal/filelock
+ownerperm                     public: a directory and its files private to the user (0103-MADR)
 ```
 
 `internal/wiretest`, `llmprovider/internal/wirecase` and
@@ -1629,6 +1632,11 @@ MADR (AGENTS.md). Nothing imports `mcplib` or the MCP go-sdk.
     measure on 2026-10-05 (0021-PLAN step 6.3);
   - `internal/redact` and `llmprovider/internal/ownerperm` (100.0 %, the
     latter measured on Unix, 0010-PLAN P6b);
+  - `llmprovider/ownerperm` (87.7 %), and, on a Windows host only,
+    its `llmprovider/ownerperm@windows` row (82.6 %): a `package@goos` row
+    replaces the plain row when the gate runs under that GOOS, and CI has no
+    Windows coverage leg, so a Windows host runs
+    `python -B scripts/check_coverage.py` (0103-MADR X7);
   - 80 % for every other package.
 
   `llmprovider/internal/wirecase` (89.5 %), which has no tests of its own,

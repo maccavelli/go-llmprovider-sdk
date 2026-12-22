@@ -303,6 +303,15 @@ class GateSelfTest(unittest.TestCase):
         floors.write_text(text, encoding="utf-8")
         self.assertFails("coverage-check", "wizard")
 
+    def test_coverage_check_os_floor_above_measure(self) -> None:
+        """A 'package@goos' floor above what the package measures on this
+        host's GOOS is read in place of the plain row (0103-MADR X7)."""
+        goos = subprocess.run(["go", "env", "GOOS"], capture_output=True, text=True, check=True).stdout.strip()
+        floors = self.tree / "scripts/coverage-floors.txt"
+        with floors.open("a", encoding="utf-8") as out:
+            out.write(f"llmprovider/ownerperm@{goos}  99.9\n")
+        self.assertFails("coverage-check", "llmprovider/ownerperm is ")
+
     def test_api_check_incompatible_change(self) -> None:
         """An exported constant that becomes a variable."""
         replace_once(self.tree / "llmprovider/catalog/models_catalog.go", "const MaxListed = 6", "var MaxListed = 6")

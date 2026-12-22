@@ -5,7 +5,11 @@ Defined by docs/decisions/0015-MADR-canonical-sdk-api-and-module-layout.md D13
 and its amendment "the coverage of a test-support package", and the standards
 guide's R47; written in 0015-PLAN S12. The floors are in
 scripts/coverage-floors.txt: a package's P7 baseline, or 80 % for any package
-not listed. A package is measured by its own tests, except a test-support
+not listed. A row named 'package@goos' is that package's floor on that GOOS
+and takes the place of its plain row there (a package with a build-tagged
+file, whose Windows build measures lower than its Unix one; the gate reads
+it on the host it runs on, so a Windows host runs it for the Windows floor,
+0103-MADR X7). A package is measured by its own tests, except a test-support
 package, which the floors file says to measure by the tests that import it.
 A package with no statements has no floor.
 
@@ -52,6 +56,13 @@ def floors() -> dict[str, tuple[float, list[str]]]:
     return out
 
 
+def floor_for(table: dict[str, tuple[float, list[str]]], pkg: str, goos: str) -> tuple[float, list[str]]:
+    """pkg's floor on goos: its 'pkg@goos' row when the floors file has one,
+    else its plain row, else the default (0103-MADR X7: a package whose
+    Windows build measures differently from its Unix one)."""
+    return table.get(f"{pkg}@{goos}") or table.get(pkg) or (DEFAULT_FLOOR, [])
+
+
 def measured_by(pkg: str, importers: list[str]) -> float | None:
     """Coverage of pkg from the tests of importers (-coverpkg)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -70,9 +81,11 @@ def main() -> int:
         if m := COVER.match(line):
             pkg = m.group(1).removeprefix(MODULE).lstrip("/") or "."
             own[pkg] = float(m.group(2)) if m.group(2) else None
-    problems = [f"{FLOORS.name} names {p}, which is not a package" for p in sorted(table.keys() - own.keys())]
+    goos = run("go", "env", "GOOS").strip()
+    named = {key.split("@", 1)[0] for key in table}
+    problems = [f"{FLOORS.name} names {p}, which is not a package" for p in sorted(named - own.keys())]
     for pkg in sorted(own):
-        floor, importers = table.get(pkg, (DEFAULT_FLOOR, []))
+        floor, importers = floor_for(table, pkg, goos)
         if importers and run("go", "list", "-f", "{{len .TestGoFiles}}{{len .XTestGoFiles}}", f"./{pkg}").strip() != "00":
             problems.append(f"{pkg} has test files, so it is measured by its own tests, not by its importers")
             importers = []
@@ -81,6 +94,7 @@ def main() -> int:
             print(f"coverage-check: {pkg}: no statements")
             continue
         how = f" (by {' '.join(importers)})" if importers else ""
+        how += f" [{goos}]" if f"{pkg}@{goos}" in table else ""
         verdict = "ok" if got >= floor else "BELOW"
         print(f"coverage-check: {pkg}: {got:.1f}% against {floor:.1f}%{how} {verdict}")
         if got < floor:
