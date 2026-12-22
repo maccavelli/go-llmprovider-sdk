@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-215 records. Cite them by full filename.
+217 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -225,6 +225,8 @@ documents a reader follows to do something.
 | 0101 | PLAN | [Implement Go 1.27.5 as the Floor](decisions/0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md) | in-progress |
 | 0102 | MADR | [Make the Wizard's Local-Server Discovery Configurable, and Mark the Found Servers a Consumer Cannot Run: a Discovery-Endpoints Option and Variable, a Supported-Providers Field, an Ollama Probe and Unavailable Choices, with the Default Unchanged](decisions/0102-MADR-configurable-local-server-discovery.md) | accepted |
 | 0102 | PLAN | [Implement Configurable Local-Server Discovery and the Marking of Servers a Consumer Cannot Run](decisions/0102-PLAN-configurable-local-server-discovery.md) | proposed |
+| 0103 | MADR | [Export the Owner-Permission Package for Callers Outside the Module: One Strict Set of Directory, File, Inspection and Repair Functions, the Token Store Included](decisions/0103-MADR-export-the-owner-permission-package.md) | accepted |
+| 0103 | PLAN | [Implement the Export of the Owner-Permission Package](decisions/0103-PLAN-export-the-owner-permission-package.md) | in-progress |
 
 ## I want to…
 
