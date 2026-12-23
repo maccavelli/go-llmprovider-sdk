@@ -50,3 +50,13 @@ func TestEnsureDir_ModeClassesOtherUnix(t *testing.T) {
 		}
 	}
 }
+
+// TestRepair_FileModeClassesOtherUnix (U8b, U8c, U8e): on a Unix system
+// other than Linux and macOS, Repair(FormDir) follows EnsureDir's classes
+// (U16f), a file the owner can read becomes 0o600 through its handle, and a
+// file the owner cannot read is refused with EACCES and keeps its mode.
+// Compiled by `GOOS=freebsd go vet`; no host runs it (U8e).
+func TestRepair_FileModeClassesOtherUnix(t *testing.T) {
+	repairModeClasses(t, FormDir, 0o700, []fs.FileMode{0o755, 0o700, 0o500}, []fs.FileMode{0o300, 0o100, 0o000})
+	repairModeClasses(t, FormFile, 0o600, []fs.FileMode{0o644, 0o604, 0o600, 0o400}, []fs.FileMode{0o200, 0o100, 0o000})
+}

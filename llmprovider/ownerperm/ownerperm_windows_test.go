@@ -4,6 +4,7 @@ package ownerperm
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -112,7 +113,7 @@ func TestEnsureDir_FreshDir(t *testing.T) {
 // kept and made private.
 func TestEnsureDir_OwnerUser(t *testing.T) {
 	dir := filepath.Join(tempBase(t), "mine")
-	mkdir(t, dir)
+	asElevated(t, func() { mkdir(t, dir) })
 	requireOwner(t, dir, processUser(t), "fixture")
 	asElevated(t, func() {
 		if err := EnsureDir(dir); err != nil {
@@ -193,7 +194,7 @@ func TestEnsureDir_HarnessTakesOverWhenAllowed(t *testing.T) {
 	dir := filepath.Join(parent, "admins")
 	asAdmins(t, func() { mkdir(t, dir) })
 	requireOwner(t, dir, sidAdministrators, "A1")
-	if s := mustSDDL(t, dir); !strings.Contains(s, "ID;FA;;;"+processUser(t)+")") {
+	if s := mustSDDL(t, dir); !inheritsFullAccess(t, s, processUser(t)) {
 		t.Fatalf("fixture: %s does not inherit the user's full access: %q", dir, s)
 	}
 	asHarness(t, func() {
@@ -278,7 +279,8 @@ func TestEnsureDir_TakeoverRefusesLinkedParent(t *testing.T) {
 func TestEnsureDir_UserOwnedLeafUnderLinkedParent(t *testing.T) {
 	real, junction := linkedParent(t, tempBase(t))
 	leaf := filepath.Join(real, "leaf")
-	mkdir(t, leaf)
+	asElevated(t, func() { mkdir(t, leaf) })
+	requireOwner(t, leaf, processUser(t), "fixture")
 	asElevated(t, func() {
 		if err := EnsureDir(filepath.Join(junction, "leaf")); err != nil {
 			t.Fatalf("EnsureDir: %v", err)
@@ -333,10 +335,13 @@ func TestSecureFile_RefusesHardLinkedAdministratorsFile(t *testing.T) {
 	requireUnchanged(t, link, before)
 
 	mine, mineLink := filepath.Join(base, "mine.txt"), filepath.Join(base, "mine-link.txt")
-	writeFile(t, mine)
-	if err := os.Link(mine, mineLink); err != nil {
-		t.Fatal(err)
-	}
+	asElevated(t, func() {
+		writeFile(t, mine)
+		if err := os.Link(mine, mineLink); err != nil {
+			t.Fatalf("link: %v", err)
+		}
+	})
+	requireOwner(t, mineLink, processUser(t), "fixture")
 	g, err := os.OpenFile(mineLink, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -812,21 +817,36 @@ func TestWithSystem_UserIsSystem(t *testing.T) {
 	if *n != 1 {
 		t.Errorf("writes = %d, want 1", *n)
 	}
-	h, err := openNoFollow(dir, readControl|fileReadAttributes)
+	// The directory now grants SYSTEM alone: the read-back runs in a child
+	// that enables its own backup privilege, never one the session happens
+	// to hold enabled ("Host-independent fixtures").
+	out, err := helperCommand(t, "backup-read", dir, sidSystem).CombinedOutput()
 	if err != nil {
-		t.Fatalf("fixture read of %s: %v", dir, err)
+		t.Fatalf("fixture read of %s in a child: %v\n%s", dir, err, out)
 	}
+	if !strings.Contains(string(out), "converged=true entries=1\n") {
+		t.Errorf("after one write the directory is not converged to one SYSTEM entry; the child read:\n%s", out)
+	}
+}
+
+// backupReadChild is the "backup-read" role: with SeBackupPrivilege enabled
+// in its own process token, it reads the directory args[0] with backup
+// semantics and prints whether it is converged for the user args[1] with
+// WithSystem, and how many entries it holds (0103-MADR W17).
+func backupReadChild(t *testing.T, args []string) {
+	if err := enableProcessPrivilege("SeBackupPrivilege"); err != nil {
+		t.Fatalf("enable SeBackupPrivilege: %v", err)
+	}
+	h, err := openNoFollow(args[0], readControl|fileReadAttributes)
+	if err != nil {
+		t.Fatalf("open %s: %v", args[0], err)
+	}
+	defer syscall.CloseHandle(h)
 	d, err := readDescriptor(h)
-	_ = syscall.CloseHandle(h)
 	if err != nil {
-		t.Fatalf("fixture read of %s: %v", dir, err)
+		t.Fatalf("read %s: %v", args[0], err)
 	}
-	if !converged(d, sidSystem, wanted(sidSystem, true, true)) {
-		t.Errorf("after one write the directory is not converged: %+v; SDDL %q", d, mustSDDL(t, dir))
-	}
-	if len(d.entries) != 1 {
-		t.Errorf("entries = %+v, want one SYSTEM entry", d.entries)
-	}
+	fmt.Printf("converged=%v entries=%d\n", converged(d, args[1], wanted(args[1], true, true)), len(d.entries))
 }
 
 // TestWithSystem_Forms (W19, EnsureDir's and SecureFile's legs): with

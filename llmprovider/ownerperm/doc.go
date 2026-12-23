@@ -3,7 +3,9 @@
 //
 // [EnsureDir] creates and secures a directory; [SecureFile] secures a file
 // the caller created and holds, before the first byte is written to it;
-// [CurrentUser] names the user. On Unix the private forms are modes 0o700
+// [Inspect] reads a path's owner and private form without writing;
+// [Repair] writes a chosen form to a path on every call, for a doctor's
+// fix; [CurrentUser] names the user. On Unix the private forms are modes 0o700
 // and 0o600, and an existing directory must be the user's own and not a
 // symbolic link. On Windows the user becomes the owner, and the DACL is
 // protected with one entry, full access for the user, inherited by what a

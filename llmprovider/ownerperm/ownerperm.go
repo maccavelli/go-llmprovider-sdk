@@ -11,7 +11,55 @@ import (
 const (
 	opEnsureDir  = "EnsureDir"
 	opSecureFile = "SecureFile"
+	opInspect    = "Inspect"
+	opRepair     = "Repair"
 )
+
+// Form is a private form: the one [Inspect] reports a path holds, or the
+// one [Repair] writes. A Form is a value, safe for concurrent use.
+type Form int
+
+// The forms. FormNone is the zero value: in [Info] it means the path holds
+// neither private form; in [Repair] it means "change the owner only".
+const (
+	// FormNone is no private form, or, for Repair, the owner only.
+	FormNone Form = iota
+	// FormDir is a directory's private form: on Unix mode 0o700; on
+	// Windows the user as owner and a protected DACL whose entries are
+	// inherited by what the directory holds.
+	FormDir
+	// FormFile is a file's private form: on Unix mode 0o600; on Windows the
+	// user as owner and a protected DACL whose entries are not inherited.
+	FormFile
+)
+
+// valid reports whether f is one of the three forms (0103-MADR X2).
+func (f Form) valid() bool {
+	return f == FormNone || f == FormDir || f == FormFile
+}
+
+// Info is what [Inspect] reads of one path, without following it. Owner
+// fields: on Windows OwnerSID is the owner's security identifier, empty
+// when the descriptor cannot be read, and OwnerName its DOMAIN\account,
+// empty when it does not resolve; UID is -1 and Mode is zero. On Unix UID
+// is the owner's uid, -1 when it cannot be read, Mode the Lstat mode, and
+// OwnerSID and OwnerName are empty. IsDir and Link describe the path itself:
+// Link is a symbolic link, or on Windows a junction or other reparse point.
+// Unreadable is true, on Windows only, when the descriptor cannot be read;
+// IsDir and Link are then read from the attributes and Private is
+// FormNone. Private is the form the path holds for the options of the
+// call, FormNone when it holds neither or is a link. An Info is a value,
+// safe for concurrent use while no goroutine changes it.
+type Info struct {
+	OwnerSID   string
+	OwnerName  string
+	UID        int
+	Mode       fs.FileMode
+	IsDir      bool
+	Link       bool
+	Unreadable bool
+	Private    Form
+}
 
 // ErrLink is the error inside a *fs.PathError when a path, or a component of
 // it where the call checks one, is a symbolic link, a junction or another
@@ -170,6 +218,73 @@ func SecureFile(f *os.File, opts ...Option) error {
 // process token cannot be read. It is safe for concurrent use.
 func CurrentUser() (User, error) {
 	return readCurrentUser()
+}
+
+// Inspect reads path's owner, kind and private form without following it
+// and without writing anything. A symbolic link, or on Windows a junction
+// or other reparse point, is described itself, never its target. Private
+// is FormDir for a directory in the directory form, FormFile for a regular
+// file in the file form, else FormNone, judged with opts as [EnsureDir] and
+// [SecureFile] judge it: on Windows a path holding SYSTEM's entry is in a
+// form only with [WithSystem]. On Windows, when the descriptor cannot be
+// read (access denied), Inspect returns an Info with Unreadable set and no
+// error. On Windows Inspect holds a handle to path for the length of the
+// call (see the package comment on renaming).
+//
+// Every error is a *fs.PathError with Op "Inspect" and path as Path: an
+// absent path matches fs.ErrNotExist; an empty path is fs.ErrInvalid. It
+// is safe for concurrent use.
+func Inspect(path string, opts ...Option) (Info, error) {
+	if path == "" {
+		return Info{UID: -1}, pathErr(opInspect, path, fs.ErrInvalid)
+	}
+	return inspectPath(path, collect(opts))
+}
+
+// Repair writes form to path, the caller's explicit repair: unlike
+// [EnsureDir] and [SecureFile] it writes on every call, even when path
+// already holds the form, so that on Windows what a directory holds
+// inherits its entries again. FormDir is for a directory and FormFile for
+// a regular file; FormNone is for either and changes the owner only.
+// Repair never follows a link, never changes a uid (no chown), and refuses
+// a link with ErrLink, a kind the form is not for with ErrWrongKind, and an
+// owner other than the user or, on Windows, BUILTIN\Administrators with a
+// *ForeignOwnerError; nothing is written to a path so refused.
+//
+// To repair a directory and the entries below it, call Repair on the
+// directory with FormDir first, then on each entry below it with FormNone or
+// FormFile. The directory's write gives every entry below it the
+// directory's inherited entries again, before each entry's own owner is
+// written. The reverse order can lock the user out: on Windows, writing the
+// owner of an entry that inherits an OWNER RIGHTS entry turns that entry
+// inherit-only, and the directory's later write no longer reaches it
+// (0103-MADR W8h, W8j).
+//
+// On Unix FormDir sets mode 0o700 and FormFile 0o600, through a handle to
+// path itself, opened without following a link, never by path. A directory
+// the owner cannot read is changed as [EnsureDir] changes it (macOS refuses
+// one with neither read nor search, mode 0o000, with EACCES). A file the
+// owner cannot read, such as mode 0o200 or 0o000, is changed on Linux
+// through an O_PATH handle, and refused with EACCES on macOS and other Unix
+// systems, its mode unchanged. FormNone changes nothing on Unix, after the
+// same checks. On Windows FormDir and FormFile write the user as owner and
+// the protected DACL of the form, and FormNone writes the owner alone, which
+// may leave an inherited OWNER RIGHTS entry inherit-only (hence the order
+// above). Taking a path over from BUILTIN\Administrators needs, as in
+// EnsureDir, no link among the components of its absolute path, and, for a
+// file, one hard link (ErrLink otherwise). Repair enables no privilege: a
+// write the token's rights do not allow is an access-denied error.
+//
+// Every error is a *fs.PathError with Op "Repair" and path as Path, the
+// operating system's error, ErrLink, ErrWrongKind or a *ForeignOwnerError
+// inside; an empty path, or a form other than FormNone, FormDir and
+// FormFile, is fs.ErrInvalid, before any call. It is safe for concurrent
+// use.
+func Repair(path string, form Form, opts ...Option) error {
+	if path == "" || !form.valid() {
+		return pathErr(opRepair, path, fs.ErrInvalid)
+	}
+	return repairPath(path, form, collect(opts))
 }
 
 // mkdirAll is os.MkdirAll(dir, perm) for EnsureDir: a failure creating dir

@@ -342,9 +342,10 @@ variable of its own, never one for a person to set: `SDK_TEST_0081_STORE`
 and `SDK_TEST_0081_SIGNAL` (`wizard/save_at_end_0081_test.go`),
 `WIZARD_TEST_PTY_CHILD_0087` and `WIZARD_TEST_PTY_DIR_0087`
 (`wizard/late_lf_0087_windows_test.go`, Windows only),
-`LLMPROVIDER_TEST_PROXY_CHILD` (`llmprovider/providers/proxy_test.go`) and
+`LLMPROVIDER_TEST_PROXY_CHILD` (`llmprovider/providers/proxy_test.go`),
 `LLMPROVIDER_TEST_CLAUDE_KEY_HELPER`
-(`llmprovider/providers/claude/reauth_test.go`). Each child part runs only
+(`llmprovider/providers/claude/reauth_test.go`) and `OWNERPERM_TEST_CHILD_0103`
+(`llmprovider/ownerperm/child_test.go`). Each child part runs only
 when its parent launched it, which the parent proves by a marker file it
 writes in its own temporary directory, so a value left set in a shell is
 ignored and the test runs as the parent (0090-MADR T13).

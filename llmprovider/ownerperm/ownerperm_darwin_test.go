@@ -44,3 +44,20 @@ func TestEnsureDir_ModeClassesDarwin(t *testing.T) {
 		t.Errorf("a refused 0o000 directory became %v", got)
 	}
 }
+
+// TestRepair_DirModeClassesDarwin (U8b): Repair(FormDir) changes a
+// directory as EnsureDir does on macOS: 0o755, 0o700 and 0o500 through
+// O_RDONLY, 0o300 and 0o100 through O_SEARCH, and 0o000 is refused with
+// EACCES, unchanged (0103-MADR D8, D9).
+func TestRepair_DirModeClassesDarwin(t *testing.T) {
+	repairModeClasses(t, FormDir, 0o700, []fs.FileMode{0o755, 0o700, 0o500, 0o300, 0o100}, []fs.FileMode{0o000})
+}
+
+// TestRepair_FileModeClassesDarwin (U8c, U8e): Repair(FormFile) sets 0o600
+// on a file the owner can read, through an O_RDONLY handle and fchmod, and
+// refuses a file the owner cannot read (0o200, 0o100, 0o000) with EACCES,
+// its mode unchanged: macOS has no handle that can change it (0103-MADR
+// D9).
+func TestRepair_FileModeClassesDarwin(t *testing.T) {
+	repairModeClasses(t, FormFile, 0o600, []fs.FileMode{0o644, 0o604, 0o600, 0o400}, []fs.FileMode{0o200, 0o100, 0o000})
+}

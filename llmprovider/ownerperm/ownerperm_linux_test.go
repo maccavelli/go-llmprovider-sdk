@@ -32,3 +32,17 @@ func TestEnsureDir_ModeClassesLinux(t *testing.T) {
 		}
 	}
 }
+
+// TestRepair_DirModeClassesLinux (U8b): Repair(FormDir) changes every
+// owner mode class to 0o700 as EnsureDir does on Linux (0103-MADR D8, D9).
+func TestRepair_DirModeClassesLinux(t *testing.T) {
+	repairModeClasses(t, FormDir, 0o700, []fs.FileMode{0o755, 0o700, 0o500, 0o300, 0o100, 0o000}, nil)
+}
+
+// TestRepair_FileModeClassesLinux (U8c, U8d): Repair(FormFile) sets 0o600
+// on every owner mode class: a file the owner can read through an O_RDONLY
+// handle and fchmod, one it cannot (0o200, 0o100, 0o000) through O_PATH and
+// /proc/self/fd/<n> (0103-MADR D9).
+func TestRepair_FileModeClassesLinux(t *testing.T) {
+	repairModeClasses(t, FormFile, 0o600, []fs.FileMode{0o644, 0o604, 0o600, 0o400, 0o200, 0o100, 0o000}, nil)
+}

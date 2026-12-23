@@ -32,11 +32,17 @@ var beforeMkdir, beforeFirstOpen func(dir string)
 
 // target is one call's path and what it may do there.
 type target struct {
-	op   string
-	path string
-	dir  bool
-	held *fileID // SecureFile: the identity of the file the caller holds
+	op      string
+	path    string
+	dir     bool
+	anyKind bool    // Repair(FormNone): a directory or a file
+	walk    bool    // EnsureDir, Repair: walk the path before a takeover (0103-MADR D6)
+	held    *fileID // SecureFile: the identity of the file the caller holds
 }
+
+// inspectHeld, when set, runs in Inspect while its handle is open; a seam
+// for tests (0103-MADR W7d).
+var inspectHeld func(path string)
 
 // fileID is a file's identity: its volume and its index there.
 type fileID struct {
@@ -78,7 +84,7 @@ func makeDirPrivate(dir string, o options) error {
 	// os.MkdirAll's nil does not show that this call made the leaf: it
 	// returns nil for a directory that exists, reached through any parent
 	// link. So the leaf is checked as an existing one (0103-MADR D6, W4i).
-	return secure(target{op: opEnsureDir, path: dir, dir: true}, o)
+	return secure(target{op: opEnsureDir, path: dir, dir: true, walk: true}, o)
 }
 
 func makeFilePrivate(f *os.File, o options) error {
@@ -148,6 +154,155 @@ func secure(t target, o options) (err error) {
 	return t.write(h2, user, d2.owner != user, want)
 }
 
+// inspectPath reads path's attributes and descriptor through one handle,
+// opened without following a reparse point and asking no data access, and
+// writes nothing (0103-MADR W7a to W7d). When READ_CONTROL is refused, the
+// Info is Unreadable and its kind comes from the parent's listing of path,
+// which needs no right on path itself (W7b).
+func inspectPath(path string, o options) (info Info, err error) {
+	info = Info{UID: -1}
+	user, err := tokenUserSID()
+	if err != nil {
+		return info, pathErr(opInspect, path, err)
+	}
+	h, err := openNoFollow(path, readControl|fileReadAttributes)
+	if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
+		attrs, lerr := listedAttributes(path)
+		if lerr != nil {
+			return info, pathErr(opInspect, path, err)
+		}
+		info.IsDir = attrs&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
+		info.Link = attrs&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
+		info.Unreadable = true
+		return info, nil
+	}
+	if err != nil {
+		return info, pathErr(opInspect, path, err)
+	}
+	t := target{op: opInspect, path: path}
+	defer func() { err = t.closed(h, err) }()
+	var fi syscall.ByHandleFileInformation
+	if err := syscall.GetFileInformationByHandle(h, &fi); err != nil {
+		return info, pathErr(opInspect, path, err)
+	}
+	info.IsDir = fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
+	info.Link = fi.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
+	if inspectHeld != nil {
+		inspectHeld(path)
+	}
+	d, err := readDescriptor(h)
+	if err != nil {
+		return info, pathErr(opInspect, path, err)
+	}
+	info.OwnerSID = d.owner
+	if d.owner != "" {
+		info.OwnerName = accountName(d.owner)
+	}
+	switch {
+	case info.Link:
+	case info.IsDir && converged(d, user, wanted(user, o.system, true)):
+		info.Private = FormDir
+	case !info.IsDir && converged(d, user, wanted(user, o.system, false)):
+		info.Private = FormFile
+	}
+	return info, nil
+}
+
+// listedAttributes is path's attributes as its parent directory lists them
+// (FindFirstFileW): a reparse point is described, not followed, and no
+// right on path itself is needed (0103-MADR W7b).
+func listedAttributes(path string) (uint32, error) {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	var fd syscall.Win32finddata
+	h, err := syscall.FindFirstFile(p, &fd)
+	if err != nil {
+		return 0, err
+	}
+	return fd.FileAttributes, syscall.FindClose(h)
+}
+
+// repairPath writes form to path on every call, a converged path included
+// (0103-MADR D2, W8i): the leaf is opened without following it, checked
+// for a link, the form's kind and the owner rule (a takeover from
+// Administrators walks the path and refuses a hard-linked file, D6, W4c,
+// W4h), opened again for the write, checked against the first handle's
+// identity, and written through that second handle. FormNone writes the
+// owner alone (W8h); FormDir and FormFile the owner, when it is not the
+// user, and the form's protected DACL.
+func repairPath(path string, form Form, o options) (err error) {
+	t := target{op: opRepair, path: path, dir: form == FormDir, anyKind: form == FormNone, walk: true}
+	user, err := tokenUserSID()
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	h1, err := openNoFollow(path, readControl|fileReadAttributes)
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	defer func() { err = t.closed(h1, err) }()
+	fi1, err := t.check(h1, nil)
+	if err != nil {
+		return err
+	}
+	d1, err := readDescriptor(h1)
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	if err := t.ownerRule(d1.owner, user, fi1); err != nil {
+		return err
+	}
+	if beforeWrite != nil {
+		beforeWrite(path)
+	}
+	access := uint32(readControl | fileReadAttributes)
+	if form == FormNone || d1.owner != user {
+		access |= writeOwner
+	}
+	if form != FormNone {
+		access |= writeDAC
+	}
+	h2, err := openNoFollow(path, access)
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	defer func() { err = t.closed(h2, err) }()
+	first := idOf(fi1)
+	fi2, err := t.check(h2, &first)
+	if err != nil {
+		return err
+	}
+	d2, err := readDescriptor(h2)
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	if d2.owner != d1.owner {
+		if err := t.ownerRule(d2.owner, user, fi2); err != nil {
+			return err
+		}
+	}
+	if form == FormNone {
+		return t.writeOwner(h2, user)
+	}
+	isDir := fi2.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0
+	return t.write(h2, user, d2.owner != user, wanted(user, o.system, isDir))
+}
+
+// writeOwner sets the user as owner through h, and nothing else
+// (0103-MADR W8h).
+func (t target) writeOwner(h syscall.Handle, user string) error {
+	owner, err := syscall.StringToSid(user)
+	if err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	if err := setSecurity(h, seFileObject, ownerSecurityInformation, owner, nil, nil, nil); err != nil {
+		return pathErr(t.op, t.path, err)
+	}
+	return nil
+}
+
 // closed closes h and returns err, or, when err is nil, the close's error
 // wrapped by pathErr, so a returned error is the *fs.PathError itself, never
 // one inside an errors.Join (0103-MADR X1c).
@@ -169,7 +324,7 @@ func (t target) check(h syscall.Handle, first *fileID) (*syscall.ByHandleFileInf
 	switch {
 	case fi.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0:
 		return nil, pathErr(t.op, t.path, ErrLink)
-	case isDir != t.dir:
+	case !t.anyKind && isDir != t.dir:
 		return nil, pathErr(t.op, t.path, ErrWrongKind)
 	case t.held != nil && idOf(&fi) != *t.held:
 		return nil, pathErr(t.op, t.path, ErrWrongKind)
@@ -180,22 +335,23 @@ func (t target) check(h syscall.Handle, first *fileID) (*syscall.ByHandleFileInf
 }
 
 // ownerRule allows the user and BUILTIN\Administrators as owners. Taking
-// over from Administrators needs, for a directory, no link in its path,
-// whether or not this call created it (0103-MADR D6, W4c, W4i), and, for a
-// file, one hard link (W4f). Any other owner is a *ForeignOwnerError (W3c,
-// W12d).
+// over from Administrators needs, for a file, one hard link (0103-MADR W4f,
+// W4h), and, for EnsureDir and Repair, no link in the path, whether or not
+// this call created the leaf (D6, W4c, W4i); SecureFile does not walk
+// (W4e). Any other owner is a *ForeignOwnerError (W3c, W12d, W8d).
 func (t target) ownerRule(owner, user string, fi *syscall.ByHandleFileInformation) error {
-	switch {
-	case owner == user:
+	switch owner {
+	case user:
 		return nil
-	case owner == sidAdministrators && t.dir:
-		return walkNoLink(t.op, t.path)
-	case owner == sidAdministrators:
-		if fi.NumberOfLinks > 1 {
+	case sidAdministrators:
+		if fi.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY == 0 && fi.NumberOfLinks > 1 {
 			return pathErr(t.op, t.path, ErrLink)
 		}
+		if t.walk {
+			return walkNoLink(t.op, t.path)
+		}
 		return nil
-	case owner == "":
+	case "":
 		return pathErr(t.op, t.path, &ForeignOwnerError{Owner: User{UID: -1}})
 	default:
 		return pathErr(t.op, t.path, &ForeignOwnerError{Owner: User{SID: owner, Name: accountName(owner), UID: -1}})

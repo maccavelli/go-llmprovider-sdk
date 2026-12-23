@@ -185,13 +185,15 @@ func TestEnsureDir_UnderAFile(t *testing.T) {
 	}
 }
 
-// countChmods counts the package's chmod calls until the test ends.
+// countChmods counts the package's directory chmod calls, EnsureDir's and
+// Repair's, until the test ends.
 func countChmods(t *testing.T) *int {
 	t.Helper()
 	n := new(int)
-	orig := chmod
+	orig, origDir := chmod, chmodDir
 	chmod = func(name string, m fs.FileMode) error { *n++; return orig(name, m) }
-	t.Cleanup(func() { chmod = orig })
+	chmodDir = func(name string, want fs.FileInfo, m fs.FileMode) error { *n++; return origDir(name, want, m) }
+	t.Cleanup(func() { chmod, chmodDir = orig, origDir })
 	return n
 }
 
@@ -296,6 +298,14 @@ func TestWithSystem_Unix(t *testing.T) {
 		}
 		if d, fm := mode(t, dir), mode(t, f.Name()); d != 0o700 || fm != 0o600 {
 			t.Errorf("options %d: modes %v, %v, want 0700, 0600", len(opts), d, fm)
+		}
+		di, derr := Inspect(dir, opts...)
+		fi, ferr := Inspect(f.Name(), opts...)
+		if derr != nil || ferr != nil || di.Private != FormDir || fi.Private != FormFile {
+			t.Errorf("options %d: Inspect %+v (%v), %+v (%v); want FormDir, FormFile", len(opts), di, derr, fi, ferr)
+		}
+		if err := Repair(dir, FormDir, opts...); err != nil {
+			t.Errorf("options %d: Repair: %v", len(opts), err)
 		}
 	}
 }

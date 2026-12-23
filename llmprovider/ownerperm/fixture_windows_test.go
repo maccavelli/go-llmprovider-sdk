@@ -288,20 +288,26 @@ func elevated(t testing.TB, adminsOwner bool, fn func()) {
 	if err := call(tpAdjustTokenPrivileges, uintptr(th), 1, 0, 0, 0, 0); err != nil {
 		t.Fatalf("elevated: disable every privilege: %v", err)
 	}
+	// The default owner is set explicitly either way, so no step takes the
+	// host's: Administrators on CI's runner, the user in the laptops'
+	// sessions (0103-MADR C8, A1, "Host-independent fixtures").
+	owner, why := processUser(t), "A1: default owner the user"
 	if adminsOwner {
-		if err := setTokenOwner(th, mustSID(t, sidAdministrators)); err != nil {
-			t.Fatalf("A1: default owner Administrators: %v", err)
-		}
-		if o, err := tokenOwnerSID(th); err != nil || o != sidAdministrators {
-			t.Fatalf("A1: the thread's default owner is %s (%v), not Administrators", o, err)
-		}
+		owner, why = sidAdministrators, "A1: default owner Administrators"
+	}
+	if err := setTokenOwner(th, mustSID(t, owner)); err != nil {
+		t.Fatalf("%s: %v", why, err)
+	}
+	if o, err := tokenOwnerSID(th); err != nil || o != owner {
+		t.Fatalf("%s: the thread's default owner is %s (%v), not %s", why, o, err, owner)
 	}
 	requireNoPrivilege(t, "before")
 	fn()
 	requireNoPrivilege(t, "after")
 }
 
-// asElevated is an elevated step whose default owner is the user.
+// asElevated is an elevated step whose default owner is the user, set
+// explicitly: what fn creates is owned by the user on every host.
 func asElevated(t testing.TB, fn func()) { t.Helper(); elevated(t, false, fn) }
 
 // asAdmins is an elevated step whose default owner is Administrators: what
@@ -493,6 +499,155 @@ func assertForm(t testing.TB, path string, dir, system bool) {
 	}
 	if len(seen) != len(want) {
 		t.Errorf("%s: SDDL %q, want exactly the entries for %v", path, got, want)
+	}
+}
+
+// inheritsFullAccess reports whether sddl's DACL holds an inherited
+// full-access entry for sid, comparing each entry's trustee as a SID, so an
+// alias Windows writes (LA for the built-in Administrator) matches
+// (0103-MADR W3e, "Host-independent fixtures").
+func inheritsFullAccess(t testing.TB, sddl, sid string) bool {
+	t.Helper()
+	_, dacl, ok := strings.Cut(sddl, "D:")
+	if !ok {
+		return false
+	}
+	_, aces, _ := strings.Cut(dacl, "(")
+	for ace := range strings.SplitSeq(strings.TrimSuffix(aces, ")"), ")(") {
+		f := strings.Split(ace, ";")
+		if len(f) >= 6 && f[0] == "A" && strings.Contains(f[1], "ID") && (f[2] == "FA" || f[2] == "0x1f01ff") &&
+			sidOf(t, f[5]) == sid {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	tpLookupPrivilegeValueW = modadvapi32.NewProc("LookupPrivilegeValueW")
+	tpSetFileSecurityW      = modadvapi32.NewProc("SetFileSecurityW")
+)
+
+// enableProcessPrivilege enables name in the process token, for a child
+// process's fixture only (0103-MADR A3's note: a child enables the
+// privilege it needs itself).
+func enableProcessPrivilege(name string) error {
+	cur, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return err
+	}
+	var tok syscall.Token
+	if err := syscall.OpenProcessToken(cur, syscall.TOKEN_ADJUST_PRIVILEGES|syscall.TOKEN_QUERY, &tok); err != nil {
+		return err
+	}
+	defer tok.Close()
+	p, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return err
+	}
+	var tp struct {
+		Count      uint32
+		LUID       [8]byte
+		Attributes uint32
+	}
+	if err := call(tpLookupPrivilegeValueW, 0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&tp.LUID[0]))); err != nil {
+		return fmt.Errorf("LookupPrivilegeValue %s: %w", name, err)
+	}
+	tp.Count, tp.Attributes = 1, sePrivilegeEnabled
+	r1, _, e1 := syscall.SyscallN(tpAdjustTokenPrivileges.Addr(), uintptr(tok), 0, uintptr(unsafe.Pointer(&tp)), 0, 0, 0)
+	if r1 == 0 {
+		return fmt.Errorf("AdjustTokenPrivileges %s: %w", name, e1)
+	}
+	if e1 == 1300 { // ERROR_NOT_ALL_ASSIGNED: the token does not hold it
+		return fmt.Errorf("AdjustTokenPrivileges %s: %w", name, e1)
+	}
+	return nil
+}
+
+// setProcessOwner sets the process token's default owner, returning the
+// one it replaced (P0.12's setup).
+func setProcessOwner(t testing.TB, sid string) string {
+	t.Helper()
+	cur, err := syscall.GetCurrentProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tok syscall.Token
+	if err := syscall.OpenProcessToken(cur, syscall.TOKEN_ADJUST_DEFAULT|syscall.TOKEN_QUERY, &tok); err != nil {
+		t.Fatalf("open the process token: %v", err)
+	}
+	defer tok.Close()
+	old, err := tokenOwnerSID(tok)
+	if err != nil {
+		t.Fatalf("read the process default owner: %v", err)
+	}
+	if err := setTokenOwner(tok, mustSID(t, sid)); err != nil {
+		t.Fatalf("set the process default owner to %s: %v", sid, err)
+	}
+	return old
+}
+
+// disableProcessPrivileges disables every privilege of the process token,
+// as CI's runner holds them, and returns what restores them; for the moment
+// a child is started, which copies the token (0103-MADR W21).
+func disableProcessPrivileges(t testing.TB) (restore func()) {
+	t.Helper()
+	cur, err := syscall.GetCurrentProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tok syscall.Token
+	if err := syscall.OpenProcessToken(cur, syscall.TOKEN_ADJUST_PRIVILEGES|syscall.TOKEN_QUERY, &tok); err != nil {
+		t.Fatalf("open the process token: %v", err)
+	}
+	prev := make([]byte, 4096)
+	var n uint32
+	if err := call(tpAdjustTokenPrivileges, uintptr(tok), 1, 0, uintptr(len(prev)), uintptr(unsafe.Pointer(&prev[0])),
+		uintptr(unsafe.Pointer(&n))); err != nil {
+		tok.Close()
+		t.Fatalf("disable the process token's privileges: %v", err)
+	}
+	return func() {
+		if err := call(tpAdjustTokenPrivileges, uintptr(tok), 0, uintptr(unsafe.Pointer(&prev[0])), 0, 0, 0); err != nil {
+			t.Errorf("restore the process token's privileges: %v", err)
+		}
+		tok.Close()
+	}
+}
+
+// processOwner is the process token's default owner.
+func processOwner(t testing.TB) string {
+	t.Helper()
+	tok, err := syscall.OpenCurrentProcessToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tok.Close()
+	o, err := tokenOwnerSID(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+// setDACLNoPropagation writes sddl's protected DACL to path alone, with
+// SetFileSecurityW, which does not pass inheritable entries on to existing
+// children: a fixture that leaves a child holding entries its directory no
+// longer gives (0103-MADR W8i).
+func setDACLNoPropagation(t testing.TB, path, sddl string) {
+	t.Helper()
+	var sd *securityDescriptor
+	if err := convertStringSecurityDescriptorToSecurityDescriptor(sddl, sddlRevision1, &sd, nil); err != nil {
+		t.Fatalf("parse %q: %v", sddl, err)
+	}
+	defer localFree(uintptr(unsafe.Pointer(sd)))
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call(tpSetFileSecurityW, uintptr(unsafe.Pointer(p)), daclSecurityInformation|protectedDACLSecurityInformation,
+		uintptr(unsafe.Pointer(sd))); err != nil {
+		t.Fatalf("SetFileSecurityW %s on %s: %v", sddl, path, err)
 	}
 }
 
