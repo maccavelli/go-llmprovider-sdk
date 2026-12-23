@@ -14,7 +14,7 @@ import (
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/filelock"
-	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/ownerperm"
+	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/ownerperm"
 )
 
 // maxTokenFileBytes bounds a session file on Load (0016-MADR D3).
@@ -39,13 +39,30 @@ type FileTokenStore struct {
 	wait time.Duration
 }
 
-// NewFileTokenStore creates the token directory when needed, private to the
-// current user: mode 0700 on Unix; on Windows a protected DACL whose one
-// entry, the user's, the directory's files inherit (0010-MADR D10). On Unix
-// an existing directory must be the user's and not a symlink, and loses any
-// group or other write bit (0021-MADR T15). An empty dir is a plain error,
-// and a directory it cannot make gives an error wrapping the filesystem's
-// *fs.PathError.
+// NewFileTokenStore creates the token directory when needed and makes it
+// private to the current user with [ownerperm.EnsureDir], passing no option
+// (0103-MADR D5): mode 0700 on Unix, every group and other bit removed and
+// an owner bit restored; on Windows the user as owner and a protected DACL
+// whose one entry, the user's, the directory's files inherit. A directory
+// already private is not written. The directory itself is never followed if
+// it is a link, and one another account owns is refused; on Windows one
+// owned by Administrators is taken over only when no component of its path
+// is a link.
+//
+// An empty dir is a plain error. Any other refusal is a "FileTokenStore
+// mkdir:" error wrapping ownerperm's *fs.PathError, whose kind errors.Is and
+// errors.As reach: [ownerperm.ErrLink] for a link, or for a linked parent of
+// an Administrators-owned directory; [ownerperm.ErrWrongKind] for a file; a
+// *[ownerperm.ForeignOwnerError] for another account's directory; and the
+// operating system's error, such as one matching fs.ErrPermission, or a
+// chmod refused on a read-only volume. A directory under a file gives an
+// error wrapping the filesystem's *fs.PathError.
+//
+// Upgrading from v1.35.2 (0103-MADR D7): a token directory with group or
+// other bits becomes 0700; on Windows, a linked token directory, or one
+// another account owns, is refused where it was followed or taken over
+// before (point the store at the link's target, or take ownership with
+// takeown); every process sharing one directory should be upgraded together.
 func NewFileTokenStore(dir string) (*FileTokenStore, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("FileTokenStore: empty dir")
@@ -140,13 +157,15 @@ func readBounded(path string, limit int64) (data []byte, err error) {
 // tokenStoreBeforeWrite and tokenStoreRename are seams for tests: the first
 // observes the temp file before its first byte, the second plants a rename
 // failure. tokenStoreMkdir and tokenStoreRestrict keep the directory and each
-// temp file private to the current user: mode 0o700 and 0o600 on Unix, a
-// protected DACL on Windows (0010-MADR D10); tests observe them.
+// temp file or .oslock private to the current user through
+// llmprovider/ownerperm's EnsureDir and SecureFile, with no option: mode
+// 0o700 and 0o600 on Unix, the user as owner and a protected DACL on
+// Windows (0103-MADR D5); tests observe them.
 var (
 	tokenStoreBeforeWrite = func(string) {}
 	tokenStoreRename      = renameInDir
-	tokenStoreMkdir       = ownerperm.MkdirAll
-	tokenStoreRestrict    = ownerperm.File
+	tokenStoreMkdir       = func(dir string) error { return ownerperm.EnsureDir(dir) }
+	tokenStoreRestrict    = func(f *os.File) error { return ownerperm.SecureFile(f) }
 )
 
 // renameInDir renames oldPath to newPath, both in one directory, through an
@@ -164,9 +183,9 @@ func renameInDir(oldPath, newPath string) error {
 }
 
 // Save durably replaces a provider session file: a temp file in the store
-// directory, restricted to the current user before any byte is written (mode
-// 0600 on Unix, a protected DACL on Windows; 0010-MADR D10), then write,
-// fsync, close,
+// directory, made private to the current user with [ownerperm.SecureFile]
+// before any byte is written (mode 0600 on Unix; on Windows the user as
+// owner and a protected DACL; 0103-MADR D5), then write, fsync, close,
 // rename, and an fsync of the directory where the platform allows it
 // (0016-MADR D3). On any failure the previous file is intact and the temp
 // file is removed.
@@ -275,6 +294,18 @@ func (fs *FileTokenStore) Delete(ctx context.Context, provider llmprovider.Provi
 // error matching both ErrProviderUnavailable and ctx's error; ended during
 // the pause between attempts, ctx's error alone, which does not match
 // ErrProviderUnavailable. The returned func releases the lock.
+//
+// Before locking, the .oslock is made private with [ownerperm.SecureFile]
+// (0103-MADR D5, T17, T28, T31). A refusal is an error matching
+// ErrProviderUnavailable that wraps ownerperm's *fs.PathError: a
+// *[ownerperm.ForeignOwnerError] for a file another account owns,
+// [ownerperm.ErrLink] for a symbolic link, or for a hard-linked file owned
+// by Administrators on Windows. Retrying does not help until the file is
+// removed: it holds no state and is created again. Accepted risk
+// (0103-MADR W4g): the .oslock is opened without exclusive create in Dir,
+// which only NewFileTokenStore checked; a Dir replaced with a junction after
+// that check could lead an elevated call to take over an existing
+// Administrators-owned file there.
 func (fs *FileTokenStore) LockRefresh(ctx context.Context, provider llmprovider.ProviderID) (unlock func(), err error) {
 	if err := validateProviderID(provider); err != nil {
 		return nil, err

@@ -44,7 +44,7 @@ tool that holds a rule, where one does. For how the code is laid out, read
   | Package | Holds | May import |
   | :--- | :--- | :--- |
   | `llmprovider` | the contract: `Provider`, `Request`, `Response`, `Item`, `Tool`, `Capabilities`, `Event`, `Usage`, typed identifiers, options, errors and their classification, `Registry`, `Descriptor`, retry middleware, `TokenSource` and `Token`, `StaticToken` and `CommandToken` | the standard library, `internal/redact`, `internal/transport`, `internal/nilsource`, `internal/toolschema`, `internal/limitmemo` |
-  | `llmprovider/auth` | OAuth sessions and flows, `TokenStore`, `FileTokenStore`, `VendorCLISession` | `llmprovider`, `internal/transport`, `internal/redact`, `internal/recorderr`, `internal/kiloendpoint`, `internal/ownerperm`, `internal/filelock` |
+  | `llmprovider/auth` | OAuth sessions and flows, `TokenStore`, `FileTokenStore`, `VendorCLISession` | `llmprovider`, `internal/transport`, `internal/redact`, `internal/recorderr`, `internal/kiloendpoint`, `llmprovider/ownerperm`, `internal/filelock` |
   | `llmprovider/catalog` | static catalogs, model metadata, a model's limits and their evidence (`Limits`), ranking, search, labels, profiles, the curated `Catalog` and its menu, raw listings, `Cache` | `llmprovider`, `auth`, `internal/transport`, `internal/kiloendpoint`, `internal/listlimit`, `internal/chatgpt`, `internal/cacheref`, `internal/nilsource`, `internal/compatid`, `internal/compatdialect`, `internal/opencoderoute`, `internal/limitmemo`, `internal/retired` |
   | `internal/kiloendpoint` | Kilo's endpoints, derived from a credential, and whether one has an organization; in the module's own `internal`, not `llmprovider`'s, so that `internal/signinflow` may import it (0080 D4) | the standard library |
   | `llmprovider/internal/cacheref` | `catalog.WithCache`'s value, for `catalog` and the providers | `internal/transport`, `internal/wire`, `internal/wire/messages`, `internal/limitmemo` |
@@ -60,7 +60,6 @@ tool that holds a rule, where one does. For how the code is laid out, read
   | `llmprovider/internal/catalogtool` | the maintainer tool's proposals for the static lists | `llmprovider`, `catalog`, `internal/retired` |
   | `llmprovider/internal/cmd/catalogs` | the maintainer tool's command, run with `go run` | `llmprovider`, `catalog`, `internal/catalogtool`, `internal/transport` |
   | `llmprovider/internal/cmd/sdkaudit` | the API audit's command, run with `go run` (0048) | the standard library |
-  | `llmprovider/internal/ownerperm` | a directory and its files private to the current user: modes on Unix, a protected DACL on Windows through generated `syscall` bindings | the standard library |
   | `llmprovider/ownerperm` | public and stable (0103-MADR X7): a directory and the files in it private to the current user, strictly, for callers outside the module: `EnsureDir`, `SecureFile`, `CurrentUser`; modes on Unix, an owner and a protected DACL on Windows, read and written through handles, by generated `syscall` bindings | the standard library |
   | `llmprovider/internal/filelock` | an exclusive OS lock on an open file: `flock` on Unix, `LockFileEx` on Windows through generated `syscall` bindings | the standard library |
   | `llmprovider/providers/<id>` | one provider or gateway family: `New`, its options, its `Descriptor` | `llmprovider`, `auth`, `catalog`, internal packages |
@@ -361,7 +360,12 @@ tool that holds a rule, where one does. For how the code is laid out, read
 - **R45. The request on the wire does not change** unless a record changes it.
   G-wire's goldens prove it for the recorded scenarios. (0015 D12)
 - **R46. A moved or ported test keeps its meaning.** Its call syntax may change;
-  what it asserts may not. (0015 D12)
+  what it asserts may not. (0015 D12) *(2026-12-23: one recorded exception:
+  `TestMkdirAll_TightensExisting`, which asserted that a `0o777` token
+  directory becomes `0o755`, is retired, not ported, when the token store
+  moves onto `llmprovider/ownerperm`, by
+  [0103-MADR](../decisions/0103-MADR-export-the-owner-permission-package.md)
+  D5; its U10 asserts the new outcome, `0o700`.)*
 - **R47. Coverage does not fall.** No package drops below its baseline at the
   end of 0002-PLAN Phase 7, and a new package holds at least 80 %. Each
   package is measured by its own tests, except a test-support package: one

@@ -8,7 +8,7 @@
 //
 // It uses only the standard library (0015-MADR D2). The Windows calls are
 // declared in syscall_windows.go and generated into zsyscall_windows.go by
-// mkwinsyscall, as in internal/ownerperm. -systemdll=false keeps the output on
+// mkwinsyscall, as in llmprovider/ownerperm. -systemdll=false keeps the output on
 // syscall alone: kernel32.dll is a DLL Go itself uses, so syscall loads it
 // from System32 only. The generator runs at development time, on any host,
 // and is not a module requirement.

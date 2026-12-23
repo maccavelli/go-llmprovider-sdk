@@ -230,7 +230,7 @@ class GateSelfTest(unittest.TestCase):
         self.assertFails("dep-check", "llmprovider depends on golang.org/x/term")
 
     def _generate_file(self) -> tuple[Path, str]:
-        doc = self.tree / "llmprovider/internal/ownerperm/doc.go"
+        doc = self.tree / "llmprovider/ownerperm/doc.go"
         line = GENERATE_LINE.search(doc.read_text(encoding="utf-8"))
         self.assertIsNotNone(line, "no //go:generate line in ownerperm/doc.go")
         return doc, line.group(0)
@@ -239,7 +239,7 @@ class GateSelfTest(unittest.TestCase):
         """A hand-edited file behind a -output=X directive."""
         doc, line = self._generate_file()
         replace_once(doc, line, line.replace("-output zsyscall_windows.go", "-output=zsyscall_windows.go"))
-        with (self.tree / "llmprovider/internal/ownerperm/zsyscall_windows.go").open("a") as f:
+        with (self.tree / "llmprovider/ownerperm/zsyscall_windows.go").open("a") as f:
             f.write("\n// planted hand edit\n")
         self.assertFails("generate-check", "differs from what its //go:generate line produces")
 
@@ -260,7 +260,7 @@ class GateSelfTest(unittest.TestCase):
                 if bare != line:
                     replace_once(path, line, bare)
                     stripped.append(rel)
-        for want in ("llmprovider/internal/ownerperm/doc.go", "llmprovider/internal/filelock/doc.go",
+        for want in ("llmprovider/ownerperm/doc.go", "llmprovider/internal/filelock/doc.go",
                      "authcontract/doc.go"):
             self.assertIn(want, stripped, f"no //go:generate line with -output in {want}")
         self.assertFails("generate-check", "0 generated files")
