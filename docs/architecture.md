@@ -1047,6 +1047,13 @@ for a session, from the store.
   file per provider:
   - it writes through a temp file, with `fsync`, rename and a directory
     `fsync`;
+  - it keeps its directory and files private to the user through the public
+    `llmprovider/ownerperm`, the module's one implementation of that rule:
+    `EnsureDir` for the directory at `NewFileTokenStore`, `SecureFile` for
+    each file and for `<provider>.oslock`. On Unix an existing directory
+    that is not `0700` is made so; on Windows a directory or lock file that
+    is a reparse point, or that another account owns, is refused
+    (0103-MADR D5, D7);
   - it refuses a session file over 64 KiB, and replaces a client record file
     over it as corrupt (0082-MADR fifth amendment, R-14), as it does one
     naming a client id that is not printable text (0095-MADR FU10);

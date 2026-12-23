@@ -55,8 +55,9 @@ type FileTokenStore struct {
 // an Administrators-owned directory; [ownerperm.ErrWrongKind] for a file; a
 // *[ownerperm.ForeignOwnerError] for another account's directory; and the
 // operating system's error, such as one matching fs.ErrPermission, or a
-// chmod refused on a read-only volume. A directory under a file gives an
-// error wrapping the filesystem's *fs.PathError.
+// chmod refused on a read-only volume. A directory under a file gives, on
+// Unix, ownerperm's own error wrapping ENOTDIR, and on Windows an error
+// wrapping the filesystem's *fs.PathError.
 //
 // Upgrading from v1.35.2 (0103-MADR D7): a token directory with group or
 // other bits becomes 0700; on Windows, a linked token directory, or one

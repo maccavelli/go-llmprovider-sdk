@@ -19,6 +19,63 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Added
+
+- `llmprovider/ownerperm`, a public package that keeps a directory and the
+  files in it private to the user running the process, on Unix and Windows;
+  `auth.FileTokenStore` uses it. It exports `EnsureDir`, `SecureFile`,
+  `Inspect` and `Info`, `Repair` and `Form` with `FormNone`, `FormFile` and
+  `FormDir`, `CurrentUser` and `User`, `ForeignOwnerError`, `ErrLink`,
+  `ErrWrongKind`, and `Option` with `WithSystem`, as
+  [0103-MADR](docs/decisions/0103-MADR-export-the-owner-permission-package.md)
+  records. No existing exported name changes.
+
+### Changed
+
+- `auth.FileTokenStore` keeps its directory and files private through
+  `llmprovider/ownerperm` (0103-MADR). Some behaviour changes for callers:
+  - Unix: an existing token directory with any group or other permission
+    becomes `0o700` (it lost only group and other write before). A directory
+    that is not `0o700` on a volume that refuses `chmod` (read-only, some
+    network mounts) is refused with the `chmod` error (it was loaded before
+    when it had no group or other write bit).
+  - Windows: a token directory that is a junction, a symbolic link or any
+    other reparse point, such as a cloud-sync placeholder folder, is refused
+    with an error matching `ownerperm.ErrLink` (it was followed before).
+  - Windows: a token directory or `.oslock` file owned by an account other
+    than the user or Administrators, including a share or redirected folder
+    whose reported owner is a server or domain account, is refused with a
+    `*ownerperm.ForeignOwnerError` (it could be taken over before).
+  - Windows: an Administrators-owned token directory reached through a
+    linked parent is refused with `ErrLink`, in every run, elevated or not,
+    because the rule keys on the directory's owner.
+  - Windows: an `.oslock` that is a symbolic link, or a hard-linked file owned
+    by Administrators, makes `LockRefresh` fail. A refused `.oslock` matches
+    `ErrProviderUnavailable`, which callers retry, so refreshes keep failing
+    until the file is fixed or removed.
+  - A converged directory is no longer rewritten on each `NewFileTokenStore`.
+    The errors' texts change, and their kinds are now reachable with
+    `errors.Is` and `errors.As`.
+  - Upgrade every process that shares one token directory, as v1.3.0 asked:
+    an older process can loosen a Unix directory to `0o755` until a newer one
+    runs again.
+
+  Migration. Unix: nothing to do unless another account read the token
+  directory through its group or other bits; that stops, by design. Windows,
+  a linked token directory: point the store at the link's target, or replace
+  the link with a real directory and move the files into it. Windows, an
+  Administrators-owned token directory below a junctioned folder, left by an
+  earlier elevated run: make the user its owner from an elevated prompt
+  (`takeown /f <dir>`), remove it, or point the store at a path with no
+  junction in it. Windows, a token directory another account owns: take
+  ownership of it as that account or as an administrator, or use a new
+  directory; an `.oslock` file another account owns, or one that is a
+  symbolic link, may be deleted, as it holds no state and is created again.
+  A token directory on a read-only or `chmod`-refusing volume, or on a share
+  whose owner is a server account: use a local directory. Existing session
+  and client files are read as before; each is rewritten in the private form
+  at its next save. Rolling back to v1.35.2 needs no step.
+
 ### Security
 
 - The module requires Go 1.27.5, for the standard-library advisories
