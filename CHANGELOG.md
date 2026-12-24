@@ -19,7 +19,7 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
-## [v1.36.0] - 2026-12-24
+## [v1.36.0] - 2026-12-23
 
 ### Added
 
