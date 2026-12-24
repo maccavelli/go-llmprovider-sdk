@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-12-22
+status: complete
+date: 2026-12-24
 associated-madr: "0103-MADR-export-the-owner-permission-package.md"
 decision-makers: repository owner
 ---
@@ -459,3 +459,45 @@ Red, the new tests over `02b1c17`'s code (the token store still on the internal 
 * *(2026-12-23, dated note, the Phase 3 review's Minor)* `NewFileTokenStore`'s doc (`llmprovider/auth/tokenstore_file.go`) said a directory under a file gives an error wrapping `*fs.PathError`. That holds on Windows; on Unix it is `ownerperm`'s own error wrapping `ENOTDIR`. The doc now says so per OS. A comment only; no behaviour.
 * *(2026-12-23, dated note, the Phase 3 review's open question)* Does the Windows leaf check refuse every reparse point? Yes. In `ownerperm_windows.go`, `target.check` (a set `FILE_ATTRIBUTE_REPARSE_POINT` gives `ErrLink`), `notLink` for each path component and `Inspect`'s `Link` test the attribute and no reparse tag, so a cloud-sync placeholder folder (OneDrive) is refused as a junction is. `ErrLink`'s own doc already says "junction or reparse point"; D7 and T11 name only junctions and symlinks. This is a doc accuracy fix, not a new decision, so the **Changed** entry says "a junction, a symbolic link or any other reparse point, such as a cloud-sync placeholder folder". D7's and T11's wording stays as the historical rationale.
 * Gates: `make docs-check markdownlint links-check changelog-check records-check disclosure-check tables-check` each exit 0. `tools/gate.py` on a Windows laptop fails at start: `os.getloadavg` does not exist on Windows (`tools/gate.py` line 170), so the host is not OS-neutral as the brief assumed (a follow-up for the gate's owner, not fixed here). It was run on this Mac instead; the result is in the hand-off.
+
+### Phase 5 (2026-12-24)
+
+Steps 1 and 2 ran before this entry: the three-host suite (this Mac's `tools/gate.py`; the Linux machine's CI steps; the Windows laptop's tests, `TestFileTokenStore_AdministratorsDefaultOwnerProcess` included), the global pre-push disclosure guard over the outgoing commits (exit 0), and the push of `main` at 2c7d828, whose CI run was green on all three operating systems (run 51468325520). Steps 3 to 5 are below. The tag is the owner's and the coordinator's to create: **this PLAN is `complete` once the tag `v1.36.0` exists**, and not before.
+
+**Step 3, the release's text.** `v1.36.0` is free: `git tag --list` shows `v1.35.2` as the newest tag and neither a local nor a remote `v1.36*` tag, and 0102's PLAN is `proposed` (none of its phases ran), so 0102 has not taken the version. A minor by the MADR's C14 and D7: new exported names, no removal. `CHANGELOG.md`: `[Unreleased]` is left empty and the entries moved under `## [v1.36.0] - 2026-12-24`, as v1.35.2's release did; the `[Unreleased]` compare link now reads `v1.36.0...HEAD` and a `[v1.36.0]` link (`v1.35.2...v1.36.0`) is added. `README.md`'s status line reads `v1.36.0` (v1.35.2's release changed that line the same way). No other file carries the version: no version constant, no release-notes record, and `docs/README.md` indexes PLAN statuses, updated here (0103's PLAN row `complete`). The `release` job in `.github/workflows/ci.yml` runs `python3 -B scripts/check_changelog.py --section "$GITHUB_REF_NAME"`, which reads the `## [v1.36.0]` section as written here.
+
+**Step 4, the hand-off to gobble 0092 (sent by the coordinator).**
+
+* The tag: `v1.36.0`. gobble's DEP1 version line is written by gobble's session.
+* S1 to S15, each with the name and the test that meets it (the MADR's rows):
+
+| S | Name | Test, or why out of scope |
+| :--- | :--- | :--- |
+| S1 | package `llmprovider/ownerperm`, stable under R48; the token store on the same pair | `TestFileTokenStore_RoundTripPrivate` (T1), `make api-check` |
+| S2 | `EnsureDir` | `TestEnsureDir_ElevatedFreshDir` (W2) |
+| S3 | `EnsureDir`, `ForeignOwnerError`, `SecureFile` | `TestEnsureDir_OwnerUser` (W3a), `TestEnsureDir_TakesOverAdministrators` (W3b), `TestEnsureDir_TakeoverRefusesLinkedParent` (W4c), `TestSecureFile_RefusesHardLinkedAdministratorsFile` (W4f) |
+| S4 | `EnsureDir`, `ErrLink`, `ErrWrongKind` | `TestEnsureDir_RefusesLinks` (Windows), `TestEnsureDir_RefusesLinkUnix` (Unix); W16's swap tests |
+| S5 | `EnsureDir` | `TestEnsureDir_ConvergedNoWrite` (Windows), `TestEnsureDir_ConvergedNoChmodUnix` (Unix) |
+| S6 | out of scope: the SDK makes one write on the directory and returns that call's result; it walks no tree and reports no child (W6, owner's Q2 ruling "Leave to gobble") | gobble's U2b-r and doctor walk own it, with `Inspect` per child |
+| S7 | `Inspect`, `Info` | `TestInspect_Forms` (W7a), `TestInspect_Unix` (U7) |
+| S8 | `Repair`, `Form` with `FormNone`, `FormFile`, `FormDir` | `TestRepair_NeedsPrivilegeRefused` (W8e), `TestRepair_OwnerOnlyWritesOwnerOnly` (W8h), `TestRepair_AlwaysWrites` (W8i), `TestRepair_Unix` (U8) |
+| S9 | every function's errors | `TestErrors_WrapAndName` (X1) |
+| S10 | `EnsureDir` | `TestEnsureDir_RemovesGroupOtherUnix` (U10) |
+| S11 | `EnsureDir`, `SecureFile` | `TestEnsureDir_ElevatedAndFilteredConcurrent` (W11; `-count=50`, `GOMAXPROCS=2`) |
+| S12 | `SecureFile` | `TestSecureFile_Elevated` (W12) |
+| S13 | `CurrentUser`, `User` | `TestCurrentUser_Windows` (W13); the Unix name is out of scope (U13: `TestCurrentUser_Unix` pins what it returns) |
+| S14 | no new module requirement | `make dep-check`, `internal/ambientcheck` (X3) |
+| S15 | `WithSystem`, `Option` | `TestWithSystem_Forms` (W19), `TestWithSystem_OptionAbsent` (W20), `TestWithSystem_Unix` (U15); gobble passes it, the token store does not |
+
+* Probe results and notes for gobble's checklist:
+  * **P0.6, for DR4 and DR5** (MADR A3): the Windows laptops' SSH session has every privilege enabled (24 of 24, `SeTakeOwnershipPrivilege`, `SeRestorePrivilege` and `SeBackupPrivilege` among them), which an interactive "Run as administrator" token does not. In the session as it is, an owner write on an Administrators-owned file whose DACL grants only `SYSTEM` succeeds; on a thread with every privilege disabled it is refused with `ERROR_ACCESS_DENIED`. gobble's P0 measurements on its simulated administrator thread (F23's elevated leg, DR5's owner write) are therefore **re-checked on gobble's side with privileges disabled**. The package enables no privilege (W21 holds every elevated test step to that).
+  * **A4, for gobble's K1g** (MADR A4, P0.10 (b)): `os.Rename` over a file fails with an error matching `fs.ErrPermission` (`ERROR_ACCESS_DENIED`) while any handle to that file is open, including one of the SDK's functions; a POSIX-semantics rename and `ReplaceFileW` are not refused. The package doc carries the bounded retry (5 attempts) for `os.Rename` callers; `TestPackageDocRenameRetry` (W7e) pins the text and W7d's test runs the recipe.
+  * **W8h** (`TestRepair_OwnerOnlyWritesOwnerOnly`): `Repair`'s write on Windows carries the owner security information only, for gobble's DR21 order. **W8i** (`TestRepair_AlwaysWrites`): `Repair(FormDir)` writes on every call, even on a converged path, with no new exported name.
+  * **W4f** (`TestSecureFile_RefusesHardLinkedAdministratorsFile`): a hard-linked, Administrators-owned file is refused by `SecureFile`; the caller tells it from W4c's linked-parent refusal by the error's `Path`.
+* The other changes `v1.36.0` carries, for gobble's DEP4: 0101's Go floor (`go 1.27.5`; the changelog's **Security** entry; a consumer at a lower `go` line raises its own); the token store's **Changed** entry (below); and **no 0102 change**, because 0102 is not executed and is not in this tag.
+
+**Step 5, the fleet's other callers of `auth.NewFileTokenStore`** (mcp-server-magictools and prepare-commit-msg), for their next pin raise: `NewFileTokenStore` now keeps its directory and files private through `llmprovider/ownerperm`. Unix: an existing token directory with any group or other permission becomes `0o700`; a directory that is not `0o700` on a volume that refuses `chmod` is refused with the `chmod` error. Windows: a token directory that is a junction, a symbolic link or any other reparse point (a cloud-sync placeholder folder too) is refused with an error matching `ownerperm.ErrLink`; a directory or `.oslock` owned by an account other than the user or Administrators is refused with a `*ownerperm.ForeignOwnerError`; an Administrators-owned directory below a linked parent is refused with `ErrLink`; an `.oslock` that is a symbolic link, or a hard-linked file owned by Administrators, makes `LockRefresh` fail with an error matching `ErrProviderUnavailable`. A converged directory is no longer rewritten on each call; error texts change and their kinds are reachable with `errors.Is` and `errors.As`. Migration: Unix, nothing to do unless another account read the directory through its group or other bits; Windows, point the store at a link's target or replace the link with a real directory; take ownership (`takeown /f <dir>`) of an Administrators-owned directory below a junction, or use a new one; an `.oslock` another account owns, or one that is a symbolic link, may be deleted, as it holds no state. A pin at v1.35.2 accepts every state this release leaves, so rolling back needs no step. The full wording is `CHANGELOG.md`'s `## [v1.36.0]` **Changed** entry.
+
+**Not done here, and why.** The tag itself (the coordinator's, on the owner's word that tags may be pushed); the hand-off message to gobble's session and to the fleet's other callers (the coordinator sends it from this entry); gobble's DEP1 version line (gobble's session). 0102's PLAN is `proposed` and is not in this release.
+
+Exit: every phase's gates green; the hand-off is written above; the status is `complete` on the condition that the tag `v1.36.0` exists.
