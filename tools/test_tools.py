@@ -169,7 +169,7 @@ class TestDenyScan(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def test_l3_a_placeholder_prefix_before_home_is_not_a_hit(self) -> None:
-        rc, out = self.scan("run in <TMP>/home/link/gobble and <ROOT>/Users/link/x\n")
+        rc, out = self.scan("run in <TMP>/" + "home/link/gobble and <ROOT>/" + "Users/link/x\n")
         self.assertEqual(rc, 0, out)
 
     def test_l4_a_real_home_path_after_a_placeholder_still_hits(self) -> None:

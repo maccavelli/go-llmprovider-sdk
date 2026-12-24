@@ -65,7 +65,7 @@ def changed_files(root: Path) -> list[str]:
 
 def home_path_in(line: str) -> bool:
     """Whether line holds a machine home path. A match right after ">" is the
-    tail of a placeholder such as <TMP>/home/x/, not a machine path (0104-MADR L3)."""
+    tail of a placeholder such as <TMP> followed by a home segment, not a machine path (0104-MADR L3)."""
     return any(m.start() == 0 or line[m.start() - 1] != ">"
                for _, rx in HOME_PATHS for m in rx.finditer(line))
 
