@@ -63,6 +63,13 @@ def changed_files(root: Path) -> list[str]:
     return files
 
 
+def home_path_in(line: str) -> bool:
+    """Whether line holds a machine home path. A match right after ">" is the
+    tail of a placeholder such as <TMP>/home/x/, not a machine path (0104-MADR L3)."""
+    return any(m.start() == 0 or line[m.start() - 1] != ">"
+               for _, rx in HOME_PATHS for m in rx.finditer(line))
+
+
 def scan(root: Path, names: list[str]) -> tuple[list[str], int]:
     """The hits, as "file:line: kind", and the number of files read."""
     patterns = needles()
@@ -75,7 +82,7 @@ def scan(root: Path, names: list[str]) -> tuple[list[str], int]:
         read += 1
         for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             hits.extend(f"{name}:{n}: {kind}" for kind, rx in patterns.items() if rx.search(line))
-            if any(rx.search(line) for _, rx in HOME_PATHS):
+            if home_path_in(line):
                 hits.append(f"{name}:{n}: a machine home path")
     return hits, read
 

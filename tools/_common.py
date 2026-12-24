@@ -59,16 +59,25 @@ def load_limit() -> float:
     return float(os.cpu_count() or 1)
 
 
-def wait_load(limit: float, timeout: float, *, load: Callable[[], float] = lambda: os.getloadavg()[0],
+def load_average() -> float | None:
+    """The one-minute load average, or None where the host has none (Windows)."""
+    try:
+        return os.getloadavg()[0]
+    except (AttributeError, OSError):
+        return None
+
+
+def wait_load(limit: float, timeout: float, *, load: Callable[[], float | None] = load_average,
               sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
               interval: float = 15.0) -> bool:
     """Wait until the one-minute load average is below limit.
 
-    It reports False if timeout seconds pass first. The load-sensitive
+    It reports False if timeout seconds pass first, and True at once where
+    the host has no load average (0104-MADR L1, L2). The load-sensitive
     tests in 0034-PLAN Phase 4e, amended, are why heavy checks wait.
     """
     deadline = clock() + timeout
-    while load() >= limit:
+    while (now := load()) is not None and now >= limit:
         if clock() >= deadline:
             return False
         sleep(interval)

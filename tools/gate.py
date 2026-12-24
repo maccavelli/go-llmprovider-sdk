@@ -44,7 +44,7 @@ from pathlib import Path
 
 import claims
 import denyscan
-from _common import ROOT, load_limit, out_dir, scratch_clone, wait_load
+from _common import ROOT, load_average, load_limit, out_dir, scratch_clone, wait_load
 from test_gates import MARKDOWN_GATES
 
 # A record's path, as scripts/check_records.py names records.
@@ -167,11 +167,16 @@ def main(argv: list[str] | None = None) -> int:
 
     # --markdown waits too: its gate-selftest runs Go tests (0067-MADR A2).
     checks = markdown_checks(src) if args.markdown else CHECKS
-    print(f"load {os.getloadavg()[0]:.1f}; waiting for it to fall below {args.max_load:g}", flush=True)
+    now = load_average()
+    if now is None:
+        print("gate: load average unavailable on this host; not waiting for the load to fall", flush=True)
+    else:
+        print(f"load {now:.1f}; waiting for it to fall below {args.max_load:g}", flush=True)
     if not wait_load(args.max_load, args.timeout):
         print(f"gate: the load did not fall below {args.max_load:g} within {args.timeout:g} s; nothing run")
         return 2
-    print(f"started at load {os.getloadavg()[0]:.1f}", flush=True)
+    if (now := load_average()) is not None:
+        print(f"started at load {now:.1f}", flush=True)
     try:
         changed = scratch_clone(src, copy)
         # Every path the change touches, deletions included, which scratch_clone's list leaves out.

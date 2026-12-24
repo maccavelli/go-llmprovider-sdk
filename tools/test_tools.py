@@ -96,6 +96,42 @@ class TestWaitLoad(unittest.TestCase):
         self.assertFalse(ok)
 
 
+@contextlib.contextmanager
+def no_getloadavg(raises: type[BaseException] | None = None):
+    """os.getloadavg absent (Windows) or raising raises (0104-MADR L1, L2)."""
+    saved = getattr(os, "getloadavg", None)
+    if raises is None:
+        if saved is not None:
+            del os.getloadavg
+    else:
+        os.getloadavg = mock.Mock(side_effect=raises("no load"))
+    try:
+        yield
+    finally:
+        if saved is not None:
+            os.getloadavg = saved
+
+
+class TestNoLoadAverage(unittest.TestCase):
+    """0104-MADR L1, L2: a host with no load average skips the wait."""
+
+    def check_skips(self, raises: type[BaseException] | None) -> None:
+        with no_getloadavg(raises):
+            self.assertTrue(_common.wait_load(0.0, 0, sleep=lambda _: None, clock=lambda: 0.0))
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(gate, "scratch_clone", side_effect=OSError("stop here")):
+                rc, out = call(gate.main, "--out", str(Path(tmp) / "o"), "--copy", str(Path(tmp) / "c"))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("load average unavailable", out)
+        self.assertNotIn("nothing run", out)
+
+    def test_l1_a_missing_getloadavg_skips_the_wait(self) -> None:
+        self.check_skips(None)
+
+    def test_l2_a_raising_getloadavg_skips_the_wait(self) -> None:
+        self.check_skips(OSError)
+
+
 class TestLinkCheck(unittest.TestCase):
     def test_a_missing_target_is_a_finding(self) -> None:
         root = temp_repo(self)
@@ -131,6 +167,15 @@ class TestDenyScan(unittest.TestCase):
     def test_a_placeholder_home_path_is_not_a_hit(self) -> None:
         rc, out = self.scan("see /home/<user>/x and /Users/<user>/y\n")
         self.assertEqual(rc, 0, out)
+
+    def test_l3_a_placeholder_prefix_before_home_is_not_a_hit(self) -> None:
+        rc, out = self.scan("run in <TMP>/home/link/gobble and <ROOT>/Users/link/x\n")
+        self.assertEqual(rc, 0, out)
+
+    def test_l4_a_real_home_path_after_a_placeholder_still_hits(self) -> None:
+        rc, out = self.scan("<TMP>/ok then /home/" + "bob/x\n")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("f.md:1: a machine home path", out)
 
     def test_a_named_home_path_is_a_hit(self) -> None:
         path = "/" + "Users" + "/" + "someone" + "/repo"
