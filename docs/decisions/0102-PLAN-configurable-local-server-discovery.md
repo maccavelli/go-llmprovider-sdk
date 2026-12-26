@@ -538,7 +538,7 @@ subtests are its own, so the map stays one to one.
 
 Not started. The MADR is `accepted`, with no open row (Q1 and Q2 ruled on
 2026-12-13; R1, R2 and the unsupported-server ruling in record pass 2; DE54 to
-DE60 ruled on 2026-12-26), and this PLAN is not approved. Each pass of each phase is numbered here when it
+DE60 ruled on 2026-12-26), and this PLAN was approved by the owner on 2026-12-26 ("approve the 0102 plan"); it stays `proposed` until Phase 0 starts, as this repository's PLAN statuses have no approved state. Each pass of each phase is numbered here when it
 runs, with its commands, exit statuses and the plants' FAIL lines.
 
 Record pass 2, 2026-12-13, read only but for a scratch clone: the six exported
@@ -669,3 +669,7 @@ verbatim:
 The test map, the plants column, Phases 0, 1, 1b, 2 and 3, the host gates and
 the scope list are updated to match. The PLAN stays `proposed`, awaiting the
 owner's approval.
+
+### Owner approval (2026-12-26)
+
+The owner, verbatim: "approve the 0102 plan". No phase has started; Phase 0 begins on the owner's word to proceed.
