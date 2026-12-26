@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-26
 associated-madr: "0102-MADR-configurable-local-server-discovery.md"
 decision-makers: repository owner
@@ -673,3 +673,44 @@ owner's approval.
 ### Owner approval (2026-12-26)
 
 The owner, verbatim: "approve the 0102 plan". No phase has started; Phase 0 begins on the owner's word to proceed.
+
+### Phase 0, pass 1 (2026-12-26)
+
+The owner's word: "Proceed with Phase 0 and 1 (Recommended)". HEAD `e42d17d` on
+`main`, clean at the start; only records commits (`cb0a921`, `e42d17d`) landed
+since the re-ground at `71d7dfd`. Read-only but for this PLAN's status
+(`proposed` to `in-progress`, 2026-12-26, with its `docs/README.md` row, by
+`python3 -B tools/records.py status --date 2026-12-26 <PLAN> in-progress`,
+exit 0, "records-check: 0 problem(s)") and this entry. No source, test, tag or
+release; nothing staged.
+
+| Step | Command | Result |
+| :--- | :--- | :--- |
+| 1 | `git status --short`; `git log --oneline -3` | clean; `e42d17d`, `cb0a921`, `71d7dfd` |
+| 1 | `git tag --list 'v1.3[6-9]*'`; `git tag --list 'authcontract/*'` | `v1.36.0` alone; `authcontract/v0.1.0` alone |
+| 1 | `git ls-remote --tags origin 'v1.37*' 'authcontract/*'` (exit 0) | only `authcontract/v0.1.0`; no `v1.37.0`, no `authcontract/v0.1.1` |
+| 2 | `python3 -B tools/claims.py <MADR>` (exit 0) | 58 of 58 pass |
+| 2 | the same with `--rev self=HEAD --rev mcp-server-magictools=HEAD` (exit 0) | 58 of 58 pass |
+| 2 | `git diff --stat 2f6982c HEAD -- wizard llmprovider/providers/chatcompat llmprovider/providers/ollama llmprovider/catalog llmprovider/internal/compatdialect llmprovider/settings.go llmprovider/options.go internal/nettest` (exit 0) | prints nothing |
+| 2 | `git ls-files '*.go'` searched for the six names and `identifyBound` | no match: all absent |
+| baseline | `python3 -B tools/apidiff.py v1.36.0` (exit 0) | no output: no change against `v1.36.0` |
+| 5 | `python3 -B tools/records.py open` (exit 0) | 0100's, 0101's and this PLAN; nothing new |
+| 7 | MADR status; open rows | `accepted`; 0 rows `open` (DE55 to DE60 `decided`) |
+
+* **Step 3 (DE18's premise).** Holds at `HEAD`: `chatcompat.New` resolves
+  twice, `ResolveOptions(scope, opts)` for the id (`chatcompat.go:229`) and
+  `ResolveOptions(id, opts)` for the settings (`:238`); `discover.go:66` resolves
+  `scope` too. `llmprovider.For` is at `settings.go:46`; a value wrapped in
+  `For("chatcompat", ...)` reaches the first resolution.
+* **Step 4.** `internal/ambientcheck` holds tests only (`doc.go`: no API);
+  `scripts/check_tables.py` requires each `LLMPROVIDER_LIVE_*` variable a
+  `llmprovider/**/live_*_test.go` reads to be named in `AGENTS.md`, and the
+  reverse (lines 210 to 224): Phase 1 step 5 and Phase 2 step 4 stand.
+* **Step 6.** 0101's MADR carries its 2026-12-13 pointers naming `v1.36.0`
+  (lines 319 to 325, uncorrected); the dated correction is Phase 3's or a 0101
+  pass's, as the step says. Not done here.
+* **What moved: nothing.** No cite changed, no row changed, no blocker.
+
+Exit criterion met: no blocker; every cited line holds at `HEAD`; DE55 to DE60
+are ruled in their rows; the MADR is `accepted`; the PLAN is approved (the
+owner's word recorded above) and is now `in-progress`. Phase 1 may start.
