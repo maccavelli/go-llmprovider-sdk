@@ -1,6 +1,6 @@
 ---
 status: proposed
-date: 2026-12-13
+date: 2026-12-26
 associated-madr: "0102-MADR-configurable-local-server-discovery.md"
 decision-makers: repository owner
 ---
@@ -33,11 +33,20 @@ a found server the consumer cannot run).
   same order as at `2f6982c`, and a run with no declaration sends no probe and
   shows today's rows.
 * Docs, `CHANGELOG.md` and `authcontract/CHANGELOG.md` say so, and the owner
-  tags `v1.36.0` and `authcontract/v0.1.1` after CI is green.
+  tags ~~`v1.36.0`~~ `v1.37.0` (DE54, 2026-12-26) and `authcontract/v0.1.1`
+  (DE55: in the same release step) after CI is green.
 
-This PLAN is `proposed`. It is not approved, and the MADR is `proposed`: no
-phase starts until the owner sets the MADR `accepted`, approves this PLAN, and
-says `proceed` or `do phase N`.
+This PLAN is `proposed`. It is not approved. The MADR is `accepted` again
+(2026-12-26: DE55 to DE60 are ruled, no row is open): no phase starts until the
+owner approves this PLAN and says `proceed` or `do phase N`.
+
+*(2026-12-26, re-ground: the MADR was `accepted` on 2026-12-13, went
+`proposed` with DE55 to DE60 `open` from the re-ground's missing-case review,
+and is `accepted` again once the owner ruled the six the same day. The owner's
+re-target, DE54, moves the release to `v1.37.0` and every `apidiff` comparison
+to `v1.36.0`. The steps below that the six rows touch name their ruled
+outcome and test. The re-ground's results and the rulings are the first two
+entries of the execution record.)*
 
 ### Exported names (R55)
 
@@ -56,9 +65,13 @@ Each with the call site that needs it; the MADR's API table is the source.
 
 ### In scope
 
+* `internal/probebound/` (DE56: the module-internal hook package holding the
+  production 300 ms bounds, read by `chatcompat` and `wizard`, with the test
+  helper that lengthens them to 30 s for one test) and its test.
 * `llmprovider/providers/chatcompat/` (the option, the helper, the constant,
   `Discover`'s resolution of its list, `New`'s type check) and its tests:
-  `discover_endpoints_0102_test.go`, and the live test
+  `discover_endpoints_0102_test.go`, `discover_endpoints_0102_windows_test.go`
+  (DE58: `//go:build windows`), and the live test
   `live_discover_endpoints_0102_test.go` (DE28; the path
   `scripts/check_tables.py` reads).
 * `wizard/` (`Options.LocalServerEndpoints`, `Options.LocalServerProviders`,
@@ -111,6 +124,29 @@ Each with the call site that needs it; the MADR's API table is the source.
   requests arrived); its bounded wait only ends a broken run (MADR DE19), so no
   wall-clock deadline decides a pass. `make lint` and `make vuln` are light and
   may run here.
+* **Host gates (added 2026-12-26; they replace "when `pick-host` offers one"
+  above).** Every build phase that adds Go (1 and 1b) passes three hosts, one
+  heavy run per host at a time, never WSL:
+  * **darwin, this Mac (commit gate):** `go test ./wizard
+    ./llmprovider/providers/chatcompat` here; `run-heavy -- env GOMAXPROCS=2 go
+    test -race -count=50 -run '_0102$' ./wizard
+    ./llmprovider/providers/chatcompat`; `run-heavy -- python3 -B tools/gate.py`.
+  * **Linux, bare metal:** `run-on-host --need linux --no-wsl --race -- env
+    GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard
+    ./llmprovider/providers/chatcompat`, before the phase's commit, for every
+    new goroutine or timer test (DE17, DE19, DE24, DE53, DE56, DE58's
+    fake-dialer test and DE59); a lower count only if the host cannot finish
+    50 inside its cap,
+    recorded with the reason.
+  * **Native Windows, the Windows laptop:** `run-on-host --need windows -- go
+    test -count=1 -run '_0102$|_0066$|_0061$' ./wizard
+    ./llmprovider/providers/chatcompat` before the phase's commit (DE58's
+    Windows-only socket test runs here, and only here); `python3 -B tools/gate.py` there before the push, which runs on
+    Windows since 0104-MADR-gate-windows-load-and-denyscan-placeholder.md.
+  * **Before the push (Phase 3, step 1):** the full suite once on each of the
+    three hosts: `go test -shuffle=on ./...` and `go -C authcontract test
+    -shuffle=on ./...` on each; `-race` on Linux; `tools/gate.py` on this Mac
+    and on the Windows laptop. Each exit is recorded in the execution record.
 * **Checks before staging**, each exit status captured before any filter:
   `make pre-add-check FILES="..."` for Go files; `python3 -B tools/gate.py`
   (the change holds Go, so `--markdown` refuses it); `python3 -B tools/claims.py`
@@ -124,7 +160,8 @@ Each with the call site that needs it; the MADR's API table is the source.
 * **Stop conditions.** A fact of the MADR no longer holds at `HEAD`; an
   existing test of `discover_0061_test.go`, `control_0066_test.go`,
   `localservers_0066_test.go` or `text_prompter_test.go` must change to pass
-  (DE2, DE41); `make api-check` or `tools/apidiff.py v1.35.2` lists a removal
+  (DE2, DE41); `make api-check` or `tools/apidiff.py v1.36.0` (DE54; `v1.35.2`
+  before 2026-12-26) lists a removal
   or an incompatible change, or any addition other than DE30's six; a new test
   is seen to pass before its code; a plant is not caught; a third build pass on
   one phase. On any, stop and record a dated deviation here, with an MADR
@@ -134,17 +171,31 @@ Each with the call site that needs it; the MADR's API table is the source.
 
 ### Phase 0: re-ground
 
-Exit criterion: no blocker; every cited line holds at `HEAD`; the MADR is
+Exit criterion: no blocker; every cited line holds at `HEAD`; DE55 to DE60
+are ruled and recorded in their rows (done 2026-12-26); the MADR is
 `accepted`; this PLAN is approved.
 
+A records-only re-ground ran on 2026-12-26 (the execution record's first
+entry). These steps run again at the build's `HEAD`, since code may land
+between that pass and the build.
+
 1. `git status --short` is clean but for this pair; `git log --oneline -3`;
-   `git tag --sort=-v:refname | head -3` shows `v1.35.2` newest and no
-   `v1.36.0`; `git tag --list 'authcontract/*'` shows `authcontract/v0.1.0`
-   alone.
+   ~~`git tag --sort=-v:refname | head -3` shows `v1.35.2` newest and no
+   `v1.36.0`~~ (2026-12-26: `v1.36.0` exists, 0103's) `git tag --list 'v1.3[6-9]*'`
+   shows `v1.36.0` and no `v1.37.0`, and `git ls-remote --tags origin
+   'v1.37*' 'authcontract/*'` shows neither `v1.37.0` nor
+   `authcontract/v0.1.1`; `git tag --list 'authcontract/*'` shows
+   `authcontract/v0.1.0` alone.
 2. `python3 -B tools/claims.py docs/decisions/0102-MADR-configurable-local-server-discovery.md`
-   exits 0 at its pins (47 rows at record pass 2, magictools' included). At
-   `HEAD`, re-read each cited line; a row that moved is corrected in the MADR's
-   index by an amendment.
+   exits 0 at its pins (58 rows from the re-ground of 2026-12-26; 47 at record
+   pass 2), then with `--rev self=HEAD --rev mcp-server-magictools=HEAD`. A
+   row that moved is corrected in the MADR's index by an amendment.
+   * `git diff --stat 2f6982c HEAD -- wizard llmprovider/providers/chatcompat
+     llmprovider/providers/ollama llmprovider/catalog
+     llmprovider/internal/compatdialect llmprovider/settings.go
+     llmprovider/options.go internal/nettest` prints nothing, or each changed
+     file is read against the rows that cite it before Phase 1 starts.
+   * The six names and `identifyBound` are still absent from every `.go` file.
 3. Confirm DE18's premise at `HEAD` (record pass 2 read it, C19 to C22): the
    two resolutions of `chatcompat.New`, and that `For("chatcompat", …)` reaches
    the first. Record it in the execution record.
@@ -155,13 +206,24 @@ Exit criterion: no blocker; every cited line holds at `HEAD`; the MADR is
 6. Confirm DE32 and DE33: the owner's rulings are in the MADR, and 0101's MADR
    and PLAN carry their dated pointers to both (the amendments of 2026-12-13,
    "the next release is 0102's `v1.36.0`" and "the nested module's tag").
+   *(2026-12-26: those pointers name `v1.36.0`, which shipped 0101's floor
+   without 0102; DE55's ruling is that `authcontract/v0.1.1` is tagged with
+   `v1.37.0` and 0101 closes when 0102 ships, so 0101's MADR and PLAN get a
+   dated pointer correcting "v1.36.0 carries both", in a 0101 pass or in
+   Phase 3 before 0101's status changes.)*
+7. DE55 to DE60 are ruled (2026-12-26): each row holds the owner's words and
+   its outcome, the test map below names each ruled row's test, and the MADR's
+   status is `accepted`. Re-read the MADR's status and rows at the build's
+   `HEAD`.
 
 ### Phase 1: discovery endpoints, red first, with plants (DE1 to DE26, DE28, DE34 to DE38)
 
 Exit criterion: no blocker; every decided row of this phase has its test, seen
 red at the code that lacks it and green with it; every plant named in the
 rows is caught (its FAIL line recorded); every pre-existing test of the two
-packages is green unchanged.
+packages is green unchanged; DE56, DE58 and DE59 have their tests as ruled
+(the hook, the fake-dialer and Windows socket tests, both error kinds); the
+host gates are green.
 
 1. **Tests first.** Write each test the MADR names for these rows,
    `Test<Subject>_<Case>_0102`, in
@@ -212,9 +274,23 @@ packages is green unchanged.
    (a stub with no Ollama marks; a stub whose `/api/version` is
    `{"version":1}`) run against a fake on a scratch clone.
 6. **Repeat-race** for DE19 and DE24 as the rules say; record the counts.
+   * *(Added 2026-12-26.)* **The re-ground's rows, as ruled:** DE56
+     (`internal/probebound` first, before any wizard test that expects a
+     server found; `chatcompat` reads `discoverBound` from it;
+     `TestLocalServerEndpoints_BoundHook_0102`), DE58
+     (`TestDiscoverEndpoints_SilentIsNoServer_0102` through a fake dialer on
+     every OS, and `TestDiscoverEndpoints_ClosedPortWindows_0102` behind
+     `//go:build windows`, which lengthens the bound with the hook and passes
+     on the refusal event, never a deadline; it is written here, seen red and
+     its plant caught on the Windows laptop) and DE59
+     (`TestDiscoverEndpoints_EndedContext_0102/deadline_passed`, beside the
+     cancel case, asserting `context.DeadlineExceeded` and not
+     `context.Canceled`), each red first and its plant caught.
 7. **Checks** of "Rules for every phase": `make pre-add-check`, `make lint`,
    `make api-check`, `make coverage-check` (R47: no floor falls), then
-   `run-heavy -- python3 -B tools/gate.py`, exits recorded.
+   `run-heavy -- python3 -B tools/gate.py`, exits recorded; then the host gates
+   of "Rules for every phase" (Linux repeat-race, native Windows), exits
+   recorded.
 8. Stage the Go files, `git status --porcelain` shown; the owner commits.
 
 ### Phase 1b: the servers a consumer cannot run, red first, with plants (DE39 to DE53)
@@ -223,7 +299,9 @@ Exit criterion: no blocker; every decided row DE40 to DE53 has its test, seen
 red at the code that lacks it and green with it; every plant named in the rows
 is caught; every pre-existing test of `wizard` and `chatcompat`, the 0066 tests
 and `text_prompter_test.go` among them, is green unchanged; `python3 -B
-tools/apidiff.py v1.35.2` prints DE30's six lines and nothing else.
+tools/apidiff.py v1.36.0` (DE54) prints DE30's six lines and nothing else;
+DE57, DE59 and DE60 have their tests as ruled (the Registry's port probed,
+the deadline case, the warning on a saved unavailable server).
 
 1. **Tests first**, in `wizard/local_server_providers_0102_test.go` and
    `wizard/text_prompter_unavailable_0102_test.go`: DE41's test first (green
@@ -249,8 +327,19 @@ tools/apidiff.py v1.35.2` prints DE30's six lines and nothing else.
    (two), DE44, DE45, DE46 (two), DE47, DE48, DE50, DE51, DE52, DE53. Each must
    FAIL, naming its test.
 5. **Repeat-race** for DE53 as the rules say; record the counts.
-6. **Checks** as in Phase 1, step 7, and `python3 -B tools/apidiff.py v1.35.2`,
-   its output compared line for line with DE30's six.
+   * *(Added 2026-12-26.)* **The re-ground's rows, as ruled:** DE57 (the
+     Registry's port under a declaration), DE59 (the probes' passed-deadline
+     case) and DE60 (a saved, now unavailable server answered by default),
+     each red first and its plant caught; DE56's hook, read by the wizard for
+     `identifyBound`, lengthens it in every test of this phase that expects an
+     identification. DE57 restates DE22 and DE51 for declared runs only: the
+     port-11434 server is probed, an Ollama there skipped, a non-Ollama listed
+     as `local-11434`; the undeclared run still sends no probe (DE41).
+     DE60's warning is notified before the menu, at `LevelWarn`, and DE45's
+     default rule stands.
+6. **Checks** as in Phase 1, step 7, host gates included, and `python3 -B
+   tools/apidiff.py v1.36.0` (DE54), its output compared line for line with
+   DE30's six.
 7. Stage the Go files; the owner commits.
 
 ### Phase 2: docs and the changelogs (DE29, DE30, DE33)
@@ -258,8 +347,8 @@ tools/apidiff.py v1.35.2` prints DE30's six lines and nothing else.
 Exit criterion: no blocker; every doc statement of discovery and of the
 unsupported marking is true at the built code; `make docs-check parity-check
 tables-check changelog-check contract-check links-check disclosure-check
-markdownlint records-check` exit 0; `python3 -B tools/apidiff.py v1.35.2`
-prints exactly DE30's six additions.
+markdownlint records-check` exit 0; `python3 -B tools/apidiff.py v1.36.0`
+(DE54) prints exactly DE30's six additions.
 
 1. `CHANGELOG.md`, `[Unreleased]`: a `### Added` entry with the six names,
    the variable, the grammar, the precedence, the probe and the marking, and
@@ -268,7 +357,8 @@ prints exactly DE30's six additions.
    `### Security` entry stays. No released section is touched.
 2. `authcontract/CHANGELOG.md`, `[Unreleased]`: a `### Security` line, the `go`
    directive 1.27.5 for 0101-MADR's advisories, citing 0101-MADR and this
-   record's DE33. No released section is touched.
+   record's DE33. No released section is touched. *(2026-12-26: DE55 is ruled,
+   the nested tag rides `v1.37.0`, so this step is this PLAN's.)*
 3. `README.md`'s wizard section: the two fields, the variable, the default's
    statement, the marking. `docs/architecture.md`: the `chatcompat` row (the
    option, the helper and the constant) and the `wizard` row (R43).
@@ -284,42 +374,145 @@ prints exactly DE30's six additions.
 
 ### Phase 3: release (the owner's tags, after CI is green)
 
-Exit criterion: no blocker; CI green on the pushed commit; both of the owner's
-tags exist; the release job ran for `v1.36.0` and CI for both tags; this PLAN
-and 0101's are updated as DE32 and DE33 decided.
+Exit criterion: no blocker; CI green on the pushed commit; the owner's tags
+exist (`v1.37.0` and `authcontract/v0.1.1`, DE55); the release
+job ran for `v1.37.0` and CI for each tag; this PLAN and 0101's are updated as
+DE32, DE33 and DE55 decide; the consumer note (step 7) is written.
 
-1. On the owner's push, after the disclosure guard, CI's three `validate` jobs
-   and Docs pass. Record the run ids. A failure stops here (a deviation).
+*(2026-12-26, DE54: every `v1.36.0` of this phase as first written reads
+`v1.37.0`; the steps below are restated with it.)*
+
+1. Before the push: the full three-host run of "Host gates", and the global
+   pre-push disclosure guard over the outgoing commits, each exit recorded. On
+   the owner's push, CI's three `validate` jobs and Docs pass. Record the run
+   ids. A failure stops here (a deviation).
 2. Before the tags (R53): `CHANGELOG.md`'s `[Unreleased]` becomes
-   `## [v1.36.0] - <date of the tag's commit>`, and `authcontract/CHANGELOG.md`'s
-   becomes `## [v0.1.1] - <the same date>`, each with a fresh empty
-   `[Unreleased]` above it and its compare links; `make changelog-check` exits
-   0. This is a commit, the owner's.
-3. **The owner tags `v1.36.0` and `authcontract/v0.1.1`** on that commit and
-   pushes them, in the same turn as the ask. CI runs in full on each; the
-   `release` job makes the GitHub Release from `v1.36.0`'s section, and does
-   not run for the nested module's tag (C35).
-4. Record both CI run ids.
-5. Through the proxy, `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.36.0`
-   and `go list -m -json github.com/maccavelli/go-llmprovider-sdk/authcontract@v0.1.1`
-   each give `"GoVersion": "1.27.5"` (0101's Phase 2, step 2; DE33). Record both.
-6. Set this PLAN `complete`, and, as DE32 and DE33 decided, 0101's PLAN
-   `complete` (both tags carry the floor), by `python3 -B tools/records.py
-   status`; set this MADR `accepted` if it was not. Not before.
+   `## [v1.37.0] - <date>`, and, as DE55 rules,
+   `authcontract/CHANGELOG.md`'s becomes `## [v0.1.1] - <the same date>`, each
+   with a fresh empty `[Unreleased]` above it and its compare links (the root's
+   `[v1.37.0]` link is `v1.36.0...v1.37.0`); `README.md`'s status line reads
+   `v1.37.0`, as v1.36.0's release changed it. `<date>` is the committer date of
+   this commit, read after it is made with `git log -1 --format=%cs`; if it
+   differs from the section's date, the section is corrected before any tag
+   (MADR DE30, C52: v1.36.0's release job did not run for this reason). `make
+   changelog-check` exits 0. This is a commit, the owner's.
+3. **The owner tags `v1.37.0`** (and `authcontract/v0.1.1`, DE55) on that commit and pushes them, in the same turn as the ask. CI runs in
+   full on each; the `release` job makes the GitHub Release from `v1.37.0`'s
+   section, and does not run for the nested module's tag (C35).
+4. Record each CI run id, and that the `release` job ran.
+5. Through the proxy, `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.37.0`
+   gives `"GoVersion": "1.27.5"`, and, for 0101's closure (DE55),
+   `@v1.36.0` and `go list -m -json github.com/maccavelli/go-llmprovider-sdk/authcontract@v0.1.1`
+   give the same (0101's Phase 2, step 2; DE33). Record each.
+6. Set this PLAN `complete`, and, as DE55 rules, 0101's PLAN `complete` once the three proxy reads of step 5 are recorded, by
+   `python3 -B tools/records.py status`; set this MADR `accepted` if it was
+   not. Not before.
+7. **Consumer note**, written into this execution record for the coordinator
+   to send (the SDK does not edit another repository):
+   * **mcp-server-magictools** pins `go-llmprovider-sdk v1.35.0` (MADR X5),
+     and its 0045-MADR L20a and 0045-PLAN Phase 13 name this record's release
+     as `v1.36.0` (X6, X7; also L20i and the PLAN's phase table). The release
+     is `v1.37.0`; magictools' own record re-targets those lines. Its bump
+     from `v1.35.0` also takes `v1.35.1`, `v1.35.2` and `v1.36.0`: the Go 1.27.5
+     floor (its `go` line already says 1.27.5) and `v1.36.0`'s
+     `auth.FileTokenStore` change, which it calls (`CHANGELOG.md`'s
+     `## [v1.36.0]` **Changed** entry). What it sets: `Options.LocalServers`,
+     `Options.LocalServerEndpoints` (or `LLMPROVIDER_DISCOVERY_ENDPOINTS`
+     through its `LookupEnv`), and `Options.LocalServerProviders` with
+     `llmprovider.ProviderOllama` (DE27, DE40); a saved `local-<port>` from an
+     override needs the same override to resolve (DE38); its Prompter over
+     pterm may grey a `Choice` whose `Unavailable` is set (DE47).
+   * **gobble-cli, mcp-server-magicdev** and the other callers of
+     `chatcompat.Discover`, `wizard.ConfigureLLM`, `wizard.ResolveCredential`
+     and `wizard.Prompter` (the MADR's `informed`): no change unless they set
+     the new names; a Prompter that ignores `Choice.Unavailable` is still safe,
+     since the wizard enforces it (DE45).
 
 ## Verification
 
 * The MADR's rows DE1 to DE30 and DE33 to DE53, each by its named test, seen
   red first and its plant seen to fail; the table of results is the execution
   record's.
-* `make api-check`: no incompatible change; `tools/apidiff.py v1.35.2`: DE30's
-  six additions, line for line, no removal.
-* `python3 -B tools/gate.py` exit 0 on this Mac under `run-heavy`.
-* The repeat-race run exits 0 at count 50.
-* CI green on the pushed commit; the release job after `v1.36.0`; CI on
-  `authcontract/v0.1.1`; both proxies' `GoVersion` 1.27.5.
+* `make api-check`: no incompatible change; `tools/apidiff.py v1.36.0` (DE54;
+  `v1.35.2` before 2026-12-26): DE30's six additions, line for line, no
+  removal.
+* `python3 -B tools/gate.py` exit 0 on this Mac under `run-heavy`, and on the
+  Windows laptop before the push.
+* The repeat-race run exits 0 at count 50 with `GOMAXPROCS=2`, on this Mac and
+  on bare-metal Linux; the 0102 tests pass on native Windows.
+* CI green on the pushed commit; the release job after `v1.37.0`; CI on
+  `authcontract/v0.1.1` (DE55); the proxies' `GoVersion` 1.27.5.
 * The default's tests (DE2, DE41) are green at the first step of Phase 1 and
   of Phase 1b, and at the last: the behaviour with nothing set did not move.
+
+### Test map (added 2026-12-26)
+
+One row of the MADR, one test. Where two rows share a test function, each
+row is its own subtest, named here, so the map stays one to one. Plants are
+the count the row names; each runs on a scratch clone (`tools/plant.py`) and
+its FAIL line is recorded. DE27, DE31, DE32 and DE39 are statements or rulings
+whose checks are other rows' or Phase 3's; DE29, DE30 and DE33 are checked by
+the gates named in their rows. DE55 to DE60 are ruled (2026-12-26) and show
+the test each ruled row names.
+
+| Row | Phase | Test | Plants |
+| :--- | :--- | :--- | :--- |
+| DE1 | 1, 1b | `TestDiscoverEndpoints_Option_0102`, `TestLocalServerProviders_API_0102`; the `apidiff` comparison | 2 |
+| DE2 | 1 | `TestDiscoverEndpoints_DefaultUnchanged_0102`, `TestLocalServerEndpoints_DefaultMenu_0102` | 1 (two variants) |
+| DE3 | 1 | `TestDiscoverEndpoints_EmptyOption_0102` | 1 |
+| DE4 | 1 | `TestLocalServerEndpoints_NilIsUnset_0102` | none named; seen red first |
+| DE5 | 1 | `TestDiscoveryEndpointsFromEnv_Unset_0102` | none named; seen red first |
+| DE6 | 1 | `TestDiscoveryEndpointsFromEnv_Malformed_0102` | 1 |
+| DE7 | 1 | `TestDiscoverEndpoints_NonLoopbackRefused_0102` | 1 |
+| DE8 | 1 | `TestDiscoverEndpoints_Forms_0102` | none named; seen red first |
+| DE9 | 1 | `TestDiscoverEndpoints_URLRefused_0102` | 1 |
+| DE10 | 1 | `TestDiscoverEndpoints_BadPort_0102` | 1 |
+| DE11 | 1 | `TestDiscoverEndpoints_Duplicates_0102` | 1 |
+| DE12 | 1 | `TestDiscoverEndpoints_Cap_0102` | 1 |
+| DE13 | 1 | `TestLocalServerEndpoints_Precedence_0102/precedence`, `TestDiscoverEndpoints_LaterOptionWins_0102` | 1 |
+| DE14 | 1 | `TestLocalServerEndpoints_Precedence_0102/replace_not_merge` | 1 |
+| DE15 | 1 | `TestLocalServerEndpoints_OffReadsNothing_0102` | 1 |
+| DE16 | 1 | `TestLocalServerEndpoints_BadValueEndsRun_0102` | none named; seen red first |
+| DE17 | 1 | `TestDiscoverEndpoints_SliceCopied_0102` | 1 |
+| DE18 | 1 | `TestDiscoverEndpoints_NewRefuses_0102` | 1 |
+| DE19 | 1 | `TestDiscoverEndpoints_AllAtOnce_0102`, `TestDiscoverEndpoints_BoundPerAsk_0102`, `TestDiscoverEndpoints_EndedContext_0102` | 2 |
+| DE20 | 1 | `TestDiscoverEndpoints_IPv6_0102`, `TestDiscoverEndpoints_IPv6Listener_0102` | 1 |
+| DE21 | 1 | `TestLocalServerEndpoints_PortCollision_0102` | none named; seen red first |
+| DE22 | 1 | `TestLocalServerEndpoints_OllamaPortStillSkipped_0102`, `TestLocalServerEndpoints_StubIsAnotherRow_0102` | none named; seen red first |
+| DE23 | 1 | `TestDiscoverEndpoints_NotOllama_0102` | 1 |
+| DE24 | 1 | `TestDiscoverEndpoints_Concurrent_0102` | 1 |
+| DE25 | 1 | `TestDiscoverEndpoints_ErrorNoEcho_0102` | 1 |
+| DE26 | 1 | `TestDiscoverEndpoints_HostIndependent_0102` | 1 |
+| DE28 | 1 | `TestLive_DiscoverEndpoints_0102` (live-tagged, by hand on this Mac) | 2 |
+| DE34 | 1 | `TestLocalServerEndpoints_Precedence_0102/replaced_value` | 2 |
+| DE35 | 1 | `TestLocalServerEndpoints_KnownIDReadsNothing_0102` | 1 |
+| DE36 | 1 | `TestDiscoverEndpoints_Spellings_0102` | 2 |
+| DE37 | 1 | `TestDiscoveryEndpointsFromEnv_NilReader_0102` | 1 |
+| DE38 | 1 | `TestLocalServerEndpoints_SavedIDNeedsOverride_0102` | none named; seen red first |
+| DE40 | 1b | `TestLocalServerProviders_Declared_0102` | 1 |
+| DE41 | 1b | `TestLocalServerProviders_NilIsToday_0102` | 1 |
+| DE42 | 1b | `TestLocalServerProviders_Identify_0102` | 2 |
+| DE43 | 1b | `TestLocalServerProviders_OllamaRow_0102` | 2 |
+| DE44 | 1b | `TestLocalServerProviders_Candidates_0102` | 1 |
+| DE45 | 1b | `TestLocalServerProviders_Enforced_0102` | 1 |
+| DE46 | 1b | `TestTextPrompter_Unavailable_0102` | 2 |
+| DE47 | 1b | `TestLocalServerProviders_DetailCarriesReason_0102` | 1 |
+| DE48 | 1b | `TestLocalServerProviders_ProbeTimeout_0102` | 1 |
+| DE49 | 1b | `TestLocalServerProviders_LookAlike_0102` | none named; seen red first |
+| DE50 | 1b | `TestLocalServerProviders_AllUnsupported_0102` | 1 |
+| DE51 | 1b | `TestLocalServerProviders_Grammar_0102` | 1 |
+| DE52 | 1b | `TestLocalServerProviders_ResolveByID_0102` | 1 |
+| DE53 | 1b | `TestLocalServerProviders_ProbesAtOnce_0102`, `TestLocalServerProviders_EndedContext_0102` | 1 |
+| DE54 | 1b, 2 | the `apidiff` comparison against `v1.36.0`; `git tag --list 'v1.37*'` | none |
+| DE55 | 3 | the proxy reads and 0101's status (no test) | none |
+| DE56 | 1 | `TestLocalServerEndpoints_BoundHook_0102` (with `internal/probebound`'s own test) | 1 |
+| DE57 | 1b | `TestLocalServerProviders_RegistryPortNotOllama_0102` | 1 |
+| DE58 | 1 | `TestDiscoverEndpoints_SilentIsNoServer_0102` (fake dialer, all OSes); `TestDiscoverEndpoints_ClosedPortWindows_0102` (`//go:build windows`, Windows laptop only); the host gates | 2 (the second on the Windows laptop) |
+| DE59 | 1, 1b | `TestDiscoverEndpoints_EndedContext_0102/deadline_passed`, `TestLocalServerProviders_EndedContext_0102/deadline_passed` | 1 |
+| DE60 | 1b | `TestLocalServerProviders_SavedUnavailableDefault_0102` | 1 |
+
+The DE19 and DE53 rows cover cancellation; DE59's `deadline_passed`
+subtests are its own, so the map stays one to one.
 
 ## Rollout and Rollback
 
@@ -330,18 +523,22 @@ and 0101's are updated as DE32 and DE33 decided.
   acts only for a caller that passes a `LookupEnv`, and a Prompter that ignores
   `Choice.Unavailable` sees it only on a run that declares
   `LocalServerProviders`. mcp-server-magictools takes the release in its own
-  record.
+  record (Phase 3, step 7, is its consumer note: the pin from `v1.35.0`, its
+  records' `v1.36.0` to re-target, and what it sets).
 * **Rollback before a tag:** revert the phase's commit; nothing is published.
 * **Rollback after a tag:** a published version cannot change. A defect ships
-  as a patch release, by a record; the names added are not removed in a v1
-  line (R48), and `authcontract/v0.1.1` is not retracted for a defect in the
-  root module.
+  as a patch release, `v1.37.1`, by a record; the names added are not removed in
+  a v1 line (R48), and `authcontract/v0.1.1` is not retracted for a defect in
+  the root module. A consumer rolls back by keeping or restoring its pin
+  (`v1.36.0`, or magictools' `v1.35.0`): nothing this record adds is stored or
+  read by a release that lacks it, but a `local-<port>` id saved from an
+  override names a server only a run with that override finds (DE38).
 
 ## Execution record
 
-Not started. The MADR is `proposed`, with no open row (Q1 and Q2 ruled on
-2026-12-13; R1, R2 and the unsupported-server ruling in record pass 2), and
-this PLAN is not approved. Each pass of each phase is numbered here when it
+Not started. The MADR is `accepted`, with no open row (Q1 and Q2 ruled on
+2026-12-13; R1, R2 and the unsupported-server ruling in record pass 2; DE54 to
+DE60 ruled on 2026-12-26), and this PLAN is not approved. Each pass of each phase is numbered here when it
 runs, with its commands, exit statuses and the plants' FAIL lines.
 
 Record pass 2, 2026-12-13, read only but for a scratch clone: the six exported
@@ -349,3 +546,126 @@ names were added as stubs to a clone of the repository at the pass-1 commit,
 and `python3 -B tools/apidiff.py v1.35.2` there exited 0 and printed
 "Compatible changes:" with the six lines DE30 lists and no incompatible change.
 The clone is not this tree; Phase 1b repeats the run at the built code.
+
+### Re-ground (2026-12-26)
+
+Records only: read-only investigation, then edits to this pair and their two
+`docs/README.md` rows. No source, test, tag or release; nothing staged. The
+owner's ruling, verbatim: "Re-ground 0102 now (Recommended)" (MADR DE54).
+HEAD `71d7dfd` (`git status` clean on `main`, level with `origin/main`);
+mcp-server-magictools read at `94ec0e4`. Phase 0 is not run by this entry: it
+runs again at the build's HEAD.
+
+**Counts.** 125 cites and stated facts: 114 held, 9 moved, 2 gone.
+
+* **The MADR's evidence index, 47 rows** (`python3 -B tools/claims.py --rev
+  self=HEAD --rev mcp-server-magictools=HEAD`, exit 1, "41 of 47 pass"): 41
+  held, 6 moved, 0 gone. Moved: X1 383 to 442, X2 388 to 447, X3 390 to 449,
+  X4 389 to 448 (magictools' 0045-MADR grew 59 lines above L20); R48 372 to
+  377 and R55 439 to 444 (`api-standards.md`, 0103's R46 exception note). The
+  index was corrected, its marker moved to `self=71d7dfd
+  mcp-server-magictools=94ec0e4`, and 11 rows added for the re-ground (C50 to
+  C57, X5 to X7); `tools/claims.py` on the MADR then exited 0, "58 of 58 pass",
+  after one FAIL that caught a wrong line of the new X6 (571, blank; the text
+  is on 573), corrected.
+* **Other cites of the pair, 68** (a scratch Python script, read only): held
+  68. Line cites outside the index: `wizard/localservers_0066_test.go:27`
+  (`ports0066`), magictools `go.mod:17` (`v1.35.0`; its `go` line 1.27.5) and
+  `config.go:657-671` (`configureTier` sets no `LocalServers`). Symbols:
+  `askPort`, `Discover`, `withLocalServers` (`local_servers.go:19`),
+  `localPort`, `chooseProvider` (`configure.go:593`), `choose`
+  (`configure.go:1348`), `TextPrompter.Select` (`text_prompter.go:267`),
+  `MultiSelect` (`:303`), `renderChoices`, `redact.StripControl`,
+  `TestLocalServers_Offered_0066`, `_OffAsksNothing_0066`,
+  `_NotRunningIsInvalidProvider_0066`, `kilo.WithOrganization`,
+  `Options.LookupEnv`, `Options.LocalServers` (`configure.go:300`), the
+  `Prompter` interface, `wizard.Choice` (still `Label` and `Detail` only), the
+  live variables in `AGENTS.md`, R17, R35, R43, R47, R51, R52, R53 and R57 in
+  `api-standards.md` (R30, R48 and R55 are index rows), `docs/architecture.md`'s `chatcompat` and
+  `wizard` rows, `README.md`'s `LocalServers`, and the Makefile targets the
+  PLAN runs (`pre-add-check`, `lint`, `api-check`, `coverage-check`,
+  `contract-check`, `docs-check`, `parity-check`, `tables-check`,
+  `changelog-check`, `links-check`, `disclosure-check`, `markdownlint`,
+  `records-check`). Paths: `chatcompat` and `wizard`'s `control_0066_test.go`,
+  `wizard/text_prompter_test.go`, `discover_0061_test.go`,
+  `internal/ambientcheck`, `scripts/coverage-floors.txt`,
+  `scripts/check_changelog.py`, `scripts/check_records.py`, `tools/apidiff.py`,
+  `plant.py`, `redgreen.py`, `records.py`, `recordlint.py`, `denyscan.py`,
+  `linkcheck.py`, `gate.py`, `claims.py`, `edit.py`, and 0005-, 0021-, 0059-,
+  0061-, 0066- and 0090-MADR. The five test files this PLAN creates do not
+  exist; the six names and `identifyBound` appear in no `.go` file.
+* **Stated facts, 10:** 5 held, 3 moved, 2 gone. Held: `authcontract/v0.1.0`
+  is the nested module's only tag and its `go.mod` says `go 1.27.4` (`git
+  show`); `tools/records.py open` lists 0100's, 0101's and this PLAN; the
+  index had 47 rows; magictools pins `v1.35.0` at `go 1.27.5`; its
+  `configureTier` sets no `LocalServers`. Moved: the `apidiff` baseline
+  (`v1.35.2` to `v1.36.0`), C26's latest tag (`v1.36.0`), DE30's release
+  (`v1.36.0` to `v1.37.0`), all by DE54. Gone: Phase 0 step 1's "`v1.35.2`
+  newest and no `v1.36.0`" (`v1.36.0` exists, locally and on the remote, naming
+  commit 7b1b3dc); DE32's "`v1.36.0` carries both" (it shipped 0101's floor
+  without 0102: 0103-PLAN lines 467 and 497, "no 0102 change").
+
+**No code this record reads changed.** `git diff --stat 2f6982c HEAD --
+wizard llmprovider/providers/chatcompat llmprovider/providers/ollama
+llmprovider/catalog llmprovider/internal/compatdialect llmprovider/settings.go
+llmprovider/options.go internal/nettest` printed nothing. Over the docs and
+tooling the PLAN uses it lists `AGENTS.md`, `Makefile` (a comment),
+`README.md`, `docs/architecture.md`, `docs/guides/api-standards.md`,
+`scripts/check_coverage.py`, `check_generated.py`, `coverage-floors.txt`,
+`test_gates.py`, `tools/_common.py`, `denyscan.py`, `gate.py` and
+`test_tools.py`: 0103's `ownerperm` rows and 0104's Windows-capable
+`tools/gate.py`. None changes a row; the host gates now use `gate.py` on the
+Windows laptop.
+
+**What `v1.36.0` (0103) changed that this record touches.** The version and
+baseline (DE54); C26's tag; DE32's premise and so 0101's closure (DE55,
+decided 2026-12-26);
+DE33's "alongside v1.36.0" (annotated); its release-date deviation (0103-PLAN
+line 505), which DE30 and Phase 3, step 2, now guard against. Its
+`ownerperm` package and `FileTokenStore` change touch no row; they are in the
+consumer note, since magictools' bump from `v1.35.0` takes them.
+
+**Missing-case review.** The question asked of each area was only "which case
+is missing?". Six rows were added, each `open` with three options, recommended
+first with its cost: DE55 (0101's closure), DE56 (a bound the wizard's tests
+cannot lengthen; DE48's plant line), DE57 (a non-Ollama on the Registry's
+port, under a declaration), DE58 (how an ask fails on each OS; `127.0.0.2`
+does not bind on this Mac, errno 49, probed), DE59 (a run deadline as against
+a cancel), DE60 (a saved, now unavailable server answered by default in a
+non-interactive run). The MADR went `proposed` again with a dated note; see
+"Owner rulings (2026-12-26 missing-case review)" below.
+
+**PLAN gaps filled.** Phase 0 restated for the re-target and for ruling the
+open rows; a test map, one row to one test, with DE13, DE14 and DE34 split by
+subtest; the re-ground rows' tests placed in Phases 1 and 1b; host gates for
+darwin, bare-metal Linux (`-race -count=50`, `GOMAXPROCS=2`, required, not
+"when offered") and native Windows, and the three-host run before the push;
+Phase 3 restated for `v1.37.0`, with the section-date check, the README status
+line and DE55's branches; a consumer note naming mcp-server-magictools; the
+rollback of a consumer's pin. Already present and kept: plants per phase,
+exit criteria per phase, the CHANGELOG steps.
+
+### Owner rulings (2026-12-26 missing-case review)
+
+Records only; no source, test, tag or release; nothing staged. The owner ruled
+the six open rows, each recorded as its MADR row with the owner's words
+verbatim:
+
+* **DE55:** "Together with v1.37.0 (Recommended)". `authcontract/v0.1.1` is
+  tagged in the same release step as `v1.37.0`; 0101 closes when 0102 ships.
+  Phase 2 step 2 and Phase 3 stand with DE55 as decided.
+* **DE56:** "Module-internal hook package (Recommended)". `internal/probebound`
+  holds the bounds; the wizard's and `chatcompat`'s tests lengthen them to
+  30 s for one test; no public API change; no wall-clock deadline decides a
+  test. Phase 1 step 2 (code) and the scope list name it.
+* **DE57:** "Probe and list as local-11434 (Recommended)". Phase 1b.
+* **DE58:** "Fakes plus a Windows socket test". The fake-dialer test runs on
+  all three OSes; one real-socket test runs on Windows only behind a build
+  tag, and its red and plant run on the Windows laptop.
+* **DE59:** "Pin both error kinds (Recommended)". `deadline_passed` subtests in
+  Phases 1 and 1b.
+* **DE60:** "Warn, use first available (Recommended)". Phase 1b.
+
+The test map, the plants column, Phases 0, 1, 1b, 2 and 3, the host gates and
+the scope list are updated to match. The PLAN stays `proposed`, awaiting the
+owner's approval.
