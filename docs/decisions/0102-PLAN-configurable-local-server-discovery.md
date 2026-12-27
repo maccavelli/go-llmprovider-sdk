@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-26
+date: 2026-12-27
 associated-madr: "0102-MADR-configurable-local-server-discovery.md"
 decision-makers: repository owner
 ---
@@ -33,8 +33,9 @@ a found server the consumer cannot run).
   same order as at `2f6982c`, and a run with no declaration sends no probe and
   shows today's rows.
 * Docs, `CHANGELOG.md` and `authcontract/CHANGELOG.md` say so, and the owner
-  tags ~~`v1.36.0`~~ `v1.37.0` (DE54, 2026-12-26) and `authcontract/v0.1.1`
-  (DE55: in the same release step) after CI is green.
+  tags ~~`v1.36.0`~~ ~~`v1.37.0`~~ (DE54, 2026-12-26) `v1.38.0` (DE54's
+  amendment, 2026-12-27) and `authcontract/v0.1.1` (DE55: in the same release
+  step) after CI is green.
 
 This PLAN is `proposed`. It is not approved. The MADR is `accepted` again
 (2026-12-26: DE55 to DE60 are ruled, no row is open): no phase starts until the
@@ -47,6 +48,37 @@ re-target, DE54, moves the release to `v1.37.0` and every `apidiff` comparison
 to `v1.36.0`. The steps below that the six rows touch name their ruled
 outcome and test. The re-ground's results and the rulings are the first two
 entries of the execution record.)*
+
+*(2026-12-27, DE54's amendment, the version only: the owner ruled on
+0105-MADR-injectable-model-listing-bound.md's LB-Q1, "Release 0105 first as
+v1.37.0 (Recommended)". 0105 releases first as `v1.37.0`, and this PLAN's
+release is `v1.38.0`. Every `apidiff` comparison of Phases 1b, 2 and 3 is
+against `v1.37.0`. **Ordering:** Phases 1b, 2 and 3 do not run while 0105's
+code is in the tree unreleased; this PLAN resumes, with a Phase 0 re-ground
+at that `HEAD`, once `v1.37.0` is served by the proxy. Whether `v1.37.0`
+carries Phase 1's three names, already on `main`, is 0105's LB-Q3, open; DE30's
+list against `v1.37.0` is restated when it is ruled. Below, each forward-looking
+`v1.37.0` is struck and re-targeted; the execution record is history and is not
+edited.)*
+
+*(2026-12-27, second amendment, the owner's ruling on 0105's LB-Q3, "v1.37.0
+includes 0102 P1 (Recommended)": this PLAN's Phase 1, already on `main`
+(`7e60a67`), ships in 0105's `v1.37.0`, so DE30's single release splits.
+**Phases 1b to 3 target `v1.38.0`, with `apidiff` base `v1.37.0`, and the list
+they check is three lines, not six:** `chatcompat.Family`,
+`wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders`, each
+added, and no incompatible change. Wherever Phases 1b to 3, the Verification
+and the test map say "DE30's six additions" for the `apidiff` check, it reads
+these three; the six are kept as history. Phase 2's `CHANGELOG.md` entry (DE30)
+covers what `v1.37.0`'s entry (written by 0105's Phase 3, with its LB43
+wording) does not: the Ollama identification, the marking and
+`LocalServerProviders`. The endpoint options ship one release before the
+marking; 0105's LB43 rules that `v1.37.0`'s entry carries the facts and no
+"experimental" label. Phase 0's re-ground on resuming also checks that
+`v1.37.0`'s changelog section names Phase 1's three names and the variable.
+**This PLAN needs the owner's re-approval before Phases 1b to 3 resume**: the
+split changes its release steps and its `apidiff` lists. The execution
+record is history and is not edited; its new entry is the last one.)*
 
 ### Exported names (R55)
 
@@ -164,8 +196,9 @@ Each with the call site that needs it; the MADR's API table is the source.
   existing test of `discover_0061_test.go`, `control_0066_test.go`,
   `localservers_0066_test.go` or `text_prompter_test.go` must change to pass
   (DE2, DE41); `make api-check` or `tools/apidiff.py v1.36.0` (DE54; `v1.35.2`
-  before 2026-12-26) lists a removal
-  or an incompatible change, or any addition other than DE30's six; a new test
+  before 2026-12-26; `v1.37.0` from 2026-12-27, DE54's amendment) lists a removal
+  or an incompatible change, or any addition other than DE30's six (as
+  restated after 0105's LB-Q3); a new test
   is seen to pass before its code; a plant is not caught; a third build pass on
   one phase. On any, stop and record a dated deviation here, with an MADR
   amendment where a decision or fact changes.
@@ -188,7 +221,10 @@ between that pass and the build.
    shows `v1.36.0` and no `v1.37.0`, and `git ls-remote --tags origin
    'v1.37*' 'authcontract/*'` shows neither `v1.37.0` nor
    `authcontract/v0.1.1`; `git tag --list 'authcontract/*'` shows
-   `authcontract/v0.1.0` alone.
+   `authcontract/v0.1.0` alone. *(2026-12-27, DE54's amendment: at the
+   resumed re-ground, the tags show `v1.37.0` (0105's), served by the proxy,
+   and no `v1.38.0`, locally or on the remote; `authcontract/v0.1.1` is still
+   absent.)*
 2. `python3 -B tools/claims.py docs/decisions/0102-MADR-configurable-local-server-discovery.md`
    exits 0 at its pins (58 rows from the re-ground of 2026-12-26; 47 at record
    pass 2), then with `--rev self=HEAD --rev mcp-server-magictools=HEAD`. A
@@ -211,7 +247,7 @@ between that pass and the build.
    "the next release is 0102's `v1.36.0`" and "the nested module's tag").
    *(2026-12-26: those pointers name `v1.36.0`, which shipped 0101's floor
    without 0102; DE55's ruling is that `authcontract/v0.1.1` is tagged with
-   `v1.37.0` and 0101 closes when 0102 ships, so 0101's MADR and PLAN get a
+   ~~`v1.37.0`~~ `v1.38.0` (2026-12-27) and 0101 closes when 0102 ships, so 0101's MADR and PLAN get a
    dated pointer correcting "v1.36.0 carries both", in a 0101 pass or in
    Phase 3 before 0101's status changes.)*
 7. DE55 to DE60 are ruled (2026-12-26): each row holds the owner's words and
@@ -319,7 +355,8 @@ Exit criterion: no blocker; every decided row DE40 to DE53 has its test, seen
 red at the code that lacks it and green with it; every plant named in the rows
 is caught; every pre-existing test of `wizard` and `chatcompat`, the 0066 tests
 and `text_prompter_test.go` among them, is green unchanged; `python3 -B
-tools/apidiff.py v1.36.0` (DE54) prints DE30's six lines and nothing else;
+tools/apidiff.py v1.36.0` (DE54; `v1.37.0` from 2026-12-27) prints DE30's six
+lines (as restated after 0105's LB-Q3) and nothing else;
 DE57, DE59 and DE60 have their tests as ruled (the Registry's port probed,
 the deadline case, the warning on a saved unavailable server).
 
@@ -366,8 +403,8 @@ the deadline case, the warning on a saved unavailable server).
      `G704` there is a new case for the MADR's table, not a widening of the
      rule.
 6. **Checks** as in Phase 1, step 7, host gates included, and `python3 -B
-   tools/apidiff.py v1.36.0` (DE54), its output compared line for line with
-   DE30's six.
+   tools/apidiff.py v1.36.0` (DE54; `v1.37.0` from 2026-12-27), its output
+   compared line for line with DE30's six (as restated after 0105's LB-Q3).
 7. Stage the Go files; the owner commits.
 
 ### Phase 2: docs and the changelogs (DE29, DE30, DE33)
@@ -376,7 +413,8 @@ Exit criterion: no blocker; every doc statement of discovery and of the
 unsupported marking is true at the built code; `make docs-check parity-check
 tables-check changelog-check contract-check links-check disclosure-check
 markdownlint records-check` exit 0; `python3 -B tools/apidiff.py v1.36.0`
-(DE54) prints exactly DE30's six additions.
+(DE54; `v1.37.0` from 2026-12-27) prints exactly DE30's six additions (as
+restated after 0105's LB-Q3).
 
 1. `CHANGELOG.md`, `[Unreleased]`: a `### Added` entry with the six names,
    the variable, the grammar, the precedence, the probe and the marking, and
@@ -386,7 +424,11 @@ markdownlint records-check` exit 0; `python3 -B tools/apidiff.py v1.36.0`
 2. `authcontract/CHANGELOG.md`, `[Unreleased]`: a `### Security` line, the `go`
    directive 1.27.5 for 0101-MADR's advisories, citing 0101-MADR and this
    record's DE33. No released section is touched. *(2026-12-26: DE55 is ruled,
-   the nested tag rides `v1.37.0`, so this step is this PLAN's.)*
+   the nested tag rides ~~`v1.37.0`~~ `v1.38.0` (2026-12-27), so this step is this PLAN's.)*
+   *(2026-12-27: `CHANGELOG.md`'s `[Unreleased]` is written after
+   `v1.37.0`'s section, which 0105 adds; if 0105's LB-Q3 puts Phase 1's names
+   in `v1.37.0`, step 1's entry covers the rest, as DE30's restated list says.)* *(2026-12-27, LB-Q3 ruled: it does put them there; step 1's entry covers only
+   Phases 1b's names and the marking, three `apidiff` lines.)*
 3. `README.md`'s wizard section: the two fields, the variable, the default's
    statement, the marking. `docs/architecture.md`: the `chatcompat` row (the
    option, the helper and the constant) and the `wizard` row (R43).
@@ -403,33 +445,39 @@ markdownlint records-check` exit 0; `python3 -B tools/apidiff.py v1.36.0`
 ### Phase 3: release (the owner's tags, after CI is green)
 
 Exit criterion: no blocker; CI green on the pushed commit; the owner's tags
-exist (`v1.37.0` and `authcontract/v0.1.1`, DE55); the release
-job ran for `v1.37.0` and CI for each tag; this PLAN and 0101's are updated as
+exist (~~`v1.37.0`~~ `v1.38.0` and `authcontract/v0.1.1`, DE55); the release
+job ran for ~~`v1.37.0`~~ `v1.38.0` and CI for each tag; this PLAN and 0101's are updated as
 DE32, DE33 and DE55 decide; the consumer note (step 7) is written.
 
 *(2026-12-26, DE54: every `v1.36.0` of this phase as first written reads
 `v1.37.0`; the steps below are restated with it.)*
+
+*(2026-12-27, DE54's amendment: every `v1.37.0` of this phase reads
+`v1.38.0`, and every `v1.36.0` that is the previous release reads `v1.37.0`;
+the steps below are restated with it. The proxy read of `@v1.36.0` for 0101's
+closure stays `v1.36.0`.)*
 
 1. Before the push: the full three-host run of "Host gates", and the global
    pre-push disclosure guard over the outgoing commits, each exit recorded. On
    the owner's push, CI's three `validate` jobs and Docs pass. Record the run
    ids. A failure stops here (a deviation).
 2. Before the tags (R53): `CHANGELOG.md`'s `[Unreleased]` becomes
-   `## [v1.37.0] - <date>`, and, as DE55 rules,
+   ~~`## [v1.37.0] - <date>`~~ `## [v1.38.0] - <date>`, and, as DE55 rules,
    `authcontract/CHANGELOG.md`'s becomes `## [v0.1.1] - <the same date>`, each
    with a fresh empty `[Unreleased]` above it and its compare links (the root's
-   `[v1.37.0]` link is `v1.36.0...v1.37.0`); `README.md`'s status line reads
-   `v1.37.0`, as v1.36.0's release changed it. `<date>` is the committer date of
+   ~~`[v1.37.0]` link is `v1.36.0...v1.37.0`~~ `[v1.38.0]` link is
+   `v1.37.0...v1.38.0`); `README.md`'s status line reads
+   ~~`v1.37.0`~~ `v1.38.0`, as v1.36.0's release changed it. `<date>` is the committer date of
    this commit, read after it is made with `git log -1 --format=%cs`; if it
    differs from the section's date, the section is corrected before any tag
    (MADR DE30, C52: v1.36.0's release job did not run for this reason). `make
    changelog-check` exits 0. This is a commit, the owner's.
-3. **The owner tags `v1.37.0`** (and `authcontract/v0.1.1`, DE55) on that commit and pushes them, in the same turn as the ask. CI runs in
-   full on each; the `release` job makes the GitHub Release from `v1.37.0`'s
+3. **The owner tags ~~`v1.37.0`~~ `v1.38.0`** (and `authcontract/v0.1.1`, DE55) on that commit and pushes them, in the same turn as the ask. CI runs in
+   full on each; the `release` job makes the GitHub Release from ~~`v1.37.0`'s~~ `v1.38.0`'s
    section, and does not run for the nested module's tag (C35).
 4. Record each CI run id, and that the `release` job ran.
-5. Through the proxy, `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.37.0`
-   gives `"GoVersion": "1.27.5"`, and, for 0101's closure (DE55),
+5. Through the proxy, `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.38.0`
+   (first `@v1.37.0`; re-targeted 2026-12-27) gives `"GoVersion": "1.27.5"`, and, for 0101's closure (DE55),
    `@v1.36.0` and `go list -m -json github.com/maccavelli/go-llmprovider-sdk/authcontract@v0.1.1`
    give the same (0101's Phase 2, step 2; DE33). Record each.
 6. Set this PLAN `complete`, and, as DE55 rules, 0101's PLAN `complete` once the three proxy reads of step 5 are recorded, by
@@ -440,7 +488,9 @@ DE32, DE33 and DE55 decide; the consumer note (step 7) is written.
    * **mcp-server-magictools** pins `go-llmprovider-sdk v1.35.0` (MADR X5),
      and its 0045-MADR L20a and 0045-PLAN Phase 13 name this record's release
      as `v1.36.0` (X6, X7; also L20i and the PLAN's phase table). The release
-     is `v1.37.0`; magictools' own record re-targets those lines. Its bump
+     is ~~`v1.37.0`~~ `v1.38.0` (2026-12-27); magictools' own record re-targets those lines.
+     Its bump then also takes `v1.37.0`, 0105's injectable listing bound and
+     session seam, which it need not set. Its bump
      from `v1.35.0` also takes `v1.35.1`, `v1.35.2` and `v1.36.0`: the Go 1.27.5
      floor (its `go` line already says 1.27.5) and `v1.36.0`'s
      `auth.FileTokenStore` change, which it calls (`CHANGELOG.md`'s
@@ -462,13 +512,13 @@ DE32, DE33 and DE55 decide; the consumer note (step 7) is written.
   red first and its plant seen to fail; the table of results is the execution
   record's.
 * `make api-check`: no incompatible change; `tools/apidiff.py v1.36.0` (DE54;
-  `v1.35.2` before 2026-12-26): DE30's six additions, line for line, no
-  removal.
+  `v1.35.2` before 2026-12-26; `v1.37.0` from 2026-12-27): DE30's six additions
+  (as restated after 0105's LB-Q3), line for line, no removal.
 * `python3 -B tools/gate.py` exit 0 on this Mac under `run-heavy`, and on the
   Windows laptop before the push.
 * The repeat-race run exits 0 at count 50 with `GOMAXPROCS=2`, on this Mac and
   on bare-metal Linux; the 0102 tests pass on native Windows.
-* CI green on the pushed commit; the release job after `v1.37.0`; CI on
+* CI green on the pushed commit; the release job after ~~`v1.37.0`~~ `v1.38.0`; CI on
   `authcontract/v0.1.1` (DE55); the proxies' `GoVersion` 1.27.5.
 * The default's tests (DE2, DE41) are green at the first step of Phase 1 and
   of Phase 1b, and at the last: the behaviour with nothing set did not move.
@@ -531,7 +581,7 @@ the test each ruled row names.
 | DE51 | 1b | `TestLocalServerProviders_Grammar_0102` | 1 |
 | DE52 | 1b | `TestLocalServerProviders_ResolveByID_0102` | 1 |
 | DE53 | 1b | `TestLocalServerProviders_ProbesAtOnce_0102`, `TestLocalServerProviders_EndedContext_0102` | 1 |
-| DE54 | 1b, 2 | the `apidiff` comparison against `v1.36.0`; `git tag --list 'v1.37*'` | none |
+| DE54 | 1b, 2 | the `apidiff` comparison against `v1.36.0`; `git tag --list 'v1.37*'`. From 2026-12-27 (DE54's amendment): against `v1.37.0`; `git tag --list 'v1.38*'` | none |
 | DE55 | 3 | the proxy reads and 0101's status (no test) | none |
 | DE56 | 1 | `TestLocalServerEndpoints_BoundHook_0102` (with `internal/probebound`'s own test) | 1 |
 | DE57 | 1b | `TestLocalServerProviders_RegistryPortNotOllama_0102` | 1 |
@@ -560,7 +610,7 @@ subtests are its own, so the map stays one to one.
   records' `v1.36.0` to re-target, and what it sets).
 * **Rollback before a tag:** revert the phase's commit; nothing is published.
 * **Rollback after a tag:** a published version cannot change. A defect ships
-  as a patch release, `v1.37.1`, by a record; the names added are not removed in
+  as a patch release, ~~`v1.37.1`~~ `v1.38.1` (2026-12-27), by a record; the names added are not removed in
   a v1 line (R48), and `authcontract/v0.1.1` is not retracted for a defect in
   the root module. A consumer rolls back by keeping or restoring its pin
   (`v1.36.0`, or magictools' `v1.35.0`): nothing this record adds is stored or
@@ -1184,3 +1234,36 @@ pass 3, DE65's in this pass, DE58's Windows plant); `make lint` exits 0 on both
 hosts; the gate is 30 of 30. DE64 is Phase 1b's. Not staged.
 
 Review (2026-12-26): APPROVE; three Minor fixes applied (DE65 wording, rulings list, live test no-redirect).
+
+### Re-target to v1.38.0 (2026-12-27), records only
+
+The owner's words, on 0105-MADR-injectable-model-listing-bound.md's LB-Q1:
+"Release 0105 first as v1.37.0 (Recommended)". The MADR's DE54 carries the
+dated amendment: this record's release is `v1.38.0`, the version only. Changed
+here: the Goal's tag line, the stop condition's and Phases 1b and 2's
+`apidiff` base (`v1.37.0`), Phase 0 step 1's and step 6's tags, Phase 2
+step 2's note, Phase 3's exit criterion and steps 2, 3, 5 and 7, the
+Verification bullets, the DE54 test-map row and the rollback's patch version.
+Each earlier value is struck through or kept beside its dated replacement.
+Ordering: Phases 1b, 2 and 3 wait until `v1.37.0` (0105's) is served, then
+resume with a Phase 0 re-ground at that `HEAD`. Open: whether `v1.37.0`
+carries Phase 1's three names, which are already on `main`, is 0105's LB-Q3;
+DE30's `apidiff` list against `v1.37.0` is restated when it is ruled. No
+source, test, tag or release was made, and nothing was staged.
+
+### Second amendment: DE30 split at v1.37.0 (2026-12-27), records only
+
+The owner's words, on 0105-MADR-injectable-model-listing-bound.md's LB-Q3:
+"v1.37.0 includes 0102 P1 (Recommended)". `v1.37.0`, tagged on `main`, carries
+this PLAN's Phase 1 as committed (`7e60a67`), with a changelog entry that
+0105's Phase 3 writes (0105's LB43). The MADR carries the matching "Second
+amendment" section and a note on DE30's row. Changed here: the head note
+(Phases 1b to 3 target `v1.38.0`, `apidiff` base `v1.37.0`, a three-line list:
+`chatcompat.Family`, `wizard.Choice.Unavailable`,
+`wizard.Options.LocalServerProviders`) and Phase 2 step 2's note. Not changed:
+the phases' text, which the head note reads through. Decided: no experimental
+label on the endpoint options in `v1.37.0` (0105's LB43); the marking follows
+in `v1.38.0`. **Re-approval:** this PLAN needs the owner's re-approval before
+Phases 1b to 3 resume; it cannot resume before `v1.37.0` is served by the
+proxy in any case. No source, test, tag or release was made, and nothing was
+staged.
