@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-12-01
+status: complete
+date: 2026-12-27
 associated-madr: "0100-MADR-nested-stream-errors-and-session-aware-openai-listing.md"
 decision-makers: repository owner
 ---
@@ -982,6 +982,20 @@ Base `ee0cbe4` (= `origin/main`), clean tree apart from the files named here. Pa
 **Checks.** `go test ./llmprovider/providers/grok/ -run 'TestGrok_Quota' -count=1`: ok. `make pre-add-check FILES="llmprovider/providers/grok/quota_0100_test.go"`: 1 file clean (gofmt, golangci-lint, go vet, go test, govulncheck). `tools/claims.py` on this MADR: 50 of 50 pass. `tools/denyscan.py --changed`: 0 hits. `tools/recordlint.py --changed`: no rule rose. `make records-check`: 215 records, 0 problems. `make fixtures-check`: clean.
 
 **Nothing committed.** The fixture, the test, the MADR amendment and this entry wait for the owner's commit word. The PLAN stays `in-progress`: the rows ship in the next patch under this record (D5), and that release is the owner's call, as v1.35.2 was. v1.35.2 stays as tagged; it shipped without these rows.
+
+### 2026-12-27: step 5.4 shipped, the owner's gobble live check passed, PLAN complete
+
+Step 5.4's rows (the Grok 402 capture fixture and `TestGrok_QuotaCapture_0100`, commits `1c08e3c` and `7ef5921`) shipped in `v1.36.0`; `git tag --contains 7ef5921` prints `v1.36.0`. That was the last open step, so nothing in this PLAN remains unbuilt. Passes of this entry: 1. A records-only edit; no code changed.
+
+The owner's live check of 2026-12-27, run through gobble's `scripts/check_plan_session.py` (gobble-cli 0085-PLAN, Phase 3, steps 3.6 to 3.8) with a gobble binary built from `origin/main` at `e9777de`, which pins this module at `v1.35.2`, against the owner's ChatGPT plan with no API key set, exit 0:
+
+| Check | Verdict | What it shows |
+| :--- | :--- | :--- |
+| Listing | `pass` | the plan session's own listing was live, with nine plan models and no failure record (this record's D2 to D4) |
+| Quota | `pass` | a spent plan was a terminal quota: kind `quota`, limit `plan`, code `subscription_sharing_usage_limit_exceeded`, no retry (this record's D1) |
+| Title | `not eligible` | the configured small model is not a plan model, so gobble's title path does not apply; not a fault of this module |
+
+Together with the owner's own live checks LC1 and LC2 of 2026-12-04 (both `verdict pass`), both findings of issue #14 are confirmed against a real plan session. The Follow-ups below stay unbuilt and are not rows of this record. Status set to `complete` by `tools/records.py status`.
 
 ## Follow-ups
 
