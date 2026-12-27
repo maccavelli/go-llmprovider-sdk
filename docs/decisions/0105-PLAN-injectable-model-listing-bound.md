@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-27
 associated-madr: "0105-MADR-injectable-model-listing-bound.md"
 ---
@@ -285,7 +285,11 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ## Execution record
 
-Not started. Phase 0 runs after the owner's approval.
+~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. Phases 1a to 4 are not started.)*
+
+### Owner approval (2026-12-27)
+
+The owner, verbatim: "Approve both, build 0105 (Recommended)". It approves this PLAN and re-approves 0102's PLAN for its Phases 1b to 3 after `v1.37.0` (0102's second amendment). The PLAN is `in-progress`. The approval is for Phase 0 now; each later phase starts on the coordinator's brief naming it.
 
 ### Record pass 2 (2026-12-27), records only
 
@@ -317,3 +321,25 @@ The owner ruled the delta review's three cases on 2026-12-27:
 * "Assert no marker (Recommended)": LB40's file-store subtest asserts no seam marker; the 15 s value stays in LB30's bubble test.
 
 README rows unchanged (titles and statuses hold). The MADR stays `accepted`; this PLAN stays `proposed`. No source, test, tag or release was made, and nothing was staged.
+
+### Phase 0, pass 1 (2026-12-27)
+
+Records only; read-only checks, and probes on a scratch copy outside the tree. Go toolchain `go1.27.5`. Verdict: no blocker; every premise held; no citation moved.
+
+1. **Tree.** `HEAD` is `84e07a6`; `git status --porcelain` was empty at the start (no uncommitted file, none of 0102's). This pass changes the two PLANs and `docs/README.md` only.
+2. **Tags.** Latest is `v1.36.0`; `v1.37.0` does not exist locally (`git tag --list 'v1.3*'`) or on the remote (`git ls-remote --tags origin 'v1.3*'`).
+3. **Citations re-read at `HEAD`; all hold, none moved.** `catalog/discovery.go`: `:117-119` (the constant), `:200-202` (the "10 s" doc), `:278`, `:286` and `:296` (`listOnce`), `:317` (token read), `:327-343` with `:338` (the renewal's `Token`), `:362-366`, `:421`, `:429-435` with `:434` (the bare `ctx.Err()`), `:459-463` (`transientListingFailure`), `:1288` (5 s). `listing_cache.go`: `:253`, `:264`, `:277`, `:286`, `:304`. `raw.go:85`, `lookup.go:97` (`:109`, `:147`, `:200`, `:212`), `limits.go:181` (`:240`), `cache.go:131-138` (`:132`, `:133`), `cache.go:214`. `providers/openai/chatgpt_listing.go:18`, `:29`, `:48`; `openai.go:678`, `:679`, `:688`, `:689`, `:693`, `:330`; `grok.go:258`. `internal/wire/reauth.go:29`, `:47`, `:52`. `auth/oauth_session.go:56`, `:229`, `:234-239`, `:304`, `:709` (`refreshState`), `:861`, `:1122`, `:1136`, `:1193`; `auth/tokenstore.go:101-107`. `wizard/configure.go:1185`, `:1188`, `:1194`. `internal/probebound/probebound.go:46`; `grok/listing_test.go:149`, `:166`; `auth/oauth_refresh_test.go:321-324`. `modelListingTimeout`, `chatGPTListingTimeout` and `oauthRefreshAttemptTimeout` have exactly the uses of C2, C3 and C6 (`rg -n` over `llmprovider`): six `modelListingTimeout` sites plus the constant, two `chatGPTListingTimeout` sites, one `oauthRefreshAttemptTimeout` use in source (`:861`), the rest tests that shorten it.
+4. **Providers (C4).** Every provider's `catalog.List` call and the line where `New` keeps the caller's options (`p.listing = append(…opts…)`) are at C4's lines: gemini `:439`/`:217`, openai `:693`/`:330`, claude `:606`/`:309`, grok `:507`/`:258`, opencode `:1026`/`:363`, huggingface `:395`/`:208`, kilo `:522`/`:289`, together `:397`/`:206`, ollama `:400`/`:206`, chatcompat `:532`, `:572` with `listing` built at `:265`. LB9 holds by construction.
+5. **API premises, probed** (scratch copy `scratch-p0`, files `probe_p0_test.go`, `probe2_p0_test.go`, outside the tree; output in the coordinator's scratchpad, `probe-p0.log`):
+   * `context.WithCancelCause(parent)` cancelled with `context.DeadlineExceeded`: `Err` is `context canceled`, `Cause` is `context deadline exceeded`. This is why the `eventBound` helper is needed. Held.
+   * A custom context whose `Err` returns `context.DeadlineExceeded` after its own `Done` closes: a `context.WithTimeout` or `context.WithCancel` child of it reports `Err` `context deadline exceeded` (the child mirrors the parent's `Err`), so a standard child of `eventBound` carries the expired-bound outcome. `context.AfterFunc` on it fires and reads the same `Err`. `context.WithoutCancel` of it has a nil `Done` and a nil `Err`. Held (the `eventBound` shape, LB11, LB27).
+   * A custom `http.RoundTripper` behind `http.Client.Do` is called with an already-cancelled request context (calls 1, `err` nil, response returned). This is the premise for the held transport's own `req.Context().Err()` check. Held.
+   * `synctest` (Phase 0 step 6): `catalog.List` for Together, with a `Cache` made inside the bubble, a static token and an in-memory transport, sent one request whose deadline was the bubble's start plus **exactly 10 s** (`deadlines=[10s]`). The bubble holds `List`, including its detached fetch goroutine. Held.
+   * `synctest` (Phase 0 step 9): `OAuthSession.Token` on an expired session, an in-memory transport answering a refresh, returned the refreshed token with one request whose deadline was the bubble's start plus **exactly 15 s** (`deadlines=[15s]`). The bubble holds the refresh goroutine. Held.
+   * apidiff's comparability rule (`apidiff` from the module cache, `-w` export data on a three-package scratch module): a struct that gains an unexported interface-typed field holding a pointer to an unexported wrapper struct compares as no change (empty output, exit 0); a struct that gains an unexported func-typed field prints `Incompatible changes: - S: old is comparable, new is not`. So PL18b's plant (a func-typed field) is caught by `apidiff`; PL40b's (a func-typed value behind the interface) is not visible to it and is caught only by `TestRefreshAttemptContext_Comparable_0105`, as the row says. Held. The tool is `tools/apidiff.py`'s wrapper, which pins its own version; the probe used the installed `apidiff` binary, not that pin, so the rule is shown for the installed version only.
+6. **`apidiff` at `HEAD`.** `python3 -B tools/apidiff.py v1.36.0` exited 0 and printed exactly the three 0102 lines (`chatcompat.DiscoveryEndpointsFromEnv`, `chatcompat.WithDiscoveryEndpoints`, `wizard.Options.LocalServerEndpoints`, all "added") and nothing else; `git log --oneline v1.36.0..HEAD` is `7e60a67` and the records only.
+7. **The tests of the row-to-test map do not exist.** `rg -l '_0105'` over the repository finds only the two 0105 records; `llmprovider/catalog` and `llmprovider/auth` hold no `*0105*` file; no `listing_context_0105_test.go` or `refresh_attempt_context_0105_test.go` exists in any package.
+8. **0102.** Its PLAN is `in-progress` with Phases 0 and 1 committed; the "Re-target to v1.38.0" and "Second amendment: DE30 split at v1.37.0" entries are in its execution record. Its pending phases (1b, 2, 3) edit `CHANGELOG.md`, `README.md`, `docs/architecture.md`, `docs/guides/api-standards.md` and `docs/README.md`, the shared documents; none runs before `v1.37.0` is served (the decided ordering). The owner's approval above re-approves it; a dated note is in its PLAN.
+9. **Rows.** No row is open (LB-Q1, LB-Q2, LB-Q3 decided); the MADR is `accepted`. This PLAN is `in-progress`; `docs/README.md`'s row for it is updated.
+
+Checks: see the handoff of this pass; exit codes are recorded there. No source or test file of the tree was touched, nothing was staged, and no tag or release was made. Phase 1a is next, on the coordinator's brief.

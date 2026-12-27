@@ -1267,3 +1267,13 @@ in `v1.38.0`. **Re-approval:** this PLAN needs the owner's re-approval before
 Phases 1b to 3 resume; it cannot resume before `v1.37.0` is served by the
 proxy in any case. No source, test, tag or release was made, and nothing was
 staged.
+
+### Owner re-approval (2026-12-27)
+
+The owner, verbatim: "Approve both, build 0105 (Recommended)". It approves
+0105-PLAN-injectable-model-listing-bound.md and re-approves this PLAN for
+Phases 1b to 3 after `v1.37.0`, as the second amendment above requires. Phase 1
+stays as committed (`7e60a67`) and ships in `v1.37.0`. Phases 1b to 3 do not
+resume until `v1.37.0` is tagged and served by the proxy; they then start with a
+re-ground at that `HEAD`, `apidiff` base `v1.37.0`. No source, test, tag or
+release was made, and nothing was staged.
