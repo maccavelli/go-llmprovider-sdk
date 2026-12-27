@@ -298,6 +298,27 @@ type Options struct {
 	// llmprovider.WithBaseURL(res.BaseURL)), adding
 	// llmprovider.WithAPIKey(res.APIKey) when res.Kind is CredAPIKey.
 	LocalServers bool
+	// LocalServerEndpoints are where LocalServers looks, in place of
+	// chatcompat.Discover's seven default ports: loopback endpoints, "port"
+	// or "host:port", as chatcompat.WithDiscoveryEndpoints takes them, asked
+	// in this order. Nil or empty is unset. Per run the first that is set
+	// wins, as a whole list: this field, else LLMPROVIDER_DISCOVERY_ENDPOINTS
+	// read through LookupEnv (chatcompat.DiscoveryEndpointsFromEnv), else the
+	// default ports; with this field set the variable is not read. Neither is
+	// read or checked unless the run looks for the servers: with LocalServers
+	// off, or by ResolveCredential with an id the Registry holds. A value
+	// chatcompat.Discover does not take ends ConfigureLLM and
+	// ResolveCredential with an error matching llmprovider.ErrInvalidRequest,
+	// naming this field when it was the source, before any question and any
+	// request (0102-MADR DE4, DE13, DE15, DE16, DE35).
+	//
+	// A found server is keyed by its port: of two endpoints with one port on
+	// two hosts, the first found in list order is offered and the second is
+	// not (DE21). A local-<port> id saved from an override names a server
+	// only a run with the same override finds: ResolveCredential without it
+	// gives llmprovider.ErrInvalidProvider (DE38). The run copies the list,
+	// and the caller's Options are not written (DE17).
+	LocalServerEndpoints []string
 
 	// browser holds the person's answer to the question where the browser is
 	// for one run: ConfigureLLM and ResolveCredential set it on their own copy

@@ -30,7 +30,11 @@
 // all at once, each within 300 ms, and sends no key. A server that wants one
 // is returned with NeedsKey (0061-MADR E5; its amendment "E5's ports and a keyed server, confirmed before Phase 4e").
 // The wizard's Options.LocalServers offers them, each as a provider of this
-// package (0066-MADR V5).
+// package (0066-MADR V5). WithDiscoveryEndpoints, or DiscoveryEndpointsFromEnv
+// reading LLMPROVIDER_DISCOVERY_ENDPOINTS through the caller's reader,
+// replaces the default ports with loopback endpoints of the caller's choice;
+// with neither, the same seven ports are asked in the same order
+// (0102-MADR DE1, DE2).
 //
 // Generation uses POST {base}/chat/completions. ListModels is catalog.List's
 // listing of GET {base}/models, as a built-in's: cached for ten minutes by
@@ -216,8 +220,10 @@ type provider struct {
 
 // New builds a Chat Completions provider. It needs WithID and WithBaseURL. No
 // WithID, an empty id, or a built-in provider's id, compared without case,
-// gives an error matching llmprovider.ErrInvalidProvider; no WithBaseURL, and
-// an option llmprovider.ResolveOptions refuses, one matching
+// gives an error matching llmprovider.ErrInvalidProvider; no WithBaseURL, an
+// option llmprovider.ResolveOptions refuses, and a discovery-endpoints option
+// (WithDiscoveryEndpoints, DiscoveryEndpointsFromEnv), for any id, bare or
+// inside llmprovider.For (0102-MADR DE18), one matching
 // llmprovider.ErrInvalidRequest; an OAuth or vendor CLI session, one matching
 // llmprovider.ErrUnsupported. A key that is empty once trimmed is no key, and
 // a server that takes no key gets no Authorization (llmprovider.NewStaticToken).
@@ -230,12 +236,18 @@ func New(opts ...llmprovider.Option) (llmprovider.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseEndpoints(first.Values()); err != nil {
+		return nil, err
+	}
 	id, err := idOf(first.Values())
 	if err != nil {
 		return nil, err
 	}
 	st, err := llmprovider.ResolveOptions(id, opts)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseEndpoints(st.Values()); err != nil {
 		return nil, err
 	}
 	if st.BaseURL() == "" {
@@ -278,6 +290,18 @@ func New(opts ...llmprovider.Option) (llmprovider.Provider, error) {
 			Images:           llmprovider.Supported,
 		},
 	}, nil
+}
+
+// refuseEndpoints refuses a discovery-endpoints option among values, by its
+// value's type: it is Discover's alone, and its scope, this package's id,
+// would otherwise let it pass a New whose id is "chatcompat", or one that
+// gets it inside For (0102-MADR DE18).
+func refuseEndpoints(values []any) error {
+	if slices.ContainsFunc(values, isEndpoints) {
+		return fmt.Errorf("%w: chatcompat.WithDiscoveryEndpoints is an option of chatcompat.Discover; New does not take it",
+			llmprovider.ErrInvalidRequest)
+	}
+	return nil
 }
 
 // idOf is the last WithID's id among values, refused as New says.

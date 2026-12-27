@@ -2,7 +2,8 @@
 # configuration wizard (no binary packaging targets).
 #
 # Prefer the user's Go toolchain install (go install ...), then PATH.
-GOPATH_BIN    := $(shell go env GOPATH)/bin
+# Forward slashes: sh strips the backslashes of a Windows GOPATH (0102-MADR DE65).
+GOPATH_BIN    := $(subst \,/,$(shell go env GOPATH))/bin
 GOBIN         := $(shell go env GOBIN)
 GOLANGCI_LINT ?= $(GOPATH_BIN)/golangci-lint
 # govulncheck runs at CI's pinned version, read from the workflow, so the

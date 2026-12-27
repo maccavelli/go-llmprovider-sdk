@@ -102,6 +102,16 @@ linters:
           - gocritic
           - goconst
         path: _test\.go
+      # gosec's G704 (SSRF via taint analysis) on Discover's request lines
+      # comes and goes from run to run, so a //nolint there is sometimes
+      # "unused" and nolintlint fails. Every host Discover asks is a checked
+      # loopback IP literal or 127.0.0.1, and its client follows no redirect:
+      # never the network (0102-MADR DE7, DE61; this rule is DE63). G704 in
+      # this one file only; every other gosec rule still runs here.
+      - linters:
+          - gosec
+        path: llmprovider/providers/chatcompat/discover\.go$
+        text: G704
       - linters:
           - godot
         text: Comment should end in a period

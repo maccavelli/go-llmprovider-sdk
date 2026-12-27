@@ -2,6 +2,7 @@ package wizard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -15,16 +16,23 @@ import (
 // server chatcompat.Discover finds on this machine, and Providers, when set,
 // with the found ids. o is a copy, and Providers is cloned before it grows,
 // so the caller's Options are not changed (0066-MADR V5, Q2 (a); its
-// amendment "Q2 (a)'s details"). An ended ctx gives its error, wrapped.
+// amendment "Q2 (a)'s details"). Discover asks where discoveryOption says
+// (0102-MADR DE13). An ended ctx gives its error, wrapped; so does a
+// discovery-endpoints value Discover refuses, naming
+// Options.LocalServerEndpoints when it was the source (DE16, DE25).
 func withLocalServers(ctx context.Context, o Options) (Options, error) {
 	var opts []llmprovider.Option
 	if o.HTTPClient != nil {
-		// Discover is given the client only: ProviderOptions may hold an
-		// option it refuses (the amendment, C45).
+		// Discover is given the client and the endpoints only:
+		// ProviderOptions may hold an option it refuses (the amendment, C45).
 		opts = append(opts, llmprovider.WithHTTPClient(o.HTTPClient))
 	}
-	servers, err := chatcompat.Discover(ctx, opts...)
+	endpoints, fromField := discoveryOption(o)
+	servers, err := chatcompat.Discover(ctx, append(opts, endpoints)...)
 	if err != nil {
+		if fromField && errors.Is(err, llmprovider.ErrInvalidRequest) {
+			return Options{}, fmt.Errorf("wizard: look for the servers on this machine (Options.LocalServerEndpoints): %w", err)
+		}
 		return Options{}, fmt.Errorf("wizard: look for the servers on this machine: %w", err)
 	}
 	callers, reg := o.registry(), llmprovider.NewRegistry()
@@ -59,6 +67,21 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 	}
 	o.Registry, o.Providers = reg, allow
 	return o, nil
+}
+
+// discoveryOption is the run's discovery-endpoints option, and whether
+// Options.LocalServerEndpoints is its source: the field when set, as a whole
+// list, else LLMPROVIDER_DISCOVERY_ENDPOINTS read through the run's
+// LookupEnv, which is an option that changes nothing when the variable is
+// unset; the variable is not read when the field is set (0102-MADR DE4,
+// DE13, DE34). It is called only by a run that looks for the servers, so
+// neither is read otherwise (DE15, DE35). WithDiscoveryEndpoints copies the
+// field (DE17).
+func discoveryOption(o Options) (llmprovider.Option, bool) {
+	if len(o.LocalServerEndpoints) > 0 {
+		return chatcompat.WithDiscoveryEndpoints(o.LocalServerEndpoints...), true
+	}
+	return chatcompat.DiscoveryEndpointsFromEnv(o.lookupEnv()), false
 }
 
 // localPort is the port of d's default endpoint when d runs on this machine

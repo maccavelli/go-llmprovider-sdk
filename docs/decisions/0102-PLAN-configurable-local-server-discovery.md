@@ -84,6 +84,9 @@ Each with the call site that needs it; the MADR's API table is the source.
   `CHANGELOG.md`, `authcontract/CHANGELOG.md` (DE33), `docs/README.md`, this
   pair, and 0101's PLAN status in Phase 3.
 * `scripts/coverage-floors.txt` only if a floor must change, by this record.
+* `.golangci.yml`: one exclusion rule, `gosec` `G704` in
+  `llmprovider/providers/chatcompat/discover.go` only (MADR DE63; added
+  2026-12-26 by deviation D2's ruling, Phase 1).
 
 ### Out of scope
 
@@ -286,6 +289,23 @@ host gates are green.
      (`TestDiscoverEndpoints_EndedContext_0102/deadline_passed`, beside the
      cancel case, asserting `context.DeadlineExceeded` and not
      `context.Canceled`), each red first and its plant caught.
+   * *(Added 2026-12-26, pass 2.)* **The Phase 1 code review's rows, as
+     ruled:** DE58's Debug-line sub-case
+     (`TestDiscoverEndpoints_NoServerLogged_0102`), DE61
+     (`TestDiscoverEndpoints_RedirectNotFollowed_0102`; `Discover` asks
+     through a copy of the client that follows no redirect) and DE62
+     (`TestDiscoverEndpoints_BracketedIPv4Refused_0102`), and the fixes inside
+     DE11 (the order case), DE12 (the cap checked as the list grows) and DE28
+     (the URL from `BaseURL`, the hook), each red first and its plant caught.
+   * *(Added 2026-12-26, pass 3.)* **Deviation D2's ruling, DE63 (a config
+     change):** one rule in `.golangci.yml`'s `linters.exclusions.rules`
+     (linter `gosec`, path `llmprovider/providers/chatcompat/discover\.go$`,
+     text `G704`, its comment citing DE7 and DE61), and the two
+     `//nolint:gosec // G704` directives removed from `discover.go`;
+     nolintlint's settings (0021-MADR Z5) unchanged. Its check: `make lint`
+     five times on this Mac and five on the Windows laptop, each with a fresh
+     `GOLANGCI_LINT_CACHE`, every run exit 0; its two plants (the rule
+     removed; a second gosec finding in the file still reported).
 7. **Checks** of "Rules for every phase": `make pre-add-check`, `make lint`,
    `make api-check`, `make coverage-check` (R47: no floor falls), then
    `run-heavy -- python3 -B tools/gate.py`, exits recorded; then the host gates
@@ -337,6 +357,14 @@ the deadline case, the warning on a saved unavailable server).
      as `local-11434`; the undeclared run still sends no probe (DE41).
      DE60's warning is notified before the menu, at `LevelWarn`, and DE45's
      default rule stands.
+   * *(Added 2026-12-26, deviation D2's rulings.)* **DE64:** the
+     identification probe asks through a copy of the client that follows no
+     redirect, as `Discover` does (DE61);
+     `TestLocalServerProviders_IdentifyRedirectNotFollowed_0102`, red first,
+     and its two plants (the copy not used; the caller's client changed in
+     place) caught. DE63's exclusion does not cover the probe's file: a
+     `G704` there is a new case for the MADR's table, not a widening of the
+     rule.
 6. **Checks** as in Phase 1, step 7, host gates included, and `python3 -B
    tools/apidiff.py v1.36.0` (DE54), its output compared line for line with
    DE30's six.
@@ -467,8 +495,8 @@ the test each ruled row names.
 | DE8 | 1 | `TestDiscoverEndpoints_Forms_0102` | none named; seen red first |
 | DE9 | 1 | `TestDiscoverEndpoints_URLRefused_0102` | 1 |
 | DE10 | 1 | `TestDiscoverEndpoints_BadPort_0102` | 1 |
-| DE11 | 1 | `TestDiscoverEndpoints_Duplicates_0102` | 1 |
-| DE12 | 1 | `TestDiscoverEndpoints_Cap_0102` | 1 |
+| DE11 | 1 | `TestDiscoverEndpoints_Duplicates_0102` (with the order case, 2026-12-26 code review) | 2 |
+| DE12 | 1 | `TestDiscoverEndpoints_Cap_0102` (with the early-cap case, 2026-12-26 code review) | 2 |
 | DE13 | 1 | `TestLocalServerEndpoints_Precedence_0102/precedence`, `TestDiscoverEndpoints_LaterOptionWins_0102` | 1 |
 | DE14 | 1 | `TestLocalServerEndpoints_Precedence_0102/replace_not_merge` | 1 |
 | DE15 | 1 | `TestLocalServerEndpoints_OffReadsNothing_0102` | 1 |
@@ -483,7 +511,7 @@ the test each ruled row names.
 | DE24 | 1 | `TestDiscoverEndpoints_Concurrent_0102` | 1 |
 | DE25 | 1 | `TestDiscoverEndpoints_ErrorNoEcho_0102` | 1 |
 | DE26 | 1 | `TestDiscoverEndpoints_HostIndependent_0102` | 1 |
-| DE28 | 1 | `TestLive_DiscoverEndpoints_0102` (live-tagged, by hand on this Mac) | 2 |
+| DE28 | 1 | `TestLive_DiscoverEndpoints_0102` (live-tagged, by hand on this Mac) | 4 (2 from the 2026-12-26 code review) |
 | DE34 | 1 | `TestLocalServerEndpoints_Precedence_0102/replaced_value` | 2 |
 | DE35 | 1 | `TestLocalServerEndpoints_KnownIDReadsNothing_0102` | 1 |
 | DE36 | 1 | `TestDiscoverEndpoints_Spellings_0102` | 2 |
@@ -508,8 +536,13 @@ the test each ruled row names.
 | DE56 | 1 | `TestLocalServerEndpoints_BoundHook_0102` (with `internal/probebound`'s own test) | 1 |
 | DE57 | 1b | `TestLocalServerProviders_RegistryPortNotOllama_0102` | 1 |
 | DE58 | 1 | `TestDiscoverEndpoints_SilentIsNoServer_0102` (fake dialer, all OSes); `TestDiscoverEndpoints_ClosedPortWindows_0102` (`//go:build windows`, Windows laptop only); the host gates | 2 (the second on the Windows laptop) |
+| DE58, the Debug line | 1 | `TestDiscoverEndpoints_NoServerLogged_0102` (2026-12-26 code review) | 1 |
 | DE59 | 1, 1b | `TestDiscoverEndpoints_EndedContext_0102/deadline_passed`, `TestLocalServerProviders_EndedContext_0102/deadline_passed` | 1 |
 | DE60 | 1b | `TestLocalServerProviders_SavedUnavailableDefault_0102` | 1 |
+| DE61 | 1 | `TestDiscoverEndpoints_RedirectNotFollowed_0102` (2026-12-26 code review) | 2 |
+| DE62 | 1 | `TestDiscoverEndpoints_BracketedIPv4Refused_0102` (2026-12-26 code review) | 1 |
+| DE63 | 1 | `make lint` ×5 with a fresh lint cache each on this Mac and on the Windows laptop, every run exit 0; `tools/gate.py`'s `lint` (2026-12-26, deviation D2) | 2 |
+| DE64 | 1b | `TestLocalServerProviders_IdentifyRedirectNotFollowed_0102` (2026-12-26, deviation D2) | 2 |
 
 The DE19 and DE53 rows cover cancellation; DE59's `deadline_passed`
 subtests are its own, so the map stays one to one.
@@ -714,3 +747,440 @@ release; nothing staged.
 Exit criterion met: no blocker; every cited line holds at `HEAD`; DE55 to DE60
 are ruled in their rows; the MADR is `accepted`; the PLAN is approved (the
 owner's word recorded above) and is now `in-progress`. Phase 1 may start.
+
+### Phase 1, pass 1 (2026-12-26)
+
+The owner's word: "Proceed with Phase 0 and 1 (Recommended)". HEAD `4f8b865` on
+`main`, clean at the start. Nothing staged or committed. Deviation D1 below
+(a gate this phase runs failed on a doc table the PLAN put in no phase before
+Phase 2) held the exit criterion until the owner ruled it the same day; it is
+met, as the end of this entry says.
+
+**Files.** New: `internal/probebound/probebound.go` and its test (DE56);
+`llmprovider/providers/chatcompat/discover_endpoints.go` (the option, the
+helper, the grammar), `discover_endpoints_0102_test.go`,
+`discover_endpoints_0102_windows_test.go` (`//go:build windows`),
+`live_discover_endpoints_0102_test.go` (`live_gateways`);
+`wizard/local_server_endpoints_0102_test.go`. Changed:
+`chatcompat/discover.go` (the list from the options, `askEndpoint`, the bound
+from `internal/probebound`, `discoverBound` removed as DE56 says),
+`chatcompat/chatcompat.go` (DE18's check under both resolutions; the package
+and `New` docs), `wizard/configure.go` (`Options.LocalServerEndpoints` and its
+doc, DE38's line in it), `wizard/local_servers.go` (`discoveryOption`, the
+wrapped error naming the field). No existing test file changed.
+
+**Rows built, each with its test (the test map):** DE1 to DE26 but DE22's
+probe part (Phase 1b), DE28, DE34 to DE38, DE56, DE58, DE59's `Discover`
+case: ~~38 tests (24 in `chatcompat`, 12 in `wizard`, 1 in `probebound`, and
+the Windows-only test)~~ 39 tests (25 in `chatcompat`, 12 in `wizard`, 1 in
+`probebound`, and the Windows-only test; the 38 of the green run below are
+all but the Windows-only test), plus the live test. *(Corrected 2026-12-26 in
+pass 2, from the Phase 1 code review: the count was miscounted; no test
+changed.)* Notes on placement, none a change
+of a row:
+
+* `TestDiscoverEndpoints_ErrorNoEcho_0102` is in the `wizard` file: it calls
+  `ConfigureLLM` as DE25 asks, and a `chatcompat` test cannot import `wizard`.
+* DE2's order is pinned by the result: the asks are concurrent, so the test
+  checks the seven requests as a set through a refusing transport, then the
+  seven `BaseURL`s in C1's order through a transport answering all seven.
+* DE15's and DE35's "blank `LocalServerProviders` entry" parts wait for the
+  field, which Phase 1b adds (its step 2 names DE15 and DE35 for that check).
+  Phase 1's two tests hold the field, the variable and the reader parts, and
+  DE15's also checks that the bad field is found once `LocalServers` is on.
+* `probebound.Identify` exists now, unread until Phase 1b's `identifyBound`.
+* `Discover` logs a refused or silent endpoint at Debug, with the transport's
+  error (DE58's plant needs that error to exist); the two request lines carry
+  `//nolint:gosec // G704`, the host being a checked loopback literal (DE7).
+
+**Red first.** The 35 tests that need the new code were run with `python3 -B
+tools/redgreen.py --root <stub tree> red.json --expect fail`: exit 0, "35 of
+35 fail as expected". The stub tree is HEAD with the test files and the names
+as stubs that do nothing (bounds fixed at 300 ms, both options
+`llmprovider.Option{}`, the field unread); each fails on its assertion (the
+defaults asked where an override was given, no `ErrInvalidRequest`, the
+deadline 300 ms). The default's three tests (`_DefaultUnchanged_0102`,
+`_DefaultMenu_0102`, `_NilReader_0102`) were `--expect pass` on the stub tree:
+exit 0, "3 of 3 pass"; they are seen red by their plants. At HEAD without the
+stubs (`--rev HEAD`, the test files copied in) no package builds ("undefined:
+Discover", "undefined: WithDiscoveryEndpoints"): exit 1, "missing (did not
+build)", the build error's red the step allows. The Windows test was seen red
+on the Windows laptop by a check run as a plant
+(`WithDiscoveryEndpoints` as the stub): exit 0, caught, "dials map[...]; want
+127.0.0.1:1 alone". That stub asks the seven defaults, and in that check
+reached a server answering on the laptop's port 11434 with one `GET
+/v1/models`; nothing else was sent.
+
+**Green.** `redgreen.py green.json --expect pass` on the working tree: exit
+0, "38 of 38 pass as expected" (`TestDiscoverEndpoints_IPv6Listener_0102`
+passed, not skipped, here and on the Windows laptop). `go test -count=1
+./internal/probebound ./llmprovider/providers/chatcompat ./wizard`: exit 0.
+`make vet`: exit 0. `gofmt -l` on the three packages: nothing.
+
+**Plants: 34 of 34 caught** (31 by `tools/plant.py`, one spec per row, on
+the final tree, exit 0 each, "27 of 27 specs caught every plant"; 2 for
+DE28; 1 on the Windows laptop). Each FAIL line:
+
+| Row | Plant | FAIL |
+| :--- | :--- | :--- |
+| DE1 | `WithDiscoveryEndpoints` unexported | `chatcompat` and `wizard` `[build failed]`, "undefined: WithDiscoveryEndpoints" |
+| DE2 | the default list reordered | `--- FAIL: TestDiscoverEndpoints_DefaultUnchanged_0102` |
+| DE2 | 1234 dropped | `TestDiscoverEndpoints_DefaultUnchanged_0102`, `TestLocalServerEndpoints_DefaultMenu_0102` |
+| DE3 | empty read as the default | `TestDiscoverEndpoints_EmptyOption_0102` |
+| DE6 | a malformed variable falls back to the default | `TestDiscoveryEndpointsFromEnv_Malformed_0102` |
+| DE7 | the loopback check removed | `TestDiscoverEndpoints_NonLoopbackRefused_0102` |
+| DE9 | a path accepted and dropped | `TestDiscoverEndpoints_URLRefused_0102` |
+| DE10 | `Atoi` alone | `TestDiscoverEndpoints_BadPort_0102` |
+| DE11 | no dedupe | `TestDiscoverEndpoints_Duplicates_0102` |
+| DE12 | the cap removed | `TestDiscoverEndpoints_Cap_0102` |
+| DE13 | the variable beats the field | `TestLocalServerEndpoints_Precedence_0102/precedence` |
+| DE14 | the list appended to the defaults | `TestLocalServerEndpoints_Precedence_0102/replace_not_merge` |
+| DE15 | the variable read before the `LocalServers` test | `TestLocalServerEndpoints_OffReadsNothing_0102` |
+| DE17 | the slice kept (`-race`) | `TestDiscoverEndpoints_SliceCopied_0102`, "after an edit: requests [127.0.0.1:24142 ...]" and a race report |
+| DE18 | the type check removed | `TestDiscoverEndpoints_NewRefuses_0102` |
+| DE19 | the asks made one after another | `TestDiscoverEndpoints_AllAtOnce_0102`, "barrier not met: 1 of 7" |
+| DE19 | the `ctx.Err()` check after the wait removed | `TestDiscoverEndpoints_EndedContext_0102` (all three subtests) |
+| DE20 | the host joined as `host + ":" + port` | `TestDiscoverEndpoints_IPv6_0102` |
+| DE23 | any 200 labelled "Ollama" | `TestDiscoverEndpoints_NotOllama_0102` |
+| DE24 | the caller's list in a package variable (`-race`) | `TestDiscoverEndpoints_Concurrent_0102`, a race report |
+| DE25 | the entry echoed | `TestDiscoverEndpoints_ErrorNoEcho_0102` |
+| DE26 | the override omitted | `TestDiscoverEndpoints_HostIndependent_0102`, "guard: a request to port 11434" |
+| DE28 | a stub whose listing carries no Ollama marks | `TestLive_DiscoverEndpoints_0102`, "want one server labelled Ollama" |
+| DE28 | a stub whose `/api/version` is `{"version":1}` | `TestLive_DiscoverEndpoints_0102`, "version 1; want a string such as 0.13.1" |
+| DE34 | errors kept from a replaced value | `TestLocalServerEndpoints_Precedence_0102/replaced_value` |
+| DE34 | an unset `FromEnv` replaces the earlier list with the default | `TestLocalServerEndpoints_Precedence_0102/replaced_value` |
+| DE35 | the values checked before the known-id test | `TestLocalServerEndpoints_KnownIDReadsNothing_0102` |
+| DE36 | the mapped refusal removed | `TestDiscoverEndpoints_Spellings_0102` |
+| DE36 | the entry's own spelling kept | `TestDiscoverEndpoints_Spellings_0102` |
+| DE37 | the reader called unchecked | `TestDiscoveryEndpointsFromEnv_NilReader_0102` (the panic) |
+| DE56 | the hook not applied | `TestLocalServerEndpoints_BoundHook_0102`, a deadline under 20 s |
+| DE58 | a refusal read as an error of `Discover` | `TestDiscoverEndpoints_SilentIsNoServer_0102` |
+| DE58 | the Windows test's port bound and answering (Windows laptop) | `TestDiscoverEndpoints_ClosedPortWindows_0102`, "want no server and no error" |
+| DE59 | the run's end told by `context.Canceled` alone | `TestDiscoverEndpoints_EndedContext_0102/deadline_passed` |
+
+The DE28 plants replace the live test's switch with a stub server on a
+scratch clone; a control run with an Ollama-shaped stub (`0.13.1`) passes, so
+each plant fails for its own reason.
+
+**Live test (DE28), by hand on this Mac:** with `LLMPROVIDER_LIVE_0102=1`,
+exit 0, "live: 127.0.0.1:11434 is Ollama 0.40.19, 2 models"; switched off,
+exit 0, SKIP "set LLMPROVIDER_LIVE_0102 to ...". `go vet -tags live_gateways`
+is in the gate (`vet-*-live`, rc 0).
+
+**`tools/apidiff.py v1.36.0`**, exit 0, the three names of DE30's six that
+this phase adds, and nothing else (the other three are Phase 1b's):
+
+```text
+Compatible changes:
+- ./llmprovider/providers/chatcompat.DiscoveryEndpointsFromEnv: added
+- ./llmprovider/providers/chatcompat.WithDiscoveryEndpoints: added
+- ./wizard.Options.LocalServerEndpoints: added
+```
+
+**Host gates.**
+
+| Host | Command | Exit |
+| :--- | :--- | :--- |
+| this Mac | `make lint` (host and `GOOS=windows`, both modules) | 0, "0 issues" ×4 |
+| this Mac | `make api-check`, `dep-check`, `docs-check`, `parity-check`, `generate-check`, `fixtures-check`, `changelog-check`, `records-check`; `go mod tidy -diff` | 0 each |
+| this Mac | `python3 -B tools/claims.py` on the MADR | 0, "58 of 58 pass" |
+| this Mac | `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | 0 |
+| this Mac | `run-heavy -- python3 -B tools/gate.py`, after D1's rows | 0: 30 of 30 |
+| this Mac | `run-heavy -- python3 -B tools/gate.py`, before D1's ruling | **1**: 28 of 30; `tables-check` rc 2 and `gate-selftest` rc 2 (D1); every other check rc 0, `test-race-cover`, `test-shuffle`, `test-repeat`, `coverage-check`, `markdownlint`, `links-check`, `disclosure-check` and `deny-scan` among them |
+| the Linux machine (bare metal) | `run-on-host --race --with-git -- env GOMAXPROCS=2 go test -race -count=50 -run '_0102$'` over the three packages | 0, count 50 |
+| the Windows laptop | `run-on-host --with-git -- go test -count=1 -v -run '_0102$\|_0066$\|_0061$' ./wizard ./llmprovider/providers/chatcompat` | 0, 130 PASS, `TestDiscoverEndpoints_ClosedPortWindows_0102` among them |
+| the Windows laptop | `tools/plant.py` on DE58's Windows plant; the Windows red check | 0, caught; 0, caught |
+
+**Deviation D1 (2026-12-26): `tables-check` needs rows for
+`internal/probebound`.** DE56 adds a package, and `scripts/check_tables.py`
+requires each package to have a row in `docs/architecture.md` and in
+`docs/guides/api-standards.md`, and `chatcompat`'s row to name what it
+imports. `make tables-check` exits 2 at the built code, pre-existing in no
+sense (the package is new):
+
+```text
+check-tables: docs/architecture.md: llmprovider/providers/chatcompat: imports internal/probebound, which its row does not name
+check-tables: docs/architecture.md: internal/probebound: no row
+check-tables: docs/guides/api-standards.md: internal/probebound: no row
+```
+
+`gate-selftest`'s four failures are the same three lines, met by
+`test_clean_copy_passes_every_gate` and three `tables-check` self-tests.
+The PLAN puts the architecture and api-standards edits in Phase 2, and no
+phase step names `internal/probebound`'s rows, so Phase 1's step 7 cannot
+pass `tools/gate.py`. Nothing was changed for it; the decision is the
+owner's. Not staged.
+
+*Ruled 2026-12-26.* The owner's words, verbatim: "Add the rows in Phase 1
+(Recommended)". Files added to Phase 1's scope: `docs/architecture.md` (the
+`internal/probebound` line of the tree and its row in the package table, and
+`internal/probebound` in `llmprovider/providers/chatcompat`'s row) and
+`docs/guides/api-standards.md` (the `internal/probebound` row of the import
+table). Phase 2's own edits of those files (R17, R30, R43) are unchanged. No
+MADR decision or fact changes. `make tables-check` then: exit 0, "52
+packages, 0 problem(s)". Re-run on this Mac, `run-heavy -- python3 -B
+tools/gate.py`: exit 0, "gate: 30 of 30 passed" (`tables-check` and
+`gate-selftest` rc 0); then `make records-check`, `markdownlint`,
+`links-check` and `disclosure-check`, each exit 0.
+
+**Exit criterion met (2026-12-26, after D1's ruling):** no blocker; every
+decided row of this phase has its test, seen red without its code and green
+with it; 34 of 34 plants caught; every pre-existing test of the two packages
+green unchanged; DE56, DE58 and DE59 tested as ruled; the host gates green
+on this Mac, the Linux machine and the Windows laptop. Ready to stage; the
+owner commits.
+
+**Follow-ups (out of the rows):** at the phase commit the MADR's evidence
+index, checked with `--rev self=HEAD`, will find C3 gone (`discoverBound`,
+replaced by DE56's hook) and C4, C7, C19, C20, C24 and C55 moved; the index
+is pinned at `71d7dfd`, so `tools/claims.py` passes now, and the next
+re-ground re-pins it.
+
+### Phase 1, pass 2 (2026-12-26)
+
+The code review of pass 1 (verdict FIX REQUIRED; no defect in parsing, the
+loopback checks, precedence, cancellation or `internal/probebound`) and the
+owner's three rulings on it, recorded in the MADR ("Owner rulings (2026-12-26,
+Phase 1 code review)"; DE58's Debug-line sub-case, DE61, DE62; dated notes in
+DE7, DE8, DE11, DE12 and DE28; evidence row C58). HEAD `4f8b865`, pass 1
+uncommitted in the tree. Nothing staged or committed. **The pass stopped at
+deviation D2 below** (a lint gate that does not give the same answer twice),
+before the heavy gates; the exit criterion is not met.
+
+**Files.** Changed in pass 2: `chatcompat/discover.go` (`noRedirects`, the
+Debug line naming the endpoint alone, `askEndpoint` returning the server
+only, the docs and the `G704` comments), `chatcompat/discover_endpoints.go`
+(the cap checked as the list grows; `reasonBracket` and its check; docs),
+`discover_endpoints_0102_test.go` (the guard's `location` and `refuseErr`;
+DE11's order case; DE12's early-cap case; three new tests),
+`live_discover_endpoints_0102_test.go` (the URL from `BaseURL`; the hook),
+this pair. No other file.
+
+**The review's items.**
+
+| Item | Fix | Test | Plant |
+| :--- | :--- | :--- | :--- |
+| 1 (Important) DE11's order untested | none needed: the code kept the first | `_Duplicates_0102`: `"24121","24122","127.0.0.1:24121"` gives 24121 then 24122 | the last copy kept |
+| 2 (Important) the Debug line ruled by no row | DE58's sub-case (ruled): `endpoint` alone, no error | `_NoServerLogged_0102` | the line deleted |
+| 3 (Minor) dedupe before the cap, quadratic | the 33rd address ends the parse, "more than 32 endpoints" | `_Cap_0102`: 33 addresses then `abc` gives the cap's error | the check after the loop |
+| 4 (Minor) the live test's URL and bound | the URL from `BaseURL` less `/v1`; `probebound.Lengthen` | `TestLive_DiscoverEndpoints_0102` | a bare-port variable with the old URL; a 1 s server, hook not applied |
+| 5 (Minor) the count | pass 1's entry corrected: 39 tests, 25 in `chatcompat` | none | none |
+| ruling DE61 redirects (pre-existing) | `Discover` asks through a copy of the client with `CheckRedirect` returning `http.ErrUseLastResponse` | `_RedirectNotFollowed_0102` | the copy not used; the caller's client changed in place |
+| ruling DE62 bracketed IPv4 | refused, "an IPv4 address in brackets; brackets are for an IPv6 address only" | `_BracketedIPv4Refused_0102` | the check removed |
+
+Item 4's old URL did not make a DNS lookup, as the review guessed, but
+worse: with the variable `60958`, `"http://"+endpoint` dialled
+`0.0.238.30:80` ("no route to host"), a non-loopback address. Tests now: 42
+(28 in `chatcompat`, 12 in `wizard`, 1 in `probebound`, the Windows-only
+test), plus the live test.
+
+**Red first.** A scratch tree, the working tree with pass 2's code reverted
+to pass 1's by 12 checked replacements (scratch script, exit 0, "12 of 12
+reversals applied"), the tests as pass 2 wrote them: `python3 -B
+tools/redgreen.py --root <that tree> red.json --expect fail` exit 0, "4 of 4
+fail as expected" (`_Cap_`, `_NoServerLogged_`, `_RedirectNotFollowed_`,
+`_BracketedIPv4Refused_`); `_Duplicates_0102` `--expect pass` exit 0, "1 of
+1", since it pins pass 1's behaviour and is seen red by its plant. The red
+lines show pass 1's defects: "a log line holds the transport's secret: ...
+error=Get ...: dial tcp: refused by a proxy holding token sk-planted-0102";
+"guard: a request to port 24232 (192.0.2.1:24232), which the test did not
+name", the redirect followed off loopback; `[127.0.0.1]:1234` "\<nil\>;
+want ErrInvalidRequest"; "endpoint 34: ...; want the cap's error".
+
+**Green, this Mac.** `go test -count=1 ./llmprovider/providers/chatcompat/
+./wizard/ ./internal/probebound/`: exit 0. The five new or changed tests
+`-v`: 5 PASS. `go vet -tags live_gateways` over the three packages: exit 0.
+`gofmt -l`: nothing. `tools/apidiff.py v1.36.0`: exit 0, the same three
+lines as pass 1 and nothing else.
+
+**Live test (DE28), by hand on this Mac:** with `LLMPROVIDER_LIVE_0102=1`
+and `LLMPROVIDER_LIVE_0102_ENDPOINT=11434` (a bare port), exit 0, "live: 11434
+(<http://127.0.0.1:11434>) is Ollama 0.40.19, 2 models"; switched off, exit 0,
+SKIP.
+
+**Plants: 41 of 41 caught on this Mac** (`tools/plant.py` on a scratch
+clone of the final tree, each spec exit 0). Pass 1's 27 unit specs were
+carried forward, three re-specified for the changed code (DE11's "no dedupe",
+DE19's "one after another", DE58's "a refusal read as an error of
+`Discover`", now a whole-file variant since `askEndpoint` returns no error):
+"31 of 31 specs caught every plant", 37 plants; the Debug-line plant was
+first caught by a build error (the loop index unused), re-specified to keep
+it used, then caught on its assertion. Live: 4 of 4, with 3 controls that
+must pass and did (each "NOT CAUGHT (exit 0)", so `plant.py` exit 1, as a
+control spec should). The new FAIL lines:
+
+| Row | Plant | FAIL |
+| :--- | :--- | :--- |
+| DE11 | the last copy kept, in its place | `_Duplicates_0102`, `Discover = ["http://127.0.0.1:24122/v1" "http://127.0.0.1:24121/v1"]; want [... 24121 ... 24122]` |
+| DE12 | the cap after the loop, as pass 1 | `_Cap_0102`, "endpoint 34: a port that is not ...; want the cap's error, not the 34th entry's" |
+| DE58 | a refusal read as an error of `Discover` (re-specified) | `_SilentIsNoServer_0102`, "Get ...: dial tcp: connection refused; want no server and no error" |
+| DE58, Debug line | the line deleted | `_NoServerLogged_0102`, "no-server lines []; want [DEBUG ... endpoint=127.0.0.1:24241]" |
+| DE61 | the copy not used | `_RedirectNotFollowed_0102`, "guard: a request to port 24232 (192.0.2.1:24232)", and the listing on 24233 found |
+| DE61 | the caller's client changed in place | `_RedirectNotFollowed_0102`, "the caller's client was changed: CheckRedirect set" |
+| DE62 | the bracket check removed | `_BracketedIPv4Refused_0102`, "option [127.0.0.1]:1234: \<nil\>; want ErrInvalidRequest" |
+| DE28 | a bare-port variable, the URL built from it (pass 1's) | `TestLive_DiscoverEndpoints_0102`, `Get "http://60958/api/version": dial tcp 0.0.238.30:80: connect: no route to host` |
+| DE28 | a server answering after 1 s, the hook not applied (pass 1's) | `TestLive_DiscoverEndpoints_0102`, "no server answered at 127.0.0.1:60975" then "the check skipped or stopped" |
+
+Every carried plant failed as in pass 1, on its assertion, but DE1's, which
+is a build failure by design. DE58's Windows plant was not re-run (the
+Windows laptop's run waits on D2).
+
+**Deviation D2 (2026-12-26): `make lint` does not give the same answer
+twice on `discover.go`.** `make pre-add-check` on the four Go files exited 2,
+and `make lint` exited 2: the host pass "0 issues", the `GOOS=windows` pass
+`discover.go:137:91` and `:142:30`, "directive `//nolint:gosec // G704: ...`
+is unused for linter "gosec" (nolintlint)". With both directives removed,
+gosec reports `G704: SSRF via taint analysis` on both lines, on both GOOS.
+Run again with a fresh `GOLANGCI_LINT_CACHE` each time (golangci-lint
+2.15.0, scratch scripts): the working tree `GOOS=windows` 4 of 4 clean,
+`GOOS=darwin` 4 of 5 clean and 1 with the two "unused" lines; a scratch clone
+of the same tree `GOOS=windows` 2 of 3 with them; the tree with pass 1's code
+restored, `GOOS=windows`, 2 of 5 with them. So gosec's G704 finding on these
+two lines comes and goes from run to run, and the shared lint cache keeps
+whichever answer it got first. **Pre-existing:** pass 1's code shows it
+(pass 1's "0 issues" ×4 was a passing draw), and the lines are pass 1's;
+HEAD's `discover.go` has no G704 directive, since its host and port were
+constants. `tools/gate.py` runs `make lint`, so the gate's answer depends on
+the draw. Nothing was changed for it. Not run, by the stop rule: `run-heavy
+-- python3 -B tools/gate.py`, the race ×50 on this Mac and on the Linux
+machine, the Windows laptop's run. The records checks, which read no Go, were run (below).
+
+**Records checks, this Mac:** `make records-check`, `make markdownlint`,
+`make links-check`, `make disclosure-check`, `python3 -B tools/recordlint.py
+--changed`, `python3 -B tools/denyscan.py --changed`: exit 0 each; `python3 -B
+tools/claims.py` on the MADR: exit 0, "59 of 59 pass" (C58 added).
+
+*Open:* the owner's resolution is needed before the gates (the hand-back
+carries the options).
+
+*Ruled 2026-12-26.* The owner's words, verbatim: "Exclude G704 for
+discover.go (Recommended)" (MADR DE63) and "Pass 3 yes; DE42 refuses
+redirects (Recommended)" (a third build pass on Phase 1; MADR DE64, built in
+Phase 1b). Files added to Phase 1's scope: `.golangci.yml` (one exclusion
+rule, a config change; the scope list and step 6 name it). The MADR gains
+DE63, DE64, C59, dated notes in DE42 and DE61, and the rulings' section. No
+other decision or fact changes.
+
+### Phase 1, pass 3 (2026-12-26)
+
+The owner's words: "Exclude G704 for discover.go (Recommended)" and "Pass 3
+yes; DE42 refuses redirects (Recommended)" (D2's ruling above; MADR DE63 and
+DE64). The third and last build pass on this phase. HEAD `4f8b865`, passes 1
+and 2 uncommitted in the tree. Nothing staged or committed. **The pass
+stopped at deviation D3 below** (`make lint` cannot run its `GOOS=windows`
+lines on the Windows laptop), so the exit criterion is not met.
+
+**Files.** Changed in pass 3: `.golangci.yml` (the config change: one rule
+in `linters.exclusions.rules`, linter `gosec`, path
+`llmprovider/providers/chatcompat/discover\.go$`, text `G704`, with a comment
+citing DE7, DE61 and DE63; nolintlint's `require-specific` and `allow-unused`
+untouched); `chatcompat/discover.go` (the two `//nolint:gosec // G704`
+directives removed; the comment above the two request lines names DE63);
+this pair. No test file changed. DE64 is recorded for Phase 1b and not built.
+
+**DE63's plants: 2 of 2 caught** (`tools/plant.py` on a scratch clone, each
+spec exit 0; the check is a scratch script that lints `chatcompat` with a
+fresh `GOLANGCI_LINT_CACHE` and prints each gosec finding at `discover.go`).
+Control, on the tree: no gosec finding at `discover.go`, exit 0.
+
+| Row | Plant | FAIL |
+| :--- | :--- | :--- |
+| DE63 | the rule removed | `discover.go:138:40` and `:143:24`, "G704: SSRF via taint analysis (gosec)", in run 1 of up to 3 |
+| DE63 | a weak-credential constant planted in `discover.go`, the rule in place | `discover.go:129:7`, "G101: Potential hardcoded credentials (gosec)" |
+
+**Lint stability.** `make lint` (host and `GOOS=windows`, both modules), five
+times, each with its own fresh `GOLANGCI_LINT_CACHE` (a scratch script; the
+shared cache untouched):
+
+| Host | Exits | Result |
+| :--- | :--- | :--- |
+| this Mac | 0, 0, 0, 0, 0 | 5 of 5 exit 0, no issue line |
+| the Windows laptop | 2, 2, 2, 2, 2 | **0 of 5** exit 0: in each run the first line (native Windows) printed "0 issues.", then the `GOOS=windows` line failed before linting, D3 |
+
+**Gates run, all green:**
+
+| Host | Command | Exit |
+| :--- | :--- | :--- |
+| this Mac | `run-heavy -- python3 -B tools/gate.py` | 0, "gate: 30 of 30 passed" (`lint` among them) |
+| this Mac | `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | 0, count 50 |
+| the Linux machine (bare metal) | `run-on-host --race --with-git --` the same command | 0, count 50 |
+| this Mac | `python3 -B tools/claims.py` on the MADR | 0, "60 of 60 pass" (C59 added) |
+| this Mac | `python3 -B tools/apidiff.py v1.36.0` | 0, the same three "added" lines as passes 1 and 2, nothing else |
+| this Mac | `gofmt -l` on `discover.go` | nothing |
+| this Mac, after this entry | `make records-check markdownlint links-check disclosure-check`; `python3 -B tools/recordlint.py --changed`; `python3 -B tools/denyscan.py --changed`; `tools/claims.py` again | 0 each |
+
+**Not run, by the stop rule:** the Windows laptop's `go test -count=1 -run
+'_0102$|_0066$|_0061$' ./wizard ./llmprovider/providers/chatcompat`
+(`TestDiscoverEndpoints_ClosedPortWindows_0102` among them) and DE58's
+Windows plant.
+
+**Deviation D3 (2026-12-26): `make lint` cannot run its `GOOS=windows` lines
+on the Windows laptop.** In all five runs `Makefile:46` (`GOOS=windows
+$(GOLANGCI_LINT) run ...`) failed with:
+
+```text
+/usr/bin/sh: line 1: C:Users<user>go/bin/golangci-lint: No such file or directory
+make: *** [makefile:42: lint] Error 127
+```
+
+`GOLANGCI_LINT` is `$(shell go env GOPATH)/bin/golangci-lint`, which on that
+host is `C:\Users\<user>\go/bin/golangci-lint`. Make runs the first recipe
+line directly, so it works ("0 issues."). The second line starts with a
+variable assignment, so it goes through `sh`, which drops the backslashes.
+**Pre-existing:** the `Makefile` has not changed since `4f8b865`. It is not
+DE63's: the line fails before `golangci-lint` starts. No earlier pass ran
+`make lint` on the Windows laptop (pass 1's Windows rows are `go test` and a
+plant; pass 2's "Windows" lint runs were `GOOS=windows` on this Mac). The
+native Windows pass gave "0 issues." in 5 of 5 fresh-cache runs, but it is
+the first line of `make lint`, not the brief's all-exit-0 measure. Nothing
+was changed for it. Not staged.
+
+*Open:* the owner's resolution is needed (the hand-back carries the options).
+This is the last build pass the owner authorised for Phase 1.
+
+*Resolved (2026-12-26):* the owner's words, "Fix the Makefile path (Recommended)", recorded as 0102-MADR-configurable-local-server-discovery.md DE65. Phase 1, pass 4 changes the `Makefile` only: `GOPATH_BIN` turns backslashes to forward slashes. The `Makefile` joins the phase's files.
+
+### Phase 1, pass 4 (2026-12-26)
+
+The owner's words: "Fix the Makefile path (Recommended)" (D3's ruling above;
+MADR DE65). The fourth pass on this phase, authorised for D3 alone. HEAD
+`4f8b865`, passes 1 to 3 uncommitted in the tree. Nothing staged or committed.
+
+**Files.** Changed in pass 4: `Makefile` (one line: `GOPATH_BIN := $(subst
+\,/,$(shell go env GOPATH))/bin`, with a comment naming DE65; `GOBIN` and the
+other variables untouched); this pair (DE65 row, ruling bullet and the
+Confirmation mapping in the MADR; this entry). No Go source or test changed.
+
+**DE65's plant: caught.** On the Windows laptop, on the remote scratch copy,
+the old line restored (`GOPATH_BIN := $(shell go env GOPATH)/bin`), `make
+lint` with a fresh `GOLANGCI_LINT_CACHE`: the native line printed "0 issues.",
+the `GOOS=windows` line failed with `/usr/bin/sh: line 1:
+C:Users<user>go/bin/golangci-lint: No such file or directory`, `make: ***
+[lint] Error 127` (make's own exit 2). With the fix, the same command exits 0
+(runs below).
+
+**Lint, `make lint` (host and `GOOS=windows`, both modules), each run with a
+fresh `GOLANGCI_LINT_CACHE`:**
+
+| Host | Exits | Result |
+| :--- | :--- | :--- |
+| the Windows laptop | 0, 0, 0, 0, 0 | 5 of 5 exit 0, "0 issues." on all four lines of each run; the golangci-lint path prints with forward slashes |
+| this Mac | 0 | 1 run, no regression |
+
+**Other gates, all green:**
+
+| Host | Command | Exit |
+| :--- | :--- | :--- |
+| the Windows laptop | `run-on-host --with-git -- go test -count=1 -v -run '_0102$\|_0066$\|_0061$' ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | 0, 134 PASS, 0 FAIL, `TestDiscoverEndpoints_ClosedPortWindows_0102` among them |
+| the Windows laptop | `tools/plant.py` on DE58's Windows plant | 0, caught (`TestDiscoverEndpoints_ClosedPortWindows_0102` FAIL) |
+| this Mac | `run-heavy -- python3 -B tools/gate.py` | 0, "gate: 30 of 30 passed" |
+| this Mac | `make records-check markdownlint links-check disclosure-check`; `python3 -B tools/recordlint.py --changed`; `python3 -B tools/denyscan.py --changed` | 0 each |
+| this Mac | `python3 -B tools/claims.py` on the MADR | 0, "60 of 60 pass" |
+| this Mac | `python3 -B tools/apidiff.py v1.36.0` | 0, the same three "added" lines, nothing else |
+
+**Exit criterion: met.** No blocker; every decided row of Phase 1 tested
+(DE1 to DE30 as built, DE56 to DE63, DE65); the plants caught (DE63's two in
+pass 3, DE65's in this pass, DE58's Windows plant); `make lint` exits 0 on both
+hosts; the gate is 30 of 30. DE64 is Phase 1b's. Not staged.
+
+Review (2026-12-26): APPROVE; three Minor fixes applied (DE65 wording, rulings list, live test no-redirect).
