@@ -288,7 +288,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ## Execution record
 
-~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; ~~Phases 1 to 4 are not started~~ Phase 1, pass 1 follows that (2026-12-27); ~~Phases 2 to 4 are not started~~ Phase 2, pass 1 follows that (2026-12-28); Phases 3 and 4 are not started.)*
+~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; ~~Phases 1 to 4 are not started~~ Phase 1, pass 1 follows that (2026-12-27); ~~Phases 2 to 4 are not started~~ Phase 2, pass 1 follows that (2026-12-28); ~~Phases 3 and 4 are not started~~ Phase 3, pass 1 follows that (2026-12-28); Phase 4 is not started.)*
 
 ### Owner approval (2026-12-27)
 
@@ -571,3 +571,20 @@ PL19 for this phase's files: `python3 -B tools/plant.py plants-lb20-p2.json`, wi
 2. 0102's `TestDiscoverEndpoints_AllAtOnce_0102` has a `select` coin flip (`discover_endpoints_0102_test.go:503-530`), the likely cause of the one-off `Discover returned before the barrier: 1 of 1` recorded in Phase 1's gate. That test is 0102's stream (LB21: not edited here). It did not recur in this pass: the race run and the gate's `test-race-cover` passed.
 
 Not done in this pass, by the PLAN's order: Phases 3 and 4. Nothing was staged or committed; no tag or release was made.
+
+### Phase 3, pass 1 (2026-12-28)
+
+The coordinator's brief named Phase 3, pass 1, under the owner's approval above. `HEAD` was `358c85f` (Phase 2, committed); `git status --porcelain` was empty at the start. Verdict: no blocker; Markdown only.
+
+**What changed.**
+
+* `CHANGELOG.md`, `[Unreleased]`, **Added**: two entries. The first names `catalog.WithListingContext` and `auth.(*OAuthSession).UseRefreshAttemptContext` with their defaults (10 s and 15 s, unchanged) and links 0105's MADR. The second names 0102's Phase 1: `chatcompat.DiscoveryEndpointsFromEnv`, `chatcompat.WithDiscoveryEndpoints`, `wizard.Options.LocalServerEndpoints` and `LLMPROVIDER_DISCOVERY_ENDPOINTS`, links 0102's MADR, and says servers a consumer cannot run are not yet marked and that `v1.38.0` adds the marking and `wizard.Options.LocalServerProviders`. It carries no "experimental" wording (LB43, PL43). The `[v1.37.0]` heading and compare links are Phase 4 step 3's.
+* `docs/architecture.md`: the refresh bullet (formerly "each attempt is bounded at 15 s", line 1011) names `UseRefreshAttemptContext`; the Discovery section's "10 s bound" names `catalog.WithListingContext`.
+* `README.md`: the Listing bullet names the option.
+* `docs/guides/api-standards.md`: R17's list of shared options gains `catalog.WithListingContext`, with a dated amendment citing the MADR. The session method is not listed there.
+* README bullets on Kilo's profile check and the wizard's probe state other bounds (`auth.KiloProfile`, `Options.DiscoverLimit`), not the listing bound, and are unchanged.
+* No release-notes report exists in this repository's pattern: a release's notes are its `CHANGELOG.md` section, which the `release` job publishes. None was written.
+
+**Gates, on this macOS machine:** `make markdownlint links-check changelog-check docs-check` exit 0 ("0 issues", "0 problem(s), 1680 relative link(s)", "0 problem(s)", "0 violation(s)"). The records and scan gates ran before the commit; their exits are in the handoff.
+
+Not done in this pass, by the PLAN's order: Phase 4 (the three-host run, the push, the tag, which are the owner's). No push, tag or release was made.

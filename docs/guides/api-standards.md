@@ -230,10 +230,11 @@ tool that holds a rule, where one does. For how the code is laid out, read
   to all of them, as `opencode.WithRoute` is to both gateways. One that every
   provider takes, whatever its id, is a shared option
   (`llmprovider.SharedOption`), as `catalog.WithCache`,
-  `catalog.WithModelLayer`, `catalog.WithMetadata` (0093 D1) and
+  `catalog.WithModelLayer`, `catalog.WithMetadata` (0093 D1),
+  `catalog.WithListingContext` (0105 D1) and
   `chatcompat.WithID` are. (0015 D5, and its
   amendment "the OpenCode family"; 0061, amendments "Phase 4's options" and
-  "E2 and E4's menu, made exact before Phase 4c")
+  "E2 and E4's menu, made exact before Phase 4c"; amended 2026-12-28 by 0105-MADR-injectable-model-listing-bound.md)
 - **R18. A foreign option is an error from `New`,** never ignored, unless
   the caller scoped it with `For(id, …)`: an overlay for another id is
   skipped. A shared option is foreign to no provider: one that does not read

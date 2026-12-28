@@ -1008,7 +1008,9 @@ for a session, from the store.
     - an early refresh that fails, other than with `ErrAuthFailure`, keeps
       the current token while it has more than 30 s left, logs the failure,
       and waits 10 to 30 s before the next;
-    - each attempt is bounded at 15 s, and a reply is read up to 1 MiB;
+    - each attempt is bounded at 15 s, or by the context that
+      `(*OAuthSession).UseRefreshAttemptContext`'s function makes for it, and
+      a reply is read up to 1 MiB;
     - a rotated refresh token is kept even when the rest of the reply cannot
       be decoded.
 
@@ -1122,7 +1124,8 @@ for a session, from the store.
 ## Discovery and ranking
 
 - `catalog.List(ctx, id, src, opts...)` lists a provider's models within a
-  10 s bound; a `Catalog` carries the recommended list, the full usable list
+  10 s bound, or the context that `catalog.WithListingContext`'s function
+  makes; a `Catalog` carries the recommended list, the full usable list
   and, on failure, `Err`. The recommended list is the band, the profile's
   six, then every other usable id without a caveat, newest first by
   release date, then by id; `catalog.WithLimit(n)` cuts it to `n`, and

@@ -206,7 +206,8 @@ functions over any provider, and `Stream` streams from every one.
   `auth.LoginBrowserOAuth` or `auth.StartDeviceOAuth`: the wizard sets no
   OAuth client id or issuer on a sign-in.
 - **Listing.** `catalog.List(ctx, id, src, opts...)` lists a provider's
-  models within 10 seconds, curated against its static catalog, and
+  models within 10 seconds (or the context `catalog.WithListingContext`'s
+  function makes), curated against its static catalog, and
   `catalog.Search` matches a query against them. A provider's own
   `ListModels` returns its listing. An OpenAI ChatGPT or plan session lists
   its own account's models, with no static catalog. A session that lists

@@ -19,6 +19,26 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Added
+
+- `catalog.WithListingContext`, a shared option whose function makes the
+  context every model listing bound runs under: the listing's own bound, the
+  shared fetch that `catalog.WithCache` keeps, and each request of an OpenAI
+  ChatGPT or plan session listing. Without it the bound is 10 s, as before.
+  `auth.(*OAuthSession).UseRefreshAttemptContext`, whose function makes the
+  context of each OAuth refresh attempt; without it the attempt is bounded at
+  15 s, as before. See
+  [0105-MADR](docs/decisions/0105-MADR-injectable-model-listing-bound.md).
+  No existing exported name changes.
+- `chatcompat.DiscoveryEndpointsFromEnv`, `chatcompat.WithDiscoveryEndpoints`
+  and `wizard.Options.LocalServerEndpoints`, which set the loopback endpoints
+  `chatcompat.Discover` and the wizard's local-server step ask, in place of
+  the seven default ports, and the `LLMPROVIDER_DISCOVERY_ENDPOINTS`
+  variable, which supplies them when the caller gives none, as
+  [0102-MADR](docs/decisions/0102-MADR-configurable-local-server-discovery.md)
+  describes. Servers a consumer cannot run are not yet marked: `v1.38.0` adds
+  the marking and `wizard.Options.LocalServerProviders`.
+
 ## [v1.36.0] - 2026-12-23
 
 ### Added
