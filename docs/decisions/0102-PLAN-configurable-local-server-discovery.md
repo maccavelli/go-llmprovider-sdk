@@ -1277,3 +1277,39 @@ stays as committed (`7e60a67`) and ships in `v1.37.0`. Phases 1b to 3 do not
 resume until `v1.37.0` is tagged and served by the proxy; they then start with a
 re-ground at that `HEAD`, `apidiff` base `v1.37.0`. No source, test, tag or
 release was made, and nothing was staged.
+
+### Fix pass: DE19's barrier test flaked in CI (2026-12-28)
+
+**The bug (live CI run).** `v1.37.0` push, run 52386406438, ubuntu-24.04,
+gate-selftest step: `TestDiscoverEndpoints_AllAtOnce_0102` failed at
+`barrier0102.await` with "Discover returned before the barrier: 32 of 32".
+Owner's ruling, verbatim: "Fix the test, re-push (Recommended)".
+
+**The cause, with evidence.** The coordinator's hypothesis (a per-ask deadline
+expiring before the 32nd arrival) is refuted: the test calls
+`probebound.Lengthen()`, so each ask's bound is 30 s, and the failure line
+itself reports all arrived (32 of 32). The cause is a coin flip in `await`'s
+`select`: the 32nd arrival closes `b.all`, `Discover` returns at once, and when
+the waiting goroutine has not been scheduled before that, `b.all` and `done`
+are both ready and `select` picks at random; picking `done` reported an early
+return that was not early. No product code is involved; `Discover` is correct.
+
+**The fix (test only).** When `done` is chosen, `await` checks `b.all` without
+blocking: closed means the barrier was met (not an error); open means
+`Discover` returned with fewer than N arrived, still the failure. DE19's row
+carries the matching sentence. DE19's meaning is unchanged.
+
+**Plants (scratch copy of the tree).** (1) Reproduction: with a 200 ms sleep
+before `await` (both channels ready) and the old logic, the test failed
+deterministically with the CI's exact line ("returned before the barrier: 7 of
+7", "32 of 32"); with the fix and the same sleep it passed (`-count=3`). (2)
+DE19's plant: the asks made one after another in `Discover`, with the fix:
+FAIL, "barrier not met: 1 of 7" and "1 of 32". (3) The bound is shown
+irrelevant: the 30 s bound is unreachable in the test, and the outcome reads
+no clock but the 10 s broken-run guard.
+
+**Gates.** `go test -count=1 ./llmprovider/providers/chatcompat` on this Mac:
+ok. `GOMAXPROCS=2` and `GOMAXPROCS=1`, `go test -race -count=50 -run
+AllAtOnce_0102` on the Linux machine through `run-on-host`: ok, ok (the flake did not
+reproduce unplanted on this Mac at `GOMAXPROCS=1 -count=300`). `make
+pre-add-check` on the test file: clean. No product change, tag or push.

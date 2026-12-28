@@ -522,7 +522,8 @@ func (b *barrier0102) count() int {
 
 // await is the barrier's event: all n arrived. The 10 s wait only ends a
 // broken run, failing it and releasing every held request; done is Discover
-// returning first, which also fails it (0102-MADR DE19).
+// returning first with the barrier still open, which also fails it; when both
+// are ready, the barrier is the outcome (0102-MADR DE19).
 func (b *barrier0102) await(t *testing.T, done <-chan struct{}) {
 	t.Helper()
 	timer := time.NewTimer(10 * time.Second)
@@ -530,7 +531,15 @@ func (b *barrier0102) await(t *testing.T, done <-chan struct{}) {
 	select {
 	case <-b.all:
 	case <-done:
-		t.Errorf("Discover returned before the barrier: %d of %d", b.count(), b.n)
+		// The last arrival closes all and Discover then returns at once, so
+		// both channels can be ready when this select runs, and select picks
+		// among ready cases at random. Only a Discover that returned with all
+		// still open is early.
+		select {
+		case <-b.all:
+		default:
+			t.Errorf("Discover returned before the barrier: %d of %d", b.count(), b.n)
+		}
 	case <-timer.C:
 		t.Errorf("barrier not met: %d of %d", b.count(), b.n)
 	}
