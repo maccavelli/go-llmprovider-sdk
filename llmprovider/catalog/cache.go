@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/cacheref"
@@ -125,16 +124,24 @@ var listingStartHook func()
 var listingClaimHook func()
 
 // detached is the context for background work started from ctx. It keeps
-// ctx's values but not its cancellation, is bounded by timeout, and ends
-// when the store's life ends (0053-MADR D4; 0071-MADR D1). The caller
-// defers the returned cancel.
-func (c *store) detached(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+// ctx's values but not its cancellation, is bounded as cfg's listings are,
+// by WithListingContext's function given context.WithoutCancel(ctx), and
+// ends when the store's life ends (0053-MADR D4; 0071-MADR D1; 0105-MADR
+// LB17, LB27). The caller defers the returned cancel, which is never nil,
+// and which calls the bound's CancelFunc once. A nil context from the
+// function is cfg.listingContext's error.
+func (c *store) detached(ctx context.Context, cfg config) (context.Context, context.CancelFunc, error) {
+	bound, release, err := cfg.listingContext(context.WithoutCancel(ctx))
+	if err != nil {
+		return nil, release, err
+	}
+	work, cancel := context.WithCancel(bound)
 	stop := context.AfterFunc(c.life, cancel)
 	return work, func() {
 		stop()
 		cancel()
-	}
+		release()
+	}, nil
 }
 
 // refuseClosed is errCacheClosed once the store is closed, else nil.

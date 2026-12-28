@@ -178,7 +178,10 @@ func LookupLimits(ctx context.Context, provider llmprovider.ProviderID, src llmp
 	if err := cfg.store.refuseClosed(); err != nil {
 		return Limits{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, modelListingTimeout)
+	ctx, cancel, err := cfg.listingContext(ctx)
+	if err != nil {
+		return Limits{}, err
+	}
 	defer cancel()
 	var errs []error
 	var key listingKey

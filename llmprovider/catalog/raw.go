@@ -56,8 +56,9 @@ type RawModel struct {
 // credential in the provider's header, WithBaseURL, WithHTTPClient and the
 // user agent, OpenCode's session header, Kilo's organization endpoint,
 // Anthropic's workspace header, every
-// page up to the listing's limit, 8 MiB a page, 10 s in all, and one renewal
-// of a refused credential. An OpenAI listing with a ChatGPT session lists the
+// page up to the listing's limit, 8 MiB a page, 10 s in all (or as
+// WithListingContext's function bounds it, called once), and one renewal of
+// a refused credential. An OpenAI listing with a ChatGPT session lists the
 // Codex backend, and one with a ChatGPT plan session reads the "models"
 // array of the platform's listing, as the openai provider's ListModels does
 // (0043-MADR D5).
@@ -82,7 +83,10 @@ func ListRaw(ctx context.Context, id llmprovider.ProviderID, src llmprovider.Tok
 	if err != nil {
 		return RawListing{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, modelListingTimeout)
+	ctx, cancel, err := cfg.listingContext(ctx)
+	if err != nil {
+		return RawListing{}, err
+	}
 	defer cancel()
 	token, err := listingToken(ctx, src, cfg)
 	if err != nil {

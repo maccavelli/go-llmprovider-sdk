@@ -72,7 +72,8 @@ func hasListingLayer(id llmprovider.ProviderID, cfg config) bool {
 // layers: the caller's (WithModelLayer), the provider's listing when src is
 // not nil, and the models.dev document WithMetadata hands in, when one is
 // (0033-MADR D2, D3; 0093-MADR D2, D5). It fetches the listing it needs,
-// bounded as a listing is (R40), and never a document.
+// bounded as a listing is (R40), at 10 s or by WithListingContext's function
+// (0105-MADR D1), and never a document.
 // provider is a built-in's id, or a chatcompat provider's that opts name with
 // chatcompat.WithID, whose listing is its one layer besides the caller's
 // (0061-MADR, amendment "chatcompat, provider-agnostic", E1); any other is
@@ -94,7 +95,10 @@ func LookupModel(ctx context.Context, provider llmprovider.ProviderID, src llmpr
 	if err := cfg.store.refuseClosed(); err != nil {
 		return ModelInfo{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, modelListingTimeout)
+	ctx, cancel, err := cfg.listingContext(ctx)
+	if err != nil {
+		return ModelInfo{}, err
+	}
 	defer cancel()
 	var errs []error
 	var dev, lst ModelInfo

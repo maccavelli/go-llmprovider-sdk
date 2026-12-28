@@ -247,9 +247,10 @@ func (c *store) finishListing(key listingKey, call *listingCall) {
 }
 
 // startListingFetch refreshes a listing in the background, detached from ctx
-// and bounded as a listing is, unless the same fetch is already running or
-// the store is closed. The fetch is counted before the lock is released, so
-// a Close that follows waits for it (0071-MADR D1).
+// and bounded as a listing is (WithListingContext's function), unless the
+// same fetch is already running or the store is closed. The fetch is counted
+// before the lock is released, so a Close that follows waits for it
+// (0071-MADR D1).
 func (c *store) startListingFetch(ctx context.Context, id llmprovider.ProviderID, src llmprovider.TokenSource, model string, cfg config, key listingKey) {
 	fk := listingFetchKey{listingKey: key}
 	if id == llmprovider.ProviderOllama {
@@ -261,20 +262,26 @@ func (c *store) startListingFetch(ctx context.Context, id llmprovider.ProviderID
 		return
 	}
 	c.listingInFlight[fk] = true
-	fetchCtx, cancel := c.detached(ctx, modelListingTimeout)
 	if listingStartHook != nil {
 		listingStartHook()
 	}
 	c.listingFetching.Go(func() {
-		defer cancel()
 		defer func() {
 			c.listingMu.Lock()
 			delete(c.listingInFlight, fk)
 			c.listingMu.Unlock()
 		}()
+		// The bound is made here, outside listingMu, so that the caller's
+		// WithListingContext function never runs under the store's lock; a
+		// Close that came first ends it at once (0105-MADR LB27).
+		fetchCtx, cancel, err := c.detached(ctx, cfg)
+		defer cancel()
+		if err == nil {
+			_, _, err = fetchListingModel(fetchCtx, id, src, model, cfg)
+		}
 		// Nothing waits for this fetch, so its failure goes only to the
 		// caller's logger (R31); the next lookup tries again.
-		if _, _, err := fetchListingModel(fetchCtx, id, src, model, cfg); err != nil && cfg.logger != nil {
+		if err != nil && cfg.logger != nil {
 			cfg.logger.Debug("catalog: background listing", "provider", string(id), "error", err)
 		}
 	})

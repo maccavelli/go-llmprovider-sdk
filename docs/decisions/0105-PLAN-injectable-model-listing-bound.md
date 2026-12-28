@@ -262,7 +262,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PL33 | LB33 | the 15 s default applied beneath `fn`'s context | `NoDeadline`: the request has a deadline |
 | PL34 | LB34 | any end of the attempt's context reported as `context.DeadlineExceeded` | `EventEnded/canceled` |
 | PL35 | LB35 | `complete` given the caller's context in place of `context.WithoutCancel` | `WaitToken/caller_ends` |
-| PL36 | LB36 | `refreshState` does not copy the field; the attempt reads it without `s.mu` | `Concurrent` under `-race` |
+| PL36 | LB36 | `refreshState` does not copy the field; the attempt reads it without `s.mu` | ~~`Concurrent` under `-race`~~ `Concurrent`'s retried-attempt assertion (`third#1`, want `second#2`); corrected 2026-12-27 from the Phase 1a review, as MADR LB36 |
 | PL37 | LB37 | one `fn` call wraps `reloadOrRefresh` | `PerAttempt`: one call; the lock's context carries the marker |
 | PL38a | LB38 | no nil-context check | `NilContext` panics and fails |
 | PL38b | LB38 | the nil `CancelFunc` called | `NilCancel` panics and fails |
@@ -285,7 +285,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ## Execution record
 
-~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; Phases 1 to 4 are not started.)*
+~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; ~~Phases 1 to 4 are not started~~ Phase 1, pass 1 follows that (2026-12-27); Phases 2 to 4 are not started.)*
 
 ### Owner approval (2026-12-27)
 
@@ -356,7 +356,7 @@ The coordinator's brief named Phase 1a under the owner's approval above ("Approv
   * `oauthSessionState.refreshBound`, copied by `refreshState` under the session's lock, and by `loadRotated` onto a stored rotation beside `Store`, `HTTPClient` and the clock.
   * `refreshOAuthSessionOnce` takes its context from `oauthSessionState.attemptContext`. That method holds LB38's nil-context check (an `ErrInvalidRequest` naming `UseRefreshAttemptContext`, after a returned `CancelFunc` is called; the attempt is not retried) and the nil-cancel skip.
   * The default function, `defaultRefreshAttemptContext`, is `context.WithTimeout(ctx, oauthRefreshAttemptTimeout)`; the variable is kept. `rg -n 'context.WithTimeout\(ctx, oauthRefreshAttemptTimeout\)' llmprovider/auth` finds that function's line only (MADR Confirmation).
-* `llmprovider/auth/refresh_attempt_context_0105_test.go`: the row-to-test map's twelve Phase 1a tests, with the `eventBound` helper of "Test helpers" and an in-memory held issuer (`issuer0105`), which returns `req.Context().Err()` for a request whose context has ended. No socket is opened. The in-memory tests run in `synctest` bubbles; LB40's `file_store` subtest uses `t.TempDir()` outside one and asserts no marker and no deadline value. `rg -n 'time\.After|time\.Sleep|NewTimer' -g '*_0105_test.go' .` finds nothing (LB20; exit 1, no match).
+* `llmprovider/auth/refresh_attempt_context_0105_test.go`: the row-to-test map's ~~twelve~~ fourteen Phase 1a tests (thirteen row tests and `TestEventBound_0105`; corrected 2026-12-27 from the Phase 1a review: the file holds fourteen `Test…_0105` functions), with the `eventBound` helper of "Test helpers" and an in-memory held issuer (`issuer0105`), which returns `req.Context().Err()` for a request whose context has ended. No socket is opened. The in-memory tests run in `synctest` bubbles; LB40's `file_store` subtest uses `t.TempDir()` outside one and asserts no marker and no deadline value. `rg -n 'time\.After|time\.Sleep|NewTimer' -g '*_0105_test.go' .` finds nothing (LB20; exit 1, no match).
 
 **Red first.** The stub tree was `HEAD` with the test file and `UseRefreshAttemptContext` as a stub that does nothing. `python3 -B tools/redgreen.py --root <stub tree> red.json --expect fail` exited 0, "11 of 11 fail as expected". Each failed on its assertion, for example: `requests = 1, first marked ""; want one, marked m#1` (LB31); `Token = "a-new-1", <nil>; want ErrProviderUnavailable and context deadline exceeded` (LB32); `the held refresh request has a deadline …; want none` (LB33); `first fn called 0 times for 16 callers, want 1` (LB36); `Token = <nil>; want ErrInvalidRequest naming UseRefreshAttemptContext` (LB38). `TestRefreshAttemptContext_Comparable_0105` also failed on the stub, `set_on_both: == reported two sessions with different functions equal`, so twelve were seen red. The two guards, `TestEventBound_0105` and `TestRefreshAttemptContext_DefaultIsFifteenSeconds_0105`, passed on the stub, as a test of a helper and of the unchanged default do; they are seen red by PL-EB and PL30.
 
@@ -401,3 +401,107 @@ PL37 and PL38b were re-run alone (`-run 'PerAttempt_0105$'`, `-run 'NilCancel_01
 * PL18b is planted as one added func-typed field on `OAuthSession`, the single replacement `tools/plant.py` makes; the probe of Phase 0 used the same shape.
 
 Not done in this pass, by the PLAN's order: Phases 1 to 4. Nothing was staged or committed; no tag or release was made.
+
+*(2026-12-27, recorded in Phase 1, pass 1, from the Phase 1a code review, which approved `eec88a4`.)* Three corrections to this pass's record and its rows:
+
+* The test count above read "twelve"; the file holds fourteen `Test…_0105` functions, the map's count for Phase 1a (thirteen row tests and `TestEventBound_0105`). Corrected in place.
+* MADR LB36's plant cell, and PL36's row in the plant table, named `-race` as the catcher. The catch recorded here is the retried-attempt assertion. Both are corrected, dated.
+* **Deviation (2026-12-27): the repeat-race ran on the Linux machine only.** The PLAN's table puts the repeat-race of the new concurrency tests on this macOS machine, and the global rule asks for `-race -count=50` with `GOMAXPROCS=2` on the Mac before a commit. This pass ran it on the Linux machine alone (see "Gates" above). Closed by Phase 1, pass 1, which ran `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$'` over `./llmprovider/auth` on this macOS machine through `run-heavy`: exit 0.
+
+### Phase 1, pass 1 (2026-12-27)
+
+The coordinator's brief named Phase 1, pass 1, under the owner's approval above ("Approve both, build 0105 (Recommended)"), fast-tracked. `HEAD` was `eec88a4` (Phase 1a, committed; its code review approved it). `git status --porcelain` was empty at the start. Go toolchain `go1.27.5`. Verdict: no blocker in this phase's code; every row of the phase (LB1 to LB8, LB11 to LB18, LB20, LB27, LB28) tested; every plant caught; every existing `catalog` and `internal/transport` test green unchanged. One record defect found and left open for a ruling (Deviation 1 below). One gate failure outside this phase's scope is recorded under "Gates".
+
+**What was built.**
+
+* `llmprovider/internal/transport/listing.go` (new): `ListingContextFunc`; `ListingContext`, the option's value, held by pointer so an option value compares by address; `DefaultListingContext`, `context.WithTimeout(parent, 10*time.Second)`; the unexported `listingTimeout`; and `ListingContextOf`, the reader. The reader returns the default for no value or a nil function, and the last value given wins.
+* `llmprovider/catalog/config.go`: `WithListingContext` as `llmprovider.SharedOption("catalog.WithListingContext", &transport.ListingContext{Fn: fn})`. Its doc comment carries every bullet of MADR D1: the default, derivation and the `CancelFunc`, the nil-context error, the corrected call counts, the joiner, the per-request OpenAI sentence, the detached fetches with the `WithCache` rule, the split cancel sentence, concurrency, last wins and `For`. `configFor` reads the function into `config.listingBound`. `config.listingContext(parent)` holds LB14's nil-context check (an error matching `ErrInvalidRequest` naming `catalog.WithListingContext`, after a returned `CancelFunc` is called) and LB15's nil-cancel skip.
+* The six sites of C2 call `cfg.listingContext`:
+  * `discovery.go` `listAndRecord`: the own bound, named `bound`, which the token read, both `listOnce` calls and `renewRefused` use.
+  * `discovery.go` `cachedOrFetched`: the shared fetch, through `store.detached`.
+  * `listing_cache.go` `startListingFetch`.
+  * `raw.go`, `lookup.go`, `limits.go`.
+* `store.detached` (`cache.go`) gives the function `context.WithoutCancel(ctx)`. It runs the work under a `context.WithCancel` child of the function's context, which the store's life ends through the `AfterFunc` as before. It calls the function's `CancelFunc` once, when the work returns. `modelListingTimeout` is removed. `rg -n 'modelListingTimeout' llmprovider` finds nothing; `chatGPTListingTimeout` stays for Phase 2.
+* An implementation choice the PLAN does not state: `startListingFetch` now makes its detached bound inside the goroutine it starts, not under `listingMu`, so a caller's function never runs under the store's lock. The fetch is still counted under the lock before it starts, as 0071-MADR D1 requires. A `Close` that comes first ends the bound at once, because an `AfterFunc` on an ended life runs at once. The existing `close_0071` tests pass unchanged.
+* Doc comments that stated the bound: `List` ("bounded at 10 s, or by WithListingContext's function", and the option in its list), `ListRaw`, `LookupModel`, `cachedOrFetched` and `startListingFetch`. `LookupLimits` says "bounded as LookupModel is" and is unchanged.
+* `llmprovider/catalog/listing_context_0105_test.go` (new). It holds the row-to-test map's eighteen catalog tests and `TestEventBound_0105`, with `eventBound` copied identically from the `auth` test file. The other helpers are a marking recorder function, an in-memory held transport (`transport0105`, which returns `req.Context().Err()` for an ended request and opens no socket) and a recording key source. `llmprovider/internal/transport/listing_context_0105_test.go` (new) holds `TestDefaultListingContext_0105`. The deadline tests and the "has not returned" checks run in `synctest` bubbles. The two hour-long-bound tests (LB4 `hour`, LB17) and the process-store subtest run outside one. LB20's check finds nothing: `rg -n 'time\.After|time\.Sleep|NewTimer' -g '*_0105_test.go' .` exits 1, no match.
+
+Per entry point, the calls and the bounds each request and listing token read carry are pinned exactly (LB7, LB8), for example LookupModel's `["u#1" "u#1 u#2"]` reads and `["u#1 u#2 u#3"]` request. CachedModel's own token read, under the caller's context before it starts its refresh (`lookup.go`), is outside every bound and is not asserted.
+
+**Red first.** The stub tree was `HEAD` with the two test files, a `catalog` stub of `WithListingContext` that returns an option nothing reads, and a `transport` stub whose reader always returns HEAD's 10 s default. `python3 -B tools/redgreen.py --root <stub tree> red.json --expect fail` exited 0, "14 of 14 fail as expected". Each failed on its assertion, for example:
+
+* LB3: `List = live true, source "live", Err <nil>; want the static catalog, Err matching context.DeadlineExceeded`.
+* LB7: `lookup_model: token reads carry ["" ""] and requests [""]; want ["u#1" "u#1 u#2"] and ["u#1 u#2 u#3"]`.
+* LB8: `list/renewed: the calls, in order, are []; want ["o#1<>" "o#2<o#1>" "o#3<o#1>"]`.
+* LB14: `List = <nil>, 1 requests, cancel called 0 times; want ErrInvalidRequest naming catalog.WithListingContext, none, once`.
+* LB27's doc rule: `WithListingContext's doc lacks the rule …`.
+* LB28: `lookup_model error = … context deadline exceeded; want one matching context.Canceled`.
+
+The first red run had two tests that panicked and hid the rest. A guard in the tests had dereferenced the bound of a function the stub never called, and a `synctest` bubble had ended with a held request. Both tests were made to release the held request and fail with a message (`mustEnd0105`, `cancelCall`), and the run was repeated. Six tests passed on the stub, as guards of unchanged behaviour do: `TestEventBound_0105`, `DefaultIsTenSeconds`, `NilIsTheDefault`, `ParentCancelEnds`, `NilCancel` and `CacheCloseEndsTheFetch`. They are seen red by PL-EB, PL1, PL2, PL11, PL15 and PL17.
+
+**Green.** `python3 -B tools/redgreen.py green.json --expect pass` on the working tree exited 0, "20 of 20 pass as expected", before and again after the lint fix below. `go test -count=1 -timeout 15m ./llmprovider/internal/transport ./llmprovider/catalog` on this macOS machine exited 0, before and after it.
+
+**Plants.** `python3 -B tools/plant.py plants-p1.json` ran on a scratch clone through `run-heavy` on this macOS machine, with `go test -count=1 -timeout 120s -run '_0105$' ./llmprovider/catalog/ ./llmprovider/internal/transport/`. It exited 0, "all 25 plant(s) caught". Five were re-run alone, each restricted to the test that must catch it, because the full run's first twelve lines named other tests or showed only a panic. PL13 ran under `-race`; PL19 under LB20's check; PL18 under LB19's check, a scratch script that compares `tools/apidiff.py v1.36.0` with LB19's five lines.
+
+| Plant | Caught by, as printed |
+| :--- | :--- |
+| PL1, the default 11 s | `DefaultIsTenSeconds`: `list: request 1 deadline = start + 11s (set true); want exactly 10s`; `TestDefaultListingContext_0105` |
+| PL2, a nil function refused | `NilIsTheDefault`: `List = live false, llmprovider: invalid request: catalog.WithListingContext: the function returned a nil context` |
+| PL3, `listOnce` given the caller's context, not the bound | `AlreadyOver/zero/ollama`: `Ollama List error = <nil>; want one matching context.DeadlineExceeded` |
+| PL4, the detached site keeps the 10 s default under the option | `LongBoundWaitsForTheEvent/hour`: `the held request carries the bounds "h#1"; want … h#1 h#2`; `/no_deadline`: `the held request has a deadline …` |
+| PL5, the own bound's `CancelFunc` not called | `EndsOnTheTestsEvent`: `the own bound's CancelFunc was not called when List returned` |
+| PL6, `renewRefused` under the caller's context | `RenewalOutlivesTheListing` hangs at its `<-done`; `-timeout 120s` names it (stack at the test's lines) |
+| PL7a to PL7f, each site keeps `context.WithTimeout` | `UsedAtEverySite`, naming the entry point: `list` (7a, 7b: `requests ["u#1"]; want ["u#1 u#2"]`), `cached_model` (7c), `list_raw` (7d), `lookup_model` (7e), `lookup_limits` (7f) |
+| PL8, the fetch's call made first | `OwnBoundFirst/list/fresh`: `the calls, in order, are ["o#1<>" "o#2<>"]; want ["o#1<>" "o#2<o#1>"]` (run alone) |
+| PL8b, `fetchListingModel` given the caller's context | `OwnBoundFirst/cached_model_chain/fresh`: `["o#1<>" "o#2<>" "o#3<o#2>"]; want ["o#1<>" "o#2<o#1>" "o#3<o#1 o#2>"]` |
+| PL11, the own bound given `WithoutCancel` of the caller's | `ParentCancelEnds/list_option`: the bubble deadlocks with `List` blocked (run alone); in the full run, the process-store subtest hangs and `-timeout` names it |
+| PL12, a joiner starts its own fetch | `JoinerBoundsOnlyItsWait`: `the second caller's function was called [b#1<> b#2<b#1>]; want once`, `2 requests`; `DetachedFetchEnds/joiner` |
+| PL13, an unsynchronised counter in the wrapper | `ConcurrentCalls` under `-race`: `--- FAIL: TestListingContext_ConcurrentCalls_0105`, data-race stacks at the test's `List` call |
+| PL14, no nil-context check | `NilContext`, run alone: exit 1 with no FAIL line (the nil context panics) |
+| PL15, the nil `CancelFunc` called | `NilCancel`, run alone: exit 1 with no FAIL line (the nil call panics) |
+| PL16, the first option wins | `LastWinsAndScoped/last_wins`: `first called [first#1<> first#2<first#1>]`; `TestDefaultListingContext_0105`: `nil_last: the context carries first` |
+| PL17, `detached` drops the store-life `AfterFunc` | `CacheCloseEndsTheFetch` hangs in `Close`; `-timeout 120s` names it |
+| PL18, a further exported name | the LB19 check: `FAIL: unexpected line: - ./llmprovider/catalog.WithListingPlant0105: added` |
+| PL19, a `time.After` in a new test | LB20's check: `FAIL: llmprovider/catalog/listing_context_0105_test.go:560: <-time.After(2 * time.Second)` |
+| PL27a, `detached` passes `parent` | `DetachedFetchEnds/caller_cancel`: `the held fetch's request ended with its caller: context canceled; want it detached` |
+| PL27b, the `WithCache` sentence removed | `DocRule`: `WithListingContext's doc lacks the rule …` |
+| PL28, any end of the own bound reported as `DeadlineExceeded` | `CancelEndedBound/own_bound_canceled`: `source "stale", live true, Err context deadline exceeded, usable [seed/kept-a seed/kept-b]; want the static catalog …` (run alone) |
+| PL28b, the shared fetch checks its bound bare before the transport | `CancelEndedBound/request_bound_canceled/list`: `source "static", Err context canceled …; want the last good listing, stale` |
+| PL-EB, `eventBound.Err` is `Canceled` after `end` | `TestEventBound_0105/end`; `EndsOnTheTestsEvent`; `RenewalOutlivesTheListing`; `JoinerBoundsOnlyItsWait` |
+
+How some plants are planted, where the row's words leave the shape open:
+
+* PL3 makes `listAndRecord` pass the caller's context, not its bound, to `listOnce`: the site that reads the bound.
+* PL4 builds the detached bound from a zero `config`, so the default applies.
+* PL8 moves the own bound's call after the first `listOnce`.
+* PL12 disables `claimListing`'s join, so the joiner's own function makes a second fetch.
+
+**Gates.**
+
+* `apidiff`: `python3 -B tools/apidiff.py v1.36.0` exited 0 and printed exactly LB19's five "added" lines and nothing else: `auth.(*OAuthSession).UseRefreshAttemptContext`, `catalog.WithListingContext`, and C9's three 0102 lines.
+* pre-add: `make pre-add-check FILES="<the ten Go files>"` on this macOS machine through `run-heavy`.
+  * The first run exited 2: golangci-lint's `bodyclose` flagged a test helper call, `refusing0105(value)`, a function returning a reply function, on GOOS darwin and windows.
+  * The helper became a string type with a `reply` method, and nothing was suppressed. The rerun exited 0: `go-precheck: 10 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)`.
+* race, one picked host:
+  * The first try, `run-on-host --need any --no-wsl --race`, was placed on the Windows laptop. There `go test` could not build the catalog test binary (`open …\catalog.test.exe: Access is denied`): no test ran, and `internal/transport` passed.
+  * It was run once more, with `--need linux --no-wsl --race`, on the Linux machine: `go test -race -count=1 -timeout 30m ./llmprovider/internal/transport ./llmprovider/catalog`, exit 0 (`ok … catalog 51.919s`).
+* repeat-race, on this macOS machine through `run-heavy`, as the brief and the PLAN's table require: `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$' ./llmprovider/catalog ./llmprovider/internal/transport ./llmprovider/auth`, exit 0. Phase 1a's `auth` tests are included, which closes that pass's deviation above. It ran before the `bodyclose` fix. That fix renames one helper and changes no test's behaviour; the pre-add's `go test -race` reran the package after it.
+* `python3 -B tools/gate.py` (`--with-git`), on the Linux machine (`run-on-host --host <the Linux machine> --no-wsl --race`):
+  * The first run, on the tree before the `bodyclose` fix, passed 27 of 30. `pre-add-check` and `lint` failed on that `bodyclose` finding.
+  * Its third failure, `test-race-cover`, is `TestDiscoverEndpoints_AllAtOnce_0102` in `llmprovider/providers/chatcompat`: `discover_endpoints_0102_test.go:561: Discover returned before the barrier: 1 of 1`. That test and its package are 0102's (LB21: not edited here), and `Discover` does not call the catalog. The same run's `test-shuffle` and `test-repeat` passed.
+  * The rerun, on the tree with the `bodyclose` fix, on the same Linux machine, exited 0: "30 of 30 passed", `test-race-cover` among them. The 0102 test's failure did not recur; it is a follow-up for 0102's stream, not this phase's.
+* `make contract-check` is Phase 1a's gate; `authcontract` is unchanged here.
+* Records and docs, on this macOS machine: `make records-check` exit 0 ("221 records, 0 problem(s)"); `make markdownlint` exit 0 ("0 issues"); `make links-check` exit 0; `make disclosure-check` exit 0; `python3 -B tools/recordlint.py --changed` exit 0 ("no rule rose"); `python3 -B tools/denyscan.py --changed` exit 0 ("0 hit(s) in 12 file(s)").
+
+**Deviations and findings.**
+
+1. **Deviation 1 (2026-12-27), open for a ruling: MADR LB28's outcome asserts a fact the code contradicts.** LB28's request-carried outcome reads "(`Source` `ListStale`, `Live` false)". The code serves a stale listing as live:
+   * `List`'s doc says "Catalog.Source is ListStale, Live true", and `Catalog.Live`'s says "A stale listing is live".
+   * The existing `TestList_StaleOn503_0041` (`steady_0041_test.go:207`) asserts `stale.Live`.
+   * PL28's output above prints `source "stale", live true`.
+
+   LB28's Test column does not assert `Live`, and the test follows the Test column, so no test or code depends on the words. The correction is to the record only: "`Live` true", as every stale listing is. The MADR row is not edited until the owner rules (this PLAN's rule for a decided row found wrong).
+2. **Scope note.** The brief listed `providers/openai/chatgpt_listing.go` (`:29`, `:48`) among this pass's sites. This PLAN puts the openai provider in Phase 2, with its tests LB1's openai half, LB10 and LB26, and the MADR's Confirmation removes `chatGPTListingTimeout` "after Phase 2". This pass followed the PLAN. `chatGPTListingTimeout` stays, and the openai sites are Phase 2's.
+3. **Follow-up (pre-existing, outside this record's cases).** `loadRotated` (`auth/oauth_session.go:1273`) copies `Store`, `HTTPClient`, the clock and, since Phase 1a, the refresh bound onto a stored rotation, but no identity. So a refresh rebuilt from the store (`:1122`, `:1136` as cited) appears to send this module's User-Agent rather than the application's, against 0079-MADR D3. The MADR's "More Information" records it as unverified; for the coordinator's follow-ups.
+
+Not done in this pass, by the PLAN's order: Phases 2 to 4. Nothing was staged or committed; no tag or release was made.

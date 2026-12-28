@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -94,6 +95,9 @@ type config struct {
 	// requestSession is a session's request, which CachedFacts reads its
 	// listing for with the request's token (0100-MADR FS6).
 	requestSession *chatgpt.RequestSession
+	// listingBound is WithListingContext's function, else the 10 s default
+	// (0105-MADR D2); nil is the default too.
+	listingBound transport.ListingContextFunc
 }
 
 // document is the call's models.dev document, and whether it has one: a
@@ -196,6 +200,87 @@ func WithLastGood(ids []string, fetchedAt time.Time) llmprovider.Option {
 		lastGoodOption{ids: slices.Clone(ids), at: fetchedAt})
 }
 
+// WithListingContext sets the function that makes the context each model
+// listing bound runs under, from parent (0105-MADR D1). Without it, or with a
+// nil fn, the bound is context.WithTimeout(parent, 10*time.Second), as
+// before. It is a shared option, as WithModelLayer is: the catalog functions
+// and every built-in provider read it, and a provider outside this module
+// ignores it (R17, R18). The last WithListingContext given wins, as
+// WithMetadata's does; llmprovider.For(id, …) scopes it to one provider.
+//
+// The returned context must derive from parent, so that the caller's
+// cancellation still ends the listing (R40). The listing calls the returned
+// CancelFunc once the bound's work has ended; a nil CancelFunc is skipped. A
+// nil context fails the listing with an error matching
+// llmprovider.ErrInvalidRequest before any request.
+//
+// fn is called once for each bound a listing applies, and the bounds nest: an
+// outer call is made first, and each inner call's parent derives from the
+// outer call's context. ListRaw calls it once. List calls it once for its own
+// bound, then once for each shared fetch it starts: at most two, one before
+// and one after a renewed credential, so at most three calls. LookupModel and
+// LookupLimits call it once for their own bound, then as List's listing does,
+// so at most four; so does CachedModel's background refresh, whose first call
+// is for its detached fetch. A fresh cached listing, or a fetch another
+// caller started, adds no fetch call. A caller that joins another caller's
+// fetch bounds only its own wait; the fetch is bounded by the function of the
+// caller that started it.
+//
+// For an OpenAI ChatGPT or plan session, ListModels bounds each listing
+// request, not the listing as a whole: its token reads run under the
+// caller's context, outside the bound, and a listing renewed after a refused
+// credential calls fn a second time, so fn runs at most twice.
+//
+// A shared fetch, and CachedModel's background refresh, run detached from
+// every caller: fn is given context.WithoutCancel(parent), and the fetch ends
+// only when fn's context ends or the Cache it runs on is closed; a caller's
+// cancel ends only that caller's wait. Without WithCache, the fetch runs on
+// the process's cache, which has no Close: there, a long or deadline-free
+// bound against a peer that never answers holds that key's fetch for the life
+// of the process, and every later caller of the key joins it. A caller whose
+// fn returns a long or deadline-free context also passes WithCache with a
+// Cache it closes.
+//
+// A bound whose context ends with Err context.Canceled is treated by the site
+// that reads it, and the two kinds of site differ. The listing's own bound is
+// read bare: a cancel gives the static catalog with Catalog.Err matching
+// context.Canceled, and serves no last good listing. A bound a request
+// carries reaches the transport, whose error counts as transient, so a key
+// listing serves the last good listing (ListStale). A caller that needs the
+// same outcome at every site ends the context with Err
+// context.DeadlineExceeded.
+//
+// fn is called from the listing's goroutines and may be called concurrently:
+// it must be safe for concurrent use and return promptly (R51).
+func WithListingContext(fn func(parent context.Context) (context.Context, context.CancelFunc)) llmprovider.Option {
+	return llmprovider.SharedOption("catalog.WithListingContext", &transport.ListingContext{Fn: fn})
+}
+
+// errNilListingContext refuses a listing whose WithListingContext function
+// returned a nil context (0105-MADR LB14).
+var errNilListingContext = fmt.Errorf("%w: catalog.WithListingContext: the function returned a nil context",
+	llmprovider.ErrInvalidRequest)
+
+// listingContext is one listing bound: the context WithListingContext's
+// function makes from parent, else the 10 s default, and the function that
+// ends it, which is never nil. A nil context is errNilListingContext, after
+// a CancelFunc returned with it is called (0105-MADR D1, LB14, LB15).
+func (c config) listingContext(parent context.Context) (context.Context, context.CancelFunc, error) {
+	fn := c.listingBound
+	if fn == nil {
+		fn = transport.DefaultListingContext
+	}
+	ctx, cancel := fn(parent)
+	if cancel == nil {
+		cancel = func() {}
+	}
+	if ctx == nil {
+		cancel()
+		return nil, func() {}, errNilListingContext
+	}
+	return ctx, cancel, nil
+}
+
 // WithKiloOrganization lists a Kilo organization's catalog: the request
 // carries X-KILOCODE-ORGANIZATIONID and asks for the organization's models
 // (MADR 0012 §3.3). It is scoped to kilo. kilo.WithOrganization is the
@@ -273,6 +358,7 @@ func configFor(id llmprovider.ProviderID, opts []llmprovider.Option) (config, er
 		}
 	}
 	cfg.limit = listlimit.Of(st.Values())
+	cfg.listingBound = transport.ListingContextOf(st.Values())
 	cfg.store = storeIn(st.Values())
 	cfg.memo = cacheref.From(st.Values()).LimitMemo()
 	// A chatcompat provider's model is the server's: models.dev is read for it

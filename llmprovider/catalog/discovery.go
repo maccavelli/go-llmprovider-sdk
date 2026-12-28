@@ -114,10 +114,6 @@ func decodeLimited(r io.Reader, v any, what string) error {
 	return nil
 }
 
-// modelListingTimeout bounds one model listing (MADR 0009 §2). List, and so every provider's ListModels, applies it
-// (MADR 0013 A5).
-const modelListingTimeout = 10 * time.Second
-
 // Catalog is the result of one model listing, viewed two ways. A Catalog
 // shares nothing with the cache or with another Catalog, so it is safe for
 // concurrent use only while no goroutine changes it.
@@ -199,10 +195,11 @@ const (
 // key is llmprovider.NewStaticToken(key). It curates the listing against the
 // static catalog so configure UIs never show huge unusable lists (embeddings,
 // TTS, Live, image, dated previews, …), spends no generation, and is bounded
-// at 10 s.
+// at 10 s, or by WithListingContext's function (0105-MADR D1).
 //
 // opts are llmprovider's common options, with WithProfile, WithLimit,
-// WithWorkload, WithLastGood, WithKiloOrganization and WithClaudeWorkspace.
+// WithWorkload, WithLastGood, WithKiloOrganization, WithClaudeWorkspace and
+// WithListingContext.
 //
 // A listing read within the last ten minutes, for the same provider, base
 // URL, Kilo organization or Claude workspace, and credential, is ranked
@@ -275,25 +272,30 @@ func List(ctx context.Context, id llmprovider.ProviderID, src llmprovider.TokenS
 // lists, renews a refused credential once, and returns what the listing said
 // of each model besides the catalog (0033-MADR D2).
 func listAndRecord(ctx context.Context, id llmprovider.ProviderID, src llmprovider.TokenSource, cfg config) (Catalog, map[string]ModelInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, modelListingTimeout)
+	// The listing's own bound (0105-MADR D1, LB8): the first call of a
+	// listing's function, which every inner bound derives from.
+	bound, cancel, err := cfg.listingContext(ctx)
+	if err != nil {
+		return Catalog{}, nil, err
+	}
 	defer cancel()
-	token, err := listingToken(ctx, src, cfg)
+	token, err := listingToken(bound, src, cfg)
 	if err != nil {
 		return Catalog{}, nil, err
 	}
 	// An OpenAI session lists its own catalog (0100-MADR D2).
 	cfg = withSession(cfg, id, src)
-	cat, models, err := listOnce(ctx, id, token, cfg)
+	cat, models, err := listOnce(bound, id, token, cfg)
 	// A listing that still fails after the renewal keeps the
 	// degrade-to-static contract, but for an OpenAI session's (0100-MADR D3).
-	token, renewed, err2 := renewRefused(ctx, src, token, cmp.Or(err, cat.Err))
+	token, renewed, err2 := renewRefused(bound, src, token, cmp.Or(err, cat.Err))
 	if err2 != nil {
 		return Catalog{}, nil, err2
 	}
 	if !renewed {
 		return cat, models, err
 	}
-	return listOnce(ctx, id, token, cfg)
+	return listOnce(bound, id, token, cfg)
 }
 
 // listingToken is src's token for a listing. List and ListRaw share it.
@@ -403,9 +405,10 @@ func listOllamaOnce(ctx context.Context, token llmprovider.Token, cfg config) (C
 // cachedOrFetched is key's listing: the cached one while it is fresh, else
 // the one fetch per key in flight, started by the first caller (0041-MADR
 // D6). The fetch is detached from every caller and bounded as a listing is,
-// and each caller waits for it under its own ctx and receives its result, a
-// failure included, so N callers cost one request and a caller that is
-// cancelled ends only its own wait (0053-MADR D4). models is what the listing
+// by the function of the caller that started it (0105-MADR D1), and each
+// caller waits for it under its own ctx and receives its result, a failure
+// included, so N callers cost one request and a caller that is cancelled
+// ends only its own wait (0053-MADR D4). models is what the listing
 // says of each model, and at is when it was read. failure is the fetch's
 // failure, or ctx's while waiting; f is then empty.
 func cachedOrFetched(ctx context.Context, id llmprovider.ProviderID, token llmprovider.Token, cfg config,
@@ -418,9 +421,13 @@ func cachedOrFetched(ctx context.Context, id llmprovider.ProviderID, token llmpr
 		listingClaimHook()
 	}
 	call, err := cfg.store.claimListing(key, func(call *listingCall) {
-		fetchCtx, cancel := cfg.store.detached(ctx, modelListingTimeout)
+		fetchCtx, cancel, err := cfg.store.detached(ctx, cfg)
 		defer cancel()
-		call.f, call.models, call.at, call.err = fetchClaimed(fetchCtx, id, token, cfg, key)
+		if err != nil {
+			call.err = err
+		} else {
+			call.f, call.models, call.at, call.err = fetchClaimed(fetchCtx, id, token, cfg, key)
+		}
 		cfg.store.finishListing(key, call)
 	})
 	if err != nil {
