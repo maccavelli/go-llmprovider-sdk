@@ -19,6 +19,8 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+## [v1.37.0] - 2026-12-28
+
 ### Added
 
 - `catalog.WithListingContext`, a shared option whose function makes the
@@ -2232,7 +2234,8 @@ The release notes are in
   Phase 4), and released after the live identity gates of its Phase 8. From
   it on, `make api-check` fails on an incompatible change.
 
-[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.36.0...HEAD
+[Unreleased]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.37.0...HEAD
+[v1.37.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.36.0...v1.37.0
 [v1.36.0]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.2...v1.36.0
 [v1.35.2]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.1...v1.35.2
 [v1.35.1]: https://github.com/maccavelli/go-llmprovider-sdk/compare/v1.35.0...v1.35.1

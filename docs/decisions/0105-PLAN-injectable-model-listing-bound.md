@@ -276,7 +276,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ### Acceptance
 
-* Every row above tested, every plant caught, `apidiff` ~~one addition~~ LB19's lines, the three-host run green, CI green on the commit and on the tag, the proxy serves the release.
+* Every row above tested, every plant caught, `apidiff` ~~one addition~~ LB19's lines, ~~the three-host run green~~ *(2026-12-28, Phase 4 deviation, owner's "Ship now + Windows tooling record (Recommended)": the Linux and macOS runs green; on the Windows laptop `go test`, `authcontract` and `catalog -race -cover` green, `tools/gate.py` 23 of 30 with every failure a Windows-only tooling defect that also fails at `v1.36.0`)*, CI green on the commit and on the tag, the proxy serves the release.
 * The MADR's Confirmation section mapped to the runs in the execution record.
 
 ## Rollout and Rollback
@@ -588,3 +588,44 @@ The coordinator's brief named Phase 3, pass 1, under the owner's approval above.
 **Gates, on this macOS machine:** `make markdownlint links-check changelog-check docs-check` exit 0 ("0 issues", "0 problem(s), 1680 relative link(s)", "0 problem(s)", "0 violation(s)"). The records and scan gates ran before the commit; their exits are in the handoff.
 
 Not done in this pass, by the PLAN's order: Phase 4 (the three-host run, the push, the tag, which are the owner's). No push, tag or release was made.
+
+### Phase 4, pass 1 (2026-12-28), the pre-push runs
+
+The coordinator's brief named Phase 4 under the owner's approval above. `HEAD` was `274097f`. Go toolchain `go1.27.5`. Step 1 of the phase ran on the three hosts.
+
+* **Linux machine:** the gate exited 0; `go test -race` exited 0; `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$' ./llmprovider/auth ./llmprovider/catalog ./llmprovider/providers/openai` exited 0 at the full count of 50; `python3 -B tools/denyscan.py` found nothing.
+* **This macOS machine:** `python3 -B tools/gate.py` exited 0, "30 of 30 passed".
+* **Windows laptop, first run:** `catalog.test.exe` was refused with "Access is denied" right after it was linked under `-race -cover`. `internal/transport` passed. `tools/gate.py` could not make its scratch clone (exit 2).
+* **API:** `python3 -B tools/apidiff.py v1.36.0` exited 0 and printed exactly five "added" lines (LB19's), nothing else; `make api-check` exited 0; `make changelog-check` exited 0.
+
+### Phase 4, pass 2 (2026-12-28), the Windows diagnosis
+
+A read-only diagnosis compared `v1.36.0` with `274097f` on the Windows laptop. No file under `scripts/` changed since `v1.36.0`. Findings, each Windows-only:
+
+1. `pre-add-check`: `scripts/go-precheck.sh` passes every tracked `.go` file to one `gofmt -l` call, about 52,000 path characters against the 32,767-character command-line limit ("Argument list too long"; the base list is also over the limit); and the catalog build failure of item 2.
+2. `test-race-cover`: the antivirus refuses the freshly linked `catalog.test.exe` ("Access is denied"); intermittent, no code cause.
+3. `parity-check`: `scripts/check_parity_map.py` runs `go doc -all` with no encoding, so Windows decodes its UTF-8 output as cp1252, the reader thread dies and `doc.splitlines()` fails on `None`.
+4. `tables-check`: `scripts/check_tables.py` lists imports for the host's GOOS and for windows only, so a unix-tagged package (`wizard/settle_unix.go`) is in neither list on a Windows host.
+5. `gate-selftest`: 15 failures and 1 error at head, a subset of the base's 27 and 1 (the base's extra changelog cases come from checking out the tag itself); causes are items 3 and 4 plus an unreadable-file `chmod` that does nothing on Windows, three `go-precheck` tests, and cp1252 and path-separator defects in the changelog tests.
+6. `markdownlint`: `tools/gate.py` sets `MARKDOWNLINT=markdownlint-cli2`, a locally installed binary the laptop lacks (exit 127); the Makefile's own default is `npx`.
+7. `tools-test`: 8 failures at both versions (temp-folder cleanup of read-only or open files, CRLF output, cp1252-decoded records, clone removal); head has two fewer errors than base (0104 repaired them).
+8. The gate-copy cleanup: `tools/_common.py` calls `shutil.rmtree` with no error handler, which fails on read-only git object files. Unchanged since `v1.36.0`.
+
+None is new at head, and none comes from 0105 or 0102. The only head-versus-base differences are improvements. The Windows gate does not pass at `v1.36.0` either, so the PLAN's "gate.py green on the Windows laptop" was never met by an earlier release.
+
+### Phase 4, pass 3 (2026-12-28), the antivirus exclusion and the Windows evidence
+
+The owner added an antivirus exclusion for the Go build temp folder on 2026-12-28. On the Windows laptop, then:
+
+* `go test ./...` exited 0 (every package `ok`, the wizard's included); `go -C authcontract test ./...` exited 0;
+* `go test -race -cover -count=1 ./llmprovider/catalog` printed `ok`, coverage 96.2%, exit 0. One run: the refusal is intermittent, so this does not prove it fixed;
+* `python3 -B tools/gate.py`: "23 of 30 passed". The seven failures are items 1 to 7 above, and the gate-copy cleanup (item 8) also fails.
+
+**Deviation (2026-12-28): the Windows gate is not green.**
+
+* **Required:** Phase 4 step 1 and the Acceptance bullet: `python3 -B tools/gate.py` on the Windows laptop, "the three-host run green".
+* **Found:** the evidence above; every failure is a Windows-only tooling defect that fails the same way at `v1.36.0`.
+* **Ruling (owner, 2026-12-28), verbatim:** "Ship now + Windows tooling record (Recommended)". The Windows evidence for this release is `go test`, `authcontract` and `catalog -race -cover` green. The release prep is committed; the coordinator then pushes, waits for macOS CI and tags.
+* **Follow-up, outside this record:** a new record, "Windows tooling parity for the repository's gate and scripts", opened by the coordinator, covers items 1 to 8.
+
+The Acceptance bullet is annotated in place. Steps 2 and 3 are done: `CHANGELOG.md` holds `## [v1.37.0] - 2026-12-28` with the compare links `v1.36.0...v1.37.0` and `v1.37.0...HEAD`, and `README.md`'s status line reads `v1.37.0`. Steps 4 to 9 (the push, CI, the tag, the proxy check, closing this PLAN, the hand-off) are not done here. No push, tag or release was made.
