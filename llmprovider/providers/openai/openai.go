@@ -234,6 +234,9 @@ type provider struct {
 	// limit is catalog.WithLimit's n, which cuts ListModels's static
 	// fallback; zero is no limit (0038-MADR A3).
 	limit int
+	// listingBound is catalog.WithListingContext's function, else the 10 s
+	// default: the bound of each session listing request (0105-MADR D2).
+	listingBound transport.ListingContextFunc
 }
 
 // New builds the OpenAI provider. It needs a credential: WithAPIKey, or
@@ -327,6 +330,7 @@ func New(opts ...llmprovider.Option) (llmprovider.Provider, error) {
 		shareLogger(src, st.Logger())
 	}
 	p.limit = listlimit.Of(st.Values())
+	p.listingBound = transport.ListingContextOf(st.Values())
 	p.listing = append(append([]llmprovider.Option(nil), opts...),
 		llmprovider.WithSessionID(p.session), llmprovider.WithHTTPClient(p.client), llmprovider.WithBaseURL(p.baseURL))
 	return p, nil

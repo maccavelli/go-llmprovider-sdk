@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-27
+date: 2026-12-28
 associated-madr: "0105-MADR-injectable-model-listing-bound.md"
 ---
 
@@ -195,8 +195,8 @@ Exit criterion: the tag exists, CI and the release job ran green for it, the pro
 | LB11 | `TestListingContext_ParentCancelEnds_0105` | catalog | 1 |
 | LB12 | `TestListingContext_JoinerBoundsOnlyItsWait_0105` | catalog | 1 |
 | LB13 | `TestListingContext_ConcurrentCalls_0105` | catalog | 1 |
-| LB14 | `TestListingContext_NilContext_0105` | catalog (1); providers/grok (2) | 1, 2 |
-| LB15 | `TestListingContext_NilCancel_0105` | catalog | 1 |
+| LB14 | `TestListingContext_NilContext_0105`; *(2026-12-28)* the session half, `TestListingContext_SessionListings_0105` subtests `chatgpt/nil_context` and `plan/nil_context` | catalog (1); providers/grok (2); providers/openai (2) | 1, 2 |
+| LB15 | `TestListingContext_NilCancel_0105`; *(2026-12-28)* the session half, `TestListingContext_SessionListings_0105` subtests `chatgpt/nil_cancel` and `plan/nil_cancel` | catalog (1); providers/openai (2) | 1, 2 |
 | LB16 | `TestListingContext_LastWinsAndScoped_0105` | catalog | 1 |
 | LB17 | `TestListingContext_CacheCloseEndsTheFetch_0105` | catalog | 1 |
 | LB19 | `make api-check`; `tools/apidiff.py`; `make docs-check` | - | 1 to 4 |
@@ -244,13 +244,16 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PL13 | LB13 | an unsynchronised counter in the wrapper | `ConcurrentCalls` under `-race` |
 | PL14 | LB14 | no nil-context check | `NilContext` (catalog) panics and fails |
 | PL14b | LB14 | grok's `ListModels` returns the listing's error in place of its static list | `NilContext` (grok) |
+| PL14c | LB14 | the session listing has no nil-context check (added 2026-12-28) | `SessionListings/*/nil_context` |
 | PL15 | LB15 | the nil `CancelFunc` called | `NilCancel` panics and fails |
+| PL15b | LB15 | the session listing calls a nil `CancelFunc` (added 2026-12-28) | `SessionListings/*/nil_cancel` panics and fails |
 | PL16 | LB16 | the first option wins | `LastWinsAndScoped` |
 | PL17 | LB17 | `detached` drops the store-life `AfterFunc` under the option | `CacheCloseEndsTheFetch` hangs; `-timeout` names it |
 | PL18 | LB19 | a ~~second~~ further exported name | `apidiff` lists ~~two additions~~ one line more than LB19's list; the check fails |
 | PL18b | LB19, LB40 | the session's function in a func-typed field (added 2026-12-27) | `apidiff` reports an incompatible change; LB40's comparability check fails to build |
 | PL19 | LB20 | a `time.After(2*time.Second)` in one new test | LB20's `rg` lists it |
 | PL26 | LB26 | `ListModels` wraps the whole `wire.Reauth` in one bound | `SessionPerRequest`: one call, and the token reads carry the marker |
+| PL26b | LB26 | PL26 on the plan session's branch (added 2026-12-28; PL26 is planted on the ChatGPT branch) | `SessionPerRequest/plan` |
 | PL27a | LB27 | `detached` passes `parent` in place of `context.WithoutCancel(parent)` | `DetachedFetchEnds/caller_cancel`, its non-blocking check |
 | PL27b | LB27 | the `WithCache` sentence removed from `WithListingContext`'s doc | `DocRule` |
 | PL28 | LB28 | the site reports any end of the bound as `context.DeadlineExceeded` | `CancelEndedBound/canceled` serves the last good listing |
@@ -285,7 +288,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ## Execution record
 
-~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; ~~Phases 1 to 4 are not started~~ Phase 1, pass 1 follows that (2026-12-27); Phases 2 to 4 are not started.)*
+~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; ~~Phases 1 to 4 are not started~~ Phase 1, pass 1 follows that (2026-12-27); ~~Phases 2 to 4 are not started~~ Phase 2, pass 1 follows that (2026-12-28); Phases 3 and 4 are not started.)*
 
 ### Owner approval (2026-12-27)
 
@@ -406,7 +409,7 @@ Not done in this pass, by the PLAN's order: Phases 1 to 4. Nothing was staged or
 
 * The test count above read "twelve"; the file holds fourteen `Test…_0105` functions, the map's count for Phase 1a (thirteen row tests and `TestEventBound_0105`). Corrected in place.
 * MADR LB36's plant cell, and PL36's row in the plant table, named `-race` as the catcher. The catch recorded here is the retried-attempt assertion. Both are corrected, dated.
-* **Deviation (2026-12-27): the repeat-race ran on the Linux machine only.** The PLAN's table puts the repeat-race of the new concurrency tests on this macOS machine, and the global rule asks for `-race -count=50` with `GOMAXPROCS=2` on the Mac before a commit. This pass ran it on the Linux machine alone (see "Gates" above). Closed by Phase 1, pass 1, which ran `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$'` over `./llmprovider/auth` on this macOS machine through `run-heavy`: exit 0.
+* **Deviation (2026-12-27): the repeat-race ran on the Linux machine only.** The PLAN's table puts the repeat-race of the new concurrency tests on this macOS machine, and the global rule asks for `-race -count=50` with `GOMAXPROCS=2` on this macOS machine before a commit. This pass ran it on the Linux machine alone (see "Gates" above). Closed by Phase 1, pass 1, which ran `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$'` over `./llmprovider/auth` on this macOS machine through `run-heavy`: exit 0.
 
 ### Phase 1, pass 1 (2026-12-27)
 
@@ -495,13 +498,76 @@ How some plants are planted, where the row's words leave the shape open:
 
 **Deviations and findings.**
 
-1. **Deviation 1 (2026-12-27), open for a ruling: MADR LB28's outcome asserts a fact the code contradicts.** LB28's request-carried outcome reads "(`Source` `ListStale`, `Live` false)". The code serves a stale listing as live:
+1. **Deviation 1 (2026-12-27), ~~open for a ruling~~ closed 2026-12-28: MADR LB28's outcome asserts a fact the code contradicts.** LB28's request-carried outcome reads "(`Source` `ListStale`, `Live` false)". The code serves a stale listing as live:
    * `List`'s doc says "Catalog.Source is ListStale, Live true", and `Catalog.Live`'s says "A stale listing is live".
    * The existing `TestList_StaleOn503_0041` (`steady_0041_test.go:207`) asserts `stale.Live`.
    * PL28's output above prints `source "stale", live true`.
 
    LB28's Test column does not assert `Live`, and the test follows the Test column, so no test or code depends on the words. The correction is to the record only: "`Live` true", as every stale listing is. The MADR row is not edited until the owner rules (this PLAN's rule for a decided row found wrong).
+
+   *Closed 2026-12-28.* The coordinator applied the correction as a factual correction of the record to the existing contract (`List`'s doc, `discovery.go:138-140`, `:211`; `TestList_StaleOn503_0041`, `steady_0041_test.go:207`), which the Phase 1 code review confirmed. MADR LB28 now reads "`Live` true", the old words struck through, with a dated note under the MADR's title. No code or test changes.
 2. **Scope note.** The brief listed `providers/openai/chatgpt_listing.go` (`:29`, `:48`) among this pass's sites. This PLAN puts the openai provider in Phase 2, with its tests LB1's openai half, LB10 and LB26, and the MADR's Confirmation removes `chatGPTListingTimeout` "after Phase 2". This pass followed the PLAN. `chatGPTListingTimeout` stays, and the openai sites are Phase 2's.
 3. **Follow-up (pre-existing, outside this record's cases).** `loadRotated` (`auth/oauth_session.go:1273`) copies `Store`, `HTTPClient`, the clock and, since Phase 1a, the refresh bound onto a stored rotation, but no identity. So a refresh rebuilt from the store (`:1122`, `:1136` as cited) appears to send this module's User-Agent rather than the application's, against 0079-MADR D3. The MADR's "More Information" records it as unverified; for the coordinator's follow-ups.
 
 Not done in this pass, by the PLAN's order: Phases 2 to 4. Nothing was staged or committed; no tag or release was made.
+
+### Phase 2, pass 1 (2026-12-28)
+
+The coordinator's brief named Phase 2, pass 1, under the owner's approval above ("Approve both, build 0105 (Recommended)"). `HEAD` was `e5dc969` (Phase 1, committed; its code review approved it). `git status --porcelain` was empty at the start. Go toolchain `go1.27.5`. Verdict: no blocker; every row of the phase (LB1's openai half, LB9, LB10, LB14's provider half, LB26) tested; every plant caught; every existing test of the changed packages green unchanged, `TestListModels_ChatGPTListingBounded`, `TestListModels_ListingBounded` (grok) and `TestListModels_ChatGPT401RefreshesOnce` among them.
+
+**Record correction first.** Phase 1's Deviation 1 is closed: MADR LB28 reads "`Live` true", with a dated note under the MADR's title (see Deviation 1 above). No code or test changed for it.
+
+**Re-ground.** The cited lines hold at `e5dc969`: `providers/openai/chatgpt_listing.go:18` (the constant), `:29`, `:48`; `openai.go:330`, `:678`, `:679`, `:688`, `:689`, `:693`; `internal/wire/reauth.go:29`, `:47`, `:52`; `grok.go:258`, `:507`.
+
+**What was built.**
+
+* `llmprovider/providers/openai/openai.go`: the provider's unexported field `listingBound`, read in `New` with `transport.ListingContextOf(st.Values())`, so a scoped `llmprovider.For(id, …)` reaches it as every option does.
+* `llmprovider/providers/openai/chatgpt_listing.go`: `chatGPTListingTimeout` is removed. `listChatGPT` and `listPlan` take their bound from the provider's `listingContext(parent)`, inside `wire.Reauth`'s `send`, so the bound is per request and the token reads stay under the caller's context (LB26). `listingContext` applies the function, else `transport.DefaultListingContext`; skips a nil `CancelFunc`; and refuses a nil context with an error matching `ErrInvalidRequest` naming `catalog.WithListingContext`, after calling a `CancelFunc` returned with it.
+* `rg -n 'modelListingTimeout|chatGPTListingTimeout' llmprovider` finds nothing (MADR Confirmation; exit 1, no match).
+* Tests (new): `llmprovider/providers/openai/listing_context_0105_test.go` (LB1's openai half in a `synctest` bubble, request deadlines only; LB10; LB26; the session halves of LB14 and LB15), `llmprovider/providers/listing_context_0105_test.go` (LB9: the ten built-in providers and chatcompat), `llmprovider/providers/grok/listing_context_0105_test.go` (LB14's static fallback). Every transport is in memory and answers at once; no socket is opened. LB20's check over every `*_0105_test.go` file found nothing: "lb20: 6 file(s), 0 hit(s)", exit 0.
+
+**How LB26's "no deadline from the listing" is observed.** The session is expired at the start, so each token read refreshes, and the refresh request keeps the token read's context values (`context.WithoutCancel`, `oauth_session.go:229`) but not its deadline. The test therefore checks, at each refresh request, that it carries no listing mark and that every bound `fn` has made has already had its `CancelFunc` called. No listing bound is live while a token is read, so no listing deadline can apply to it. Under PL26 both refreshes print `mark "s#1", 1 live bound(s)`.
+
+**An implementation note the PLAN does not state.** D1's contract for a nil context and a nil `CancelFunc` covers every listing, the OpenAI session listing included. The openai provider therefore holds its own copy of the catalog's nil checks. The tests are subtests of `TestListingContext_SessionListings_0105` (`nil_context`, `nil_cancel`), added to the row-to-test map's LB14 and LB15 rows with plants PL14c and PL15b, dated 2026-12-28. Without the checks, a nil `CancelFunc` would panic at the listing's `defer`, and a nil context would fail with `net/http: nil Context`, an error of no kind.
+
+**Red first.** The stub tree was `HEAD` with the three test files, and `transport.ListingContextOf` made to always return `DefaultListingContext` (the option never read). On that tree the openai provider is as at `HEAD`. `python3 -B tools/redgreen.py --root <stub tree> red-p2.json --expect fail` exited 0, "4 of 4 fail as expected". Each failed on its assertion, for example:
+
+* LB10: `the listing requests carry [""]; want ["s#1"]`; `fn called 0 times, 0 bound(s) not ended; want once, ended`.
+* LB14, session half: `ListModels = <nil>, 1 listing request(s), cancel called 0 times; want ErrInvalidRequest naming catalog.WithListingContext, none, once`.
+* LB26: `fn called 0 times …; want exactly twice, both ended`; `the listing requests carry ["" ""]; want ["s#1" "s#2"]`.
+* LB9: eleven subtests, each `the listing request "…" carries no mark from WithListingContext's function`.
+* LB14, grok: `ListModels = [grok-served-only-0105], <nil>; want the static list …`; `1 request(s) sent, cancel called 0 times; want none, once`.
+
+Three parts passed on the stub, as guards of unchanged behaviour do: `TestListingContext_DefaultIsTenSeconds_0105` (openai), the `nil_cancel` subtests, and LB26's refresh assertion (at `HEAD` the token reads are already outside the bound). They are seen red by PL1, PL15b, and PL26 and PL26b. LB9's and LB14's grok code is Phase 1's, already committed: Phase 0 step 5 found LB9 holds by construction. So they are red on the stub of Phase 1's reader, not on `HEAD`.
+
+**Green.** `python3 -B tools/redgreen.py green-p2.json --expect pass` on the working tree exited 0, "8 of 8 pass as expected": the five new tests and `TestListModels_ChatGPTListingBounded`, `TestListModels_ChatGPT401RefreshesOnce` (openai) and `TestListModels_ListingBounded` (grok). On this macOS machine, single packages: `go test -count=1 -timeout 15m ./llmprovider/providers/openai`, `./llmprovider/providers/grok` and `./llmprovider/providers`, each exit 0.
+
+**Plants.** `python3 -B tools/plant.py plants-p2.json` on a scratch clone through `run-heavy` on this macOS machine, with `go test -count=1 -timeout 120s -run '_0105$' ./llmprovider/providers/ ./llmprovider/providers/openai/ ./llmprovider/providers/grok/`. It exited 0, "all 8 plant(s) caught":
+
+| Plant | Caught by, as printed |
+| :--- | :--- |
+| PL1, the default 11 s (the openai half) | `DefaultIsTenSeconds/chatgpt` and `/plan`: `listing request deadlines = ["start + 11s (set true)"]; want exactly ["start + 10s (set true)"]` |
+| PL9, grok drops the caller's options from its listing | `EveryProvider/grok`: `the listing request "GET /v1/models " carries no mark …`; also grok's `NilContext` |
+| PL10, `listPlan` keeps the 10 s bound | `SessionListings/plan/marker`: `carry [""]; want ["s#1"]`; `/plan/nil_context`; `SessionPerRequest/plan` |
+| PL14b, grok returns the listing's error in place of its static list | grok's `NilContext`: `ListModels = [], llmprovider: invalid request: catalog.WithListingContext: …; want the static list …` |
+| PL14c, the session listing has no nil-context check | `SessionListings/*/nil_context`: `ListModels = model listing: create chatgpt models request: net/http: nil Context …; want ErrInvalidRequest …` |
+| PL15b, the session listing calls a nil `CancelFunc` | `SessionListings/chatgpt/nil_cancel`: the test binary panics; the stack names the test's lines |
+| PL26, the ChatGPT `ListModels` wraps the whole `wire.Reauth` in one bound | `SessionPerRequest/chatgpt`: `fn called 1 times`; `carry ["s#1" "s#1"]`; `the token reads' refreshes saw ["mark \"s#1\", 1 live bound(s)" …]` |
+| PL26b, the same on the plan branch | `SessionPerRequest/plan`, the same three lines |
+
+PL19 for this phase's files: `python3 -B tools/plant.py plants-lb20-p2.json`, with LB20's check as the command, exited 0, "all 1 plant(s) caught": `FAIL: llmprovider/providers/openai/listing_context_0105_test.go:272: <-time.After(2 * time.Second)`.
+
+**Gates.**
+
+* `apidiff`: `python3 -B tools/apidiff.py v1.36.0` exited 0 and printed exactly LB19's five "added" lines and nothing else: `auth.(*OAuthSession).UseRefreshAttemptContext`, `catalog.WithListingContext`, and C9's three 0102 lines. The LB19 check script printed "exactly LB19's lines", exit 0.
+* race, one picked host (the Linux machine, `run-on-host --need linux --no-wsl --race`): `go test -race -count=1 -timeout 30m ./llmprovider/providers/...`, exit 0, every package `ok` (`providers` 15.991s, `openai` 2.720s, `grok` 1.840s, `chatcompat` 2.272s).
+* `python3 -B tools/gate.py` (`--with-git`), on the Linux machine: "29 of 30 passed". The one failure, `deny-scan`, was one line of this PLAN, `0105-PLAN-…:409: the local account name`. That line is text committed in Phase 1 (`e5dc969`), the Phase 1a deviation entry, which named this macOS machine by a short word for it. The Linux machine's account name matches that word, and this pass changed the file, so the scan read it there. On this macOS machine, `python3 -B tools/denyscan.py --changed` exited 0, "0 hit(s) in 7 file(s)". The words now read "on this macOS machine", as the program's rule for machine names asks. The meaning is unchanged. Every other check passed, `pre-add-check`, `lint`, `test-race-cover`, `test-shuffle`, `test-repeat`, `api-check` and `contract-check` among them. A rerun of `python3 -B tools/denyscan.py --changed` alone on the Linux machine then hit this entry's own first wording, which quoted that word (`:564`); the quote is gone. By the stop rule (the same check failed twice), the scan was not run a third time on the Linux machine: a whole-word, case-blind search of both records for that word now finds nothing, and the Linux rerun is left to the coordinator.
+* pre-add: the first try, `bash scripts/go-precheck.sh <the five Go files>` through `run-on-host --need linux --no-wsl --race`, ended with exit 255 once the command had started on the Linux machine ("ssh exited 255 after the command started: the connection dropped, or the command itself exited 255"); no result was read from it. It was run once more on this macOS machine through `run-heavy`: `make pre-add-check FILES="<the five Go files>"`, exit 0, `go-precheck: 5 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)`. The gate's own `pre-add-check` on the Linux machine also passed.
+* repeat-race, on this macOS machine through `run-heavy`: `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$' ./llmprovider/providers ./llmprovider/providers/openai ./llmprovider/providers/grok`, exit 0.
+
+**Follow-ups (from the Phase 1 code review, outside this phase's rows).**
+
+1. No test pins that a caller's `fn` never runs under the store's lock. Phase 1 moved `startListingFetch`'s bound into the goroutine it starts (`listing_cache.go:274-276`) for that reason, but no test fails if it moves back under `listingMu`. For the coordinator's follow-ups; a row here only if the owner pulls it in.
+2. 0102's `TestDiscoverEndpoints_AllAtOnce_0102` has a `select` coin flip (`discover_endpoints_0102_test.go:503-530`), the likely cause of the one-off `Discover returned before the barrier: 1 of 1` recorded in Phase 1's gate. That test is 0102's stream (LB21: not edited here). It did not recur in this pass: the race run and the gate's `test-race-cover` passed.
+
+Not done in this pass, by the PLAN's order: Phases 3 and 4. Nothing was staged or committed; no tag or release was made.

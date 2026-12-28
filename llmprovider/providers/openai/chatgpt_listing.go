@@ -6,16 +6,40 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/chatgpt"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/internal/transport"
 )
 
-// chatGPTListingTimeout bounds one ChatGPT listing, as catalog bounds every
-// other (MADR 0013 A5).
-const chatGPTListingTimeout = 10 * time.Second
+// errNilListingContext refuses a session listing whose
+// catalog.WithListingContext function returned a nil context, as catalog
+// refuses its own (0105-MADR D1, LB14).
+var errNilListingContext = fmt.Errorf("%w: catalog.WithListingContext: the function returned a nil context",
+	llmprovider.ErrInvalidRequest)
+
+// listingContext is the bound of one session listing request: the context
+// catalog.WithListingContext's function makes from parent, else the 10 s
+// default every listing has (MADR 0013 A5), and the function that ends it,
+// never nil. A nil context is errNilListingContext, after a CancelFunc
+// returned with it is called; a nil CancelFunc is skipped (0105-MADR D1, D2,
+// LB10, LB26). The bound is per request: wire.Reauth's token reads run under
+// the caller's context, outside it.
+func (p *provider) listingContext(parent context.Context) (context.Context, context.CancelFunc, error) {
+	fn := p.listingBound
+	if fn == nil {
+		fn = transport.DefaultListingContext
+	}
+	ctx, cancel := fn(parent)
+	if cancel == nil {
+		cancel = func() {}
+	}
+	if ctx == nil {
+		cancel()
+		return nil, func() {}, errNilListingContext
+	}
+	return ctx, cancel, nil
+}
 
 // chatgptModelsClientVersion is the client_version a build with no release
 // version sends (internal/chatgpt.ModelsClientVersion).
@@ -26,7 +50,10 @@ const chatgptModelsClientVersion = chatgpt.ModelsClientVersion
 // those models may not be available to the account (MADR 0008 D11). The
 // parsing is internal/chatgpt's (0100-MADR D2).
 func (p *provider) listChatGPT(ctx context.Context, token llmprovider.Token) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, chatGPTListingTimeout)
+	ctx, cancel, err := p.listingContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	defer cancel()
 	// The request is the one catalog's ListRaw sends (0041-MADR D9).
 	req, err := chatgpt.ModelsRequestAs(ctx, p.baseURL, p.userAgent, p.originator, token, p.src)
@@ -45,7 +72,10 @@ func (p *provider) listChatGPT(ctx context.Context, token llmprovider.Token) ([]
 // listing's order, once each (0043-MADR D5, M6). A failure is an error, as
 // listChatGPT's is. The parsing is internal/chatgpt's (0100-MADR D2).
 func (p *provider) listPlan(ctx context.Context, token llmprovider.Token) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, chatGPTListingTimeout)
+	ctx, cancel, err := p.listingContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	defer cancel()
 	// The request is the one catalog's ListRaw sends (0041-MADR D9).
 	req, err := chatgpt.PlanModelsRequest(ctx, p.baseURL, p.userAgent, token)
