@@ -285,7 +285,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 
 ## Execution record
 
-~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. Phases 1a to 4 are not started.)*
+~~Not started. Phase 0 runs after the owner's approval.~~ *(2026-12-27: approved; Phase 0, pass 1 is recorded at the end of this section. ~~Phases 1a to 4 are not started.~~ Phase 1a, pass 1 follows it; Phases 1 to 4 are not started.)*
 
 ### Owner approval (2026-12-27)
 
@@ -343,3 +343,61 @@ Records only; read-only checks, and probes on a scratch copy outside the tree. G
 9. **Rows.** No row is open (LB-Q1, LB-Q2, LB-Q3 decided); the MADR is `accepted`. This PLAN is `in-progress`; `docs/README.md`'s row for it is updated.
 
 Checks: see the handoff of this pass; exit codes are recorded there. No source or test file of the tree was touched, nothing was staged, and no tag or release was made. Phase 1a is next, on the coordinator's brief.
+
+### Phase 1a, pass 1 (2026-12-27)
+
+The coordinator's brief named Phase 1a under the owner's approval above ("Approve both, build 0105 (Recommended)"). `HEAD` was `d07277b` and `git status --porcelain` was empty at the start. Go toolchain `go1.27.5`. Verdict: no blocker; every row of the phase (LB30 to LB40) tested; every plant caught; every existing `auth` test green unchanged, `TestOAuthSession_RefreshAttemptBounded` among them.
+
+**What was built.**
+
+* `llmprovider/auth/tokenstore.go`: the unexported field `refreshBound` on `OAuthSession`, of the unexported interface type `refreshAttemptBound`, beside `now` and `onJoin`. It holds a pointer to the unexported wrapper struct `refreshAttemptFunc`, made by `newRefreshAttemptBound`, never a func value (MADR D4, LB40).
+* `llmprovider/auth/oauth_session.go`:
+  * `UseRefreshAttemptContext` beside `UseStore`, with the doc comment carrying every bullet of MADR D4's contract. It stores the wrapper under `s.mu`; the last call wins and a nil `fn` changes nothing.
+  * `oauthSessionState.refreshBound`, copied by `refreshState` under the session's lock, and by `loadRotated` onto a stored rotation beside `Store`, `HTTPClient` and the clock.
+  * `refreshOAuthSessionOnce` takes its context from `oauthSessionState.attemptContext`. That method holds LB38's nil-context check (an `ErrInvalidRequest` naming `UseRefreshAttemptContext`, after a returned `CancelFunc` is called; the attempt is not retried) and the nil-cancel skip.
+  * The default function, `defaultRefreshAttemptContext`, is `context.WithTimeout(ctx, oauthRefreshAttemptTimeout)`; the variable is kept. `rg -n 'context.WithTimeout\(ctx, oauthRefreshAttemptTimeout\)' llmprovider/auth` finds that function's line only (MADR Confirmation).
+* `llmprovider/auth/refresh_attempt_context_0105_test.go`: the row-to-test map's twelve Phase 1a tests, with the `eventBound` helper of "Test helpers" and an in-memory held issuer (`issuer0105`), which returns `req.Context().Err()` for a request whose context has ended. No socket is opened. The in-memory tests run in `synctest` bubbles; LB40's `file_store` subtest uses `t.TempDir()` outside one and asserts no marker and no deadline value. `rg -n 'time\.After|time\.Sleep|NewTimer' -g '*_0105_test.go' .` finds nothing (LB20; exit 1, no match).
+
+**Red first.** The stub tree was `HEAD` with the test file and `UseRefreshAttemptContext` as a stub that does nothing. `python3 -B tools/redgreen.py --root <stub tree> red.json --expect fail` exited 0, "11 of 11 fail as expected". Each failed on its assertion, for example: `requests = 1, first marked ""; want one, marked m#1` (LB31); `Token = "a-new-1", <nil>; want ErrProviderUnavailable and context deadline exceeded` (LB32); `the held refresh request has a deadline …; want none` (LB33); `first fn called 0 times for 16 callers, want 1` (LB36); `Token = <nil>; want ErrInvalidRequest naming UseRefreshAttemptContext` (LB38). `TestRefreshAttemptContext_Comparable_0105` also failed on the stub, `set_on_both: == reported two sessions with different functions equal`, so twelve were seen red. The two guards, `TestEventBound_0105` and `TestRefreshAttemptContext_DefaultIsFifteenSeconds_0105`, passed on the stub, as a test of a helper and of the unchanged default do; they are seen red by PL-EB and PL30.
+
+**Green.** `python3 -B tools/redgreen.py green.json --expect pass` on the working tree exited 0, "15 of 15 pass as expected": the fourteen `_0105` names and `TestOAuthSession_RefreshAttemptBounded`. `go test -count=1 -timeout 15m ./llmprovider/auth` on this macOS machine exited 0.
+
+**Plants.** `python3 -B tools/plant.py plants.json` on a scratch clone, with the command `go test -count=1 -timeout 120s -run '_0105$' ./llmprovider/auth/`, exited 0, "all 15 plant(s) caught":
+
+| Plant | Caught by, as printed |
+| :--- | :--- |
+| PL30, the default 16 s | `DefaultIsFifteenSeconds`: `deadline = start + 16s (set true); want exactly 15s`; also `NilChangesNothing/never_given` |
+| PL31, nil restores the default | `NilChangesNothing/kept`: `first marked ""; want one, marked m#1` |
+| PL32, the attempt uses `parent` | `AlreadyDone/deadline` and `/canceled`: `Token = "a-new-1", <nil>` (the refresh succeeds) |
+| PL33, the 15 s default beneath `fn` | `NoDeadline`: `the held refresh request has a deadline …; want none` |
+| PL34, any end reported as `DeadlineExceeded` | `EventEnded/canceled` and `AlreadyDone/canceled`: `… context deadline exceeded; want … context canceled` |
+| PL35, `complete` given the caller's context | `WaitToken/caller_ends`: `the attempt's context ended with the caller's` |
+| PL36, no copy; the attempt reads the field unlocked | `Concurrent`: `the retried attempt is marked "third#1", want second#2` |
+| PL37, one `fn` call wraps `reloadOrRefresh` | `PerAttempt`, run alone: `fn called 1 times, want 3`; `LockRefresh ran under attempt "attempt#1"` |
+| PL38a, no nil-context check | `NilContext`: `Token = oauth: create refresh request: net/http: nil Context; want ErrInvalidRequest …` |
+| PL38b, the nil `CancelFunc` called | `NilCancel`, run alone: exit 1 with no FAIL line (the nil call panics in the refresh goroutine) |
+| PL39, `loadRotated` does not copy | `StoreReload/sibling_rotation` and `/after_auth_failure`: `the rebuilt refresh is marked ""` |
+| PL40, `adopt` clears the function | `MemoryOnly/adopt_keeps_it`: `refresh 2 is marked "", want "m#2"`; also `Concurrent` |
+| PL40b, a named func type behind the interface | `Comparable`: `set_on_both: == panicked: runtime error: comparing uncomparable type auth.refreshAttemptFunc` |
+| PL18b, a func-typed field (test build) | build failed: `invalid operation: *a == *b (struct containing func(…) cannot be compared)`, at the compile-time check and in `Comparable` |
+| PL-EB, `eventBound.Err` is `Canceled` after `end` | `TestEventBound_0105/end`: `Err after end = context canceled`; `EventEnded/deadline` |
+
+PL37 and PL38b were re-run alone (`-run 'PerAttempt_0105$'`, `-run 'NilCancel_0105$'`), each caught, because the full run's first twelve failure lines named other tests. PL18b's `apidiff` half, the same breach with the command `python3 -B tools/apidiff.py v1.36.0` in the clone, exited 1, an incompatible change (LB19's plant).
+
+**Gates.**
+
+* `apidiff`: `python3 -B tools/apidiff.py v1.36.0` exited 0 and printed four "added" lines and nothing else: `auth.(*OAuthSession).UseRefreshAttemptContext` and C9's three 0102 lines. `catalog.WithListingContext` comes with Phase 1, for LB19's five.
+* pre-add: `scripts/go-precheck.sh` over the three Go files exited 0 on the Linux machine (`run-on-host --need linux --no-wsl --race -- bash scripts/go-precheck.sh …`): gofmt, golangci-lint for the host and for Windows, `go vet`, `go test -race` on `./llmprovider/auth`, govulncheck. The first try, `run-on-host --need any --no-wsl --race`, was placed on the Windows laptop, which cannot start a `.sh` file directly (exit 127, `WinError 193`). Nothing ran there, and the check was then run once on the Linux machine.
+* `make contract-check` on this macOS machine: exit 0, `authcontract, against authcontract/v0.1.0, 0 problem(s)`.
+* The phase's heavy runs, all on the Linux machine (`run-on-host --host <the Linux machine> --no-wsl --race`), one host for the pass:
+  * race: `go test -race -count=1 -timeout 30m ./llmprovider/auth`, exit 0 (`ok … 15.174s`);
+  * repeat-race: `env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0105$' ./llmprovider/auth`, exit 0 (`ok … 2.842s`). The PLAN's table puts this run on this macOS machine; the brief sent the pass's heavy runs to one picked host, because other streams held this machine;
+  * `python3 -B tools/gate.py` (`--with-git`), exit 0, "30 of 30 passed".
+* Records and docs, on this macOS machine: `make records-check` exit 0 ("221 records, 0 problem(s)"); `make markdownlint` exit 0 ("0 issues"); `make links-check` exit 0; `make disclosure-check` exit 0; `python3 -B tools/recordlint.py --changed` exit 0 ("no rule rose"); `python3 -B tools/denyscan.py --changed` exit 0 ("0 hit(s) in 4 file(s)"). `python3 -B tools/claims.py` on this PLAN exits 1, "0 of 0 pass (no evidence rows)": the pair has no evidence index, so the tool has nothing to check.
+
+**Notes for the record.**
+
+* LB36's test does more than the row lists. Besides the 16 joiners and the function set while the attempt is held, it answers the next refresh's held attempt with 503. It then requires the retried attempt to carry that refresh's own function, `second#2`, though a third was set meanwhile. This pins D4's "the function a refresh starts with serves every attempt of that refresh". It is what catches PL36. The plant table names `-race` as PL36's catcher; this pass ran PL36 without `-race`, and the catch recorded is that assertion. Whether `-race` alone would report the plant was not tried.
+* PL18b is planted as one added func-typed field on `OAuthSession`, the single replacement `tools/plant.py` makes; the probe of Phase 0 used the same shape.
+
+Not done in this pass, by the PLAN's order: Phases 1 to 4. Nothing was staged or committed; no tag or release was made.

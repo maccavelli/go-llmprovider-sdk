@@ -698,6 +698,10 @@ type oauthSessionState struct {
 	// identity names the application on the refresh's and the revocation's
 	// requests; its zero value names this module (0079-MADR D3).
 	identity Identity
+	// refreshBound is the session's UseRefreshAttemptContext function,
+	// taken with the rest under the session's lock, so it serves every
+	// attempt of the refresh; nil is the default bound (0105-MADR D4).
+	refreshBound refreshAttemptBound
 }
 
 // kindOf is the state's kind: the one refreshState resolved, else the kind its
@@ -708,25 +712,26 @@ func (st oauthSessionState) kindOf() SessionKind {
 
 func (s *OAuthSession) refreshState() oauthSessionState {
 	return oauthSessionState{
-		provider:   s.Provider,
-		refresh:    s.Refresh,
-		access:     s.Access,
-		issuer:     s.Issuer,
-		clientID:   s.ClientID,
-		accountID:  s.AccountID,
-		fedramp:    s.FedRAMP,
-		tokenURL:   s.TokenURL,
-		resource:   s.Resource,
-		scope:      s.Scope,
-		idToken:    s.IDToken,
-		hostID:     s.HostID,
-		consents:   s.Consents,
-		kind:       s.kindLocked(),
-		declared:   s.Kind,
-		store:      s.Store,
-		httpClient: s.HTTPClient,
-		now:        s.now,
-		identity:   s.identity,
+		provider:     s.Provider,
+		refresh:      s.Refresh,
+		access:       s.Access,
+		issuer:       s.Issuer,
+		clientID:     s.ClientID,
+		accountID:    s.AccountID,
+		fedramp:      s.FedRAMP,
+		tokenURL:     s.TokenURL,
+		resource:     s.Resource,
+		scope:        s.Scope,
+		idToken:      s.IDToken,
+		hostID:       s.HostID,
+		consents:     s.Consents,
+		kind:         s.kindLocked(),
+		declared:     s.Kind,
+		store:        s.Store,
+		httpClient:   s.HTTPClient,
+		now:          s.now,
+		identity:     s.identity,
+		refreshBound: s.refreshBound,
 	}
 }
 
@@ -816,6 +821,48 @@ func (s *OAuthSession) UseStore(store TokenStore) {
 	s.Store = store
 }
 
+// UseRefreshAttemptContext gives the session fn, which makes the context of
+// each refresh attempt from parent, in place of the attempt's own bound of
+// 15 s (0105-MADR D4). Without it every attempt is bounded at 15 s, as
+// before. It lets a caller end an attempt at an event of its own, such as a
+// test that must not wait on the real clock.
+//
+// parent is the refresh's own context: detached from every caller, it keeps
+// the first caller's values but none of its cancellation. The returned
+// context must derive from parent. The attempt calls the returned CancelFunc
+// when it returns; a nil CancelFunc is skipped. A nil context fails the
+// attempt before any request, with an error matching
+// llmprovider.ErrInvalidRequest that names UseRefreshAttemptContext, and that
+// attempt is not retried; a CancelFunc returned with it is called.
+//
+// fn is called once per attempt: up to three attempts per refresh request,
+// and up to two refresh requests when the session retries after a rotation
+// another process saved, so at most six calls in one refresh. The refresh
+// lock, the store's reads and the save, and the waits between attempts run
+// outside fn's context, as before. A caller's wait still ends at the
+// caller's own context, and a refresh still outlives every caller.
+//
+// The function a refresh starts with serves every attempt of that refresh; a
+// later call changes the next refresh. The last call wins, as UseStore's
+// does; a nil fn changes nothing. The function lives in memory only: no
+// store keeps it, String, GoString, MarshalJSON and LogValue do not show it,
+// and a refreshed session, or a rotation adopted from the store, keeps it.
+//
+// fn must be safe for concurrent use, since one function may serve several
+// sessions, and must return promptly. With a context that has no deadline,
+// an attempt against an issuer that never answers holds the session's
+// refresh, and every Token call joins that refresh, until the issuer
+// answers: use one only against an issuer the caller controls. It is safe to
+// call while another goroutine uses the session. It returns no error.
+func (s *OAuthSession) UseRefreshAttemptContext(fn func(parent context.Context) (context.Context, context.CancelFunc)) {
+	if fn == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshBound = newRefreshAttemptBound(fn)
+}
+
 func (s *OAuthSession) adopt(next *OAuthSession) {
 	s.Provider = next.Provider
 	s.Access = next.Access
@@ -854,11 +901,44 @@ func refreshOAuthSession(ctx context.Context, state oauthSessionState) (*OAuthSe
 	return nil, llmprovider.Token{}, lastErr
 }
 
-// refreshOAuthSessionOnce makes one refresh request, bounded by
-// oauthRefreshAttemptTimeout. retry reports a transport error other than a
-// refused certificate (0068-MADR D2), 429 or 5xx.
-func refreshOAuthSessionOnce(ctx context.Context, state oauthSessionState) (next *OAuthSession, token llmprovider.Token, retry bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, oauthRefreshAttemptTimeout)
+// defaultRefreshAttemptContext is one refresh attempt's bound when the session
+// has no UseRefreshAttemptContext function: oauthRefreshAttemptTimeout.
+func defaultRefreshAttemptContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, oauthRefreshAttemptTimeout)
+}
+
+// attemptContext makes the context of one refresh attempt from parent: the
+// session's UseRefreshAttemptContext function's, else the default bound
+// (0105-MADR D4). A nil context from the function is an ErrInvalidRequest,
+// after a CancelFunc returned with it is called. The CancelFunc returned
+// with a context is never nil.
+func (st oauthSessionState) attemptContext(parent context.Context) (context.Context, context.CancelFunc, error) {
+	if st.refreshBound == nil {
+		ctx, cancel := defaultRefreshAttemptContext(parent)
+		return ctx, cancel, nil
+	}
+	ctx, cancel := st.refreshBound.attemptContext(parent)
+	if ctx == nil {
+		if cancel != nil {
+			cancel()
+		}
+		return nil, nil, fmt.Errorf("%w: oauth: the UseRefreshAttemptContext function returned a nil context", llmprovider.ErrInvalidRequest)
+	}
+	if cancel == nil {
+		cancel = func() {}
+	}
+	return ctx, cancel, nil
+}
+
+// refreshOAuthSessionOnce makes one refresh request, bounded by the context
+// attemptContext makes from parent. retry reports a transport error other
+// than a refused certificate (0068-MADR D2), 429 or 5xx; a nil context from
+// the session's function is not retried.
+func refreshOAuthSessionOnce(parent context.Context, state oauthSessionState) (next *OAuthSession, token llmprovider.Token, retry bool, err error) {
+	ctx, cancel, err := state.attemptContext(parent)
+	if err != nil {
+		return nil, llmprovider.Token{}, false, err
+	}
 	defer cancel()
 	req, err := newRefreshRequest(ctx, state)
 	if err != nil {
@@ -1190,7 +1270,7 @@ func loadRotated(ctx context.Context, held, state oauthSessionState) (rotated *O
 	if stored.Refresh == "" {
 		return nil, "", false, nil
 	}
-	stored.Store, stored.HTTPClient, stored.now = state.store, state.httpClient, state.now
+	stored.Store, stored.HTTPClient, stored.now, stored.refreshBound = state.store, state.httpClient, state.now, state.refreshBound
 	return stored, "", false, nil
 }
 

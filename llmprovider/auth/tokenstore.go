@@ -105,6 +105,13 @@ type OAuthSession struct {
 	// tests wait on it rather than sleep (0021-MADR Z12). An interface, as now
 	// is, so that OAuthSession stays comparable.
 	onJoin joinHook
+	// refreshBound makes the context of each refresh attempt, as
+	// UseRefreshAttemptContext gave it; nil is the 15 s default (0105-MADR
+	// D4). It holds a pointer to a wrapper, never a func value, so that
+	// OAuthSession stays comparable at run time too: == on a func value
+	// behind an interface panics, on a pointer it compares addresses. It
+	// lives in memory only, as identity does.
+	refreshBound refreshAttemptBound
 }
 
 // SessionKind is the kind of sign-in a stored OAuthSession came from. Its
@@ -129,6 +136,26 @@ type joinHook interface{ joined() }
 
 // sessionClock tells an OAuthSession the time.
 type sessionClock interface{ Now() time.Time }
+
+// refreshAttemptBound makes the context of one refresh attempt from parent.
+type refreshAttemptBound interface {
+	attemptContext(parent context.Context) (context.Context, context.CancelFunc)
+}
+
+// refreshAttemptFunc wraps a UseRefreshAttemptContext function; the session
+// holds a pointer to it (0105-MADR D4, LB40).
+type refreshAttemptFunc struct {
+	fn func(parent context.Context) (context.Context, context.CancelFunc)
+}
+
+// newRefreshAttemptBound wraps fn for the session's refreshBound field.
+func newRefreshAttemptBound(fn func(parent context.Context) (context.Context, context.CancelFunc)) refreshAttemptBound {
+	return &refreshAttemptFunc{fn: fn}
+}
+
+func (f *refreshAttemptFunc) attemptContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return f.fn(parent)
+}
 
 // String renders the session without its access or refresh token
 // (0016-MADR D5). It takes the session's lock, so it must not be called while
