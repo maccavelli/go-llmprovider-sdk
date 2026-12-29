@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-12-28
 associated-madr: "0105-MADR-injectable-model-listing-bound.md"
 ---
@@ -629,3 +629,35 @@ The owner added an antivirus exclusion for the Go build temp folder on 2026-12-2
 * **Follow-up, outside this record:** a new record, "Windows tooling parity for the repository's gate and scripts", opened by the coordinator, covers items 1 to 8.
 
 The Acceptance bullet is annotated in place. Steps 2 and 3 are done: `CHANGELOG.md` holds `## [v1.37.0] - 2026-12-28` with the compare links `v1.36.0...v1.37.0` and `v1.37.0...HEAD`, and `README.md`'s status line reads `v1.37.0`. Steps 4 to 9 (the push, CI, the tag, the proxy check, closing this PLAN, the hand-off) are not done here. No push, tag or release was made.
+
+### Phase 4, release (2026-12-28)
+
+Steps 4 to 8 ran after the pass 3 deviation above. Push history on `main`:
+
+* `37cb112` `chore(release): prepare v1.37.0`: the CHANGELOG section and the README status line (Phase 4 steps 2 and 3).
+* The first CI run on `37cb112` failed in a 0102 test: a coin-flip `select` in the discover-endpoints test. It was fixed in `cfd563c` (`fix(chatcompat): stop flaky barrier check in discover endpoints test`) under record 0102, not under this record.
+* macOS runner unavailability: a macOS CI job got no GitHub runner. It was retried on the owner's rule (no tag without a macOS run that passed; retries staggered, not waved through).
+
+The pushed head is `cfd563c`, which is the `v1.37.0` tag. Evidence:
+
+* CI run 52428047262 on `cfd563c`: the `validate` job succeeded on `macos-15`, `windows-2025` and `ubuntu-24.04`; the `release` job succeeded.
+* GitHub release `v1.37.0`: not a draft, not a prerelease, published 2026-12-29T02:01:46Z.
+* `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.37.0`: `Version` `v1.37.0`, `Time` 2026-12-28T21:35:06Z, `Origin.Hash` `cfd563c7dfc72fa13d04c9443b1bc368a45461b3`, `Ref` `refs/tags/v1.37.0`.
+* Release logs are kept outside the repository (not committed).
+
+Owner authorization for the tag, quoted from the coordinator session in that turn: "Tag and push v1.37.0 (Recommended)". The tag push triggered the release job; no session grant covered it.
+
+Completion criteria, checked against this record:
+
+* Step 1 (three hosts, before the push): met as annotated in the Acceptance bullet by the pass 3 deviation (owner ruling 2026-12-28, "Ship now + Windows tooling record (Recommended)"). Linux and macOS runs green; the Windows gate is 23 of 30, its failures tracked in the new record 0106 (`0106-PLAN-windows-tooling-parity-for-the-gate-and-scripts.md`, opened by the coordinator).
+* Step 2 (`apidiff` against `v1.36.0`, five added lines): met in pass 1.
+* Step 3 (CHANGELOG and README): met, `## [v1.37.0] - 2026-12-28` committed in `37cb112`.
+* Step 4 (disclosure guard) and step 5 (CI on the pushed commit, macOS jobs included): met, run 52428047262 above.
+* Step 6 (owner tags `v1.37.0`): met, owner ruling quoted above.
+* Step 7 (proxy serves `v1.37.0`): met, `go list -m -json` above.
+* Acceptance: CI green on the commit and on the tag, and the proxy serves the release: met. "The three-host run green" is met by the annotated deviation.
+* Step 8 (this PLAN `complete`): met by this entry. The MADR's Confirmation section is mapped to the runs in passes 1 to 3 and the CI and proxy evidence above.
+
+Step 9, hand-off to the coordinator: the release, `v1.37.0`, and both contracts (MADR D1, D4); the event pattern of LB5 and LB6; LB-Q2's session seam; the test-only option hook that gobble's 0095 amendment adds and that carries `catalog.WithListingContext` and the session seam; the filename that replaces gobble's R40 placeholder; and the bump that also brings `v1.36.0` and 0102's Phase 1 (LB-Q3). The coordinator reports that gobble 0095 P7 has started (step 9 is the gobble hand-off, and gobble's P7 is in progress as of this entry).
+
+Status: `complete` (2026-12-28). This entry makes no push or tag. The commit of this PLAN and `docs/README.md` is local to `main`.
