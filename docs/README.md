@@ -6,7 +6,7 @@ documents a reader follows to do something.
 
 ## Records
 
-221 records. Cite them by full filename.
+223 records. Cite them by full filename.
 
 | Number | Kind | Record | Status |
 | :--- | :--- | :--- | :--- |
@@ -231,6 +231,8 @@ documents a reader follows to do something.
 | 0104 | PLAN | [Implement: Let tools/gate.py run on Windows and teach denyscan the placeholder home form](decisions/0104-PLAN-gate-windows-load-and-denyscan-placeholder.md) | complete |
 | 0105 | MADR | [Make the Model-Listing Bound Injectable: One Shared Catalog Option That Supplies the Listing's Context, and a Session Seam for the OAuth Refresh Bound, With the Defaults Unchanged](decisions/0105-MADR-injectable-model-listing-bound.md) | accepted |
 | 0105 | PLAN | [Implement the Injectable Model-Listing Bound](decisions/0105-PLAN-injectable-model-listing-bound.md) | complete |
+| 0107 | MADR | [Make VerifyKilo's Bound Injectable: One Experimental Option That Supplies the Profile Check's Context, One v1 Option That Supplies the Profile Request's, With the 10 s and 30 s Defaults Unchanged](decisions/0107-MADR-injectable-kilo-verify-bound.md) | accepted |
+| 0107 | PLAN | [Implement the Injectable Kilo Verify Bound](decisions/0107-PLAN-injectable-kilo-verify-bound.md) | in-progress |
 
 ## I want to…
 

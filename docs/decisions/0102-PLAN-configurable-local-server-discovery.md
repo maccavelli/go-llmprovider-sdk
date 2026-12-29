@@ -457,6 +457,18 @@ DE32, DE33 and DE55 decide; the consumer note (step 7) is written.
 the steps below are restated with it. The proxy read of `@v1.36.0` for 0101's
 closure stays `v1.36.0`.)*
 
+*(2026-12-29, cross-reference only; no step, decision or status of this PLAN changes.
+`0107-MADR-injectable-kilo-verify-bound.md` (VB-Q2, ruled by the owner: "Ship
+inside 0102's v1.38.0") ships in this release, and no release of its own is made.
+Its two added names, `./llmprovider/x/signin.WithVerifyContext` (experimental) and
+`./llmprovider/auth.WithRequestContext` (v1), will be on `main` before the step 1
+run; this phase's `apidiff` expectation therefore gains those two lines, its
+`[Unreleased]` holds 0107's two **Added** entries when step 2 writes the section,
+and step 1's host runs include `-run '_0107$'` over `./llmprovider/x/signin` and
+`./llmprovider/auth` with `-race -count=50` (0107-PLAN, Phase 3). The commits of
+the two streams land on `main` in either order, with one writer at a time for the
+shared documents. gobble-cli's pin bump to `v1.38.0` is 0107's Phase 4 hand-off.)*
+
 1. Before the push: the full three-host run of "Host gates", and the global
    pre-push disclosure guard over the outgoing commits, each exit recorded. On
    the owner's push, CI's three `validate` jobs and Docs pass. Record the run

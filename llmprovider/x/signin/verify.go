@@ -29,7 +29,10 @@ var verifyLimit = signinflow.DefaultCheckLimit
 // llmprovider.WithHTTPClient and llmprovider.WithClientInfo, and
 // catalog.WithKiloOrganization, which gives the organization as the model
 // listing reads it. The read is bound by 10 seconds, the wizard's default discovery limit, and by ctx; a
-// profile that has not answered in 10 seconds is one that cannot say.
+// profile that has not answered in 10 seconds is one that cannot say. A caller
+// that must own the bound, a test above all, passes WithVerifyContext for the
+// check's context and auth.WithRequestContext for the request's own 30 s
+// bound; one alone leaves the other bound in place.
 //
 // The result is one of:
 //
@@ -75,9 +78,21 @@ func VerifyKilo(ctx context.Context, key, organization string, opts ...llmprovid
 	if err := signinflow.CheckKiloOptions(opts...); err != nil {
 		return fmt.Errorf("signin: verify the Kilo key: %w", err)
 	}
+	st, err := llmprovider.ResolveOptions(llmprovider.ProviderKilo, opts)
+	if err != nil {
+		return fmt.Errorf("signin: verify the Kilo key: %w", err)
+	}
 	// The bound is this function's own: its end is "cannot say", and only ctx's
-	// end, the caller's, is returned.
-	bounded, cancel := context.WithTimeout(ctx, verifyLimit)
+	// end, the caller's, is returned (0107-MADR D1, D2).
+	bounded, cancel := verifyContextOf(st.Values())(ctx)
+	if cancel == nil {
+		cancel = func() {}
+	}
+	if bounded == nil {
+		cancel()
+		return fmt.Errorf("signin: verify the Kilo key: %w: signin.WithVerifyContext: the function returned a nil context",
+			llmprovider.ErrInvalidRequest)
+	}
 	defer cancel()
 	refused, unverified := signinflow.VerifyKilo(bounded, auth.KiloProfile, key, organization, opts...)
 	if refused != nil {

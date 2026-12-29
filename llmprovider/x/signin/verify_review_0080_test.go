@@ -4,60 +4,52 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/catalog"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/x/signin"
 )
 
-// stall0080 answers nothing: each request waits for its own context to end,
-// as a profile that does not answer does. It counts the requests.
-type stall0080 struct{ requests atomic.Int32 }
-
-func (s *stall0080) RoundTrip(r *http.Request) (*http.Response, error) {
-	s.requests.Add(1)
-	<-r.Context().Done()
-	return nil, r.Context().Err()
-}
-
 // TestVerifyKilo_Stall_0080 (0080-MADR D10, Q5; the owner's ruling of
 // 2026-11-17, relayed by the coordinator: "Its own 10 s bound; a stall is
-// "cannot say""): a profile that does not answer within VerifyKilo's own bound
-// is one that cannot say, so nil; a caller's context that ends first is
-// ctx's error. The bound is shortened here (signin.SetVerifyLimit, a test-only
-// seam), so the test does not wait 10 s. Each case carries a 3 s caller
-// deadline of its own as a guard, so a missing bound fails the test instead of
-// hanging it.
+// "cannot say""; converted to events by 0107-MADR VB-Q3): a profile that does
+// not answer within VerifyKilo's own bound is one that cannot say, so nil; a
+// caller's context that ends first is ctx's error. The bound is the seam's
+// (signin.WithVerifyContext with auth.WithRequestContext), so the test ends it
+// at an event and waits on no clock: a hang is reported by go test -timeout.
 func TestVerifyKilo_Stall_0080(t *testing.T) {
 	t.Run("the function's own bound passes", func(t *testing.T) {
-		defer signin.SetVerifyLimit(150 * time.Millisecond)()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		s := &stall0080{}
-		start := time.Now()
-		err := signin.VerifyKilo(ctx, kiloGood0080, "", llmprovider.WithHTTPClient(&http.Client{Transport: s}))
-		if err != nil || s.requests.Load() != 1 {
-			t.Errorf("error %v, %d requests; want nil (it cannot say) after one request", err, s.requests.Load())
+		var own *eventBound
+		var end func()
+		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
+			own, end = newEventBound(p)
+			return own, own.cancel
+		}}
+		a := &rec0107{name: "a"}
+		tr := newTr0107("stall", 0)
+		done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+		<-tr.seen
+		call0107(t, end)
+		err := <-done
+		if err != nil || tr.n.Load() != 1 {
+			t.Errorf("error %v, %d requests; want nil (it cannot say) after one request", err, tr.n.Load())
 		}
-		if took := time.Since(start); took < 100*time.Millisecond || took > 2*time.Second {
-			t.Errorf("took %v; want about the bound, 150 ms", took)
+		if !own.isEnded() {
+			t.Error("the bound's CancelFunc was not called when VerifyKilo returned")
 		}
 	})
 	t.Run("the caller's context ends first", func(t *testing.T) {
-		defer signin.SetVerifyLimit(5 * time.Second)()
-		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		s := &stall0080{}
-		start := time.Now()
-		err := signin.VerifyKilo(ctx, kiloGood0080, "", llmprovider.WithHTTPClient(&http.Client{Transport: s}))
-		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, llmprovider.ErrAuthFailure) {
-			t.Errorf("error %v; want the caller's deadline, not nil", err)
-		}
-		if took := time.Since(start); took > 2*time.Second {
-			t.Errorf("took %v; want the caller's 150 ms, not the 5 s bound", took)
+		tr := newTr0107("stall", 0)
+		done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
+		<-tr.seen
+		cancel()
+		err := <-done
+		if !errors.Is(err, context.Canceled) || errors.Is(err, llmprovider.ErrAuthFailure) {
+			t.Errorf("error %v; want the caller's cancel, not nil", err)
 		}
 	})
 }

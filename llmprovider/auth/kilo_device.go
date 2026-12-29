@@ -180,7 +180,9 @@ type KiloAccount struct {
 // (experimental) reads it for a caller. Each treats a 401, an
 // *llmprovider.APIError matching llmprovider.ErrAuthFailure, as a refusal, and
 // any other failure, a 403 included, as the profile not being able to say
-// (0080-MADR D1, D5). A request is bound by 30 s.
+// (0080-MADR D1, D5). A request is bound by 30 s, unless the caller passes
+// WithRequestContext, whose function makes the request's context in place of
+// that bound.
 //
 // opts are kilo's: the base URL, the HTTP client and the client identity are
 // read, and an option for another provider is refused.
@@ -199,7 +201,7 @@ func KiloProfile(ctx context.Context, token string, opts ...llmprovider.Option) 
 	}
 	req.Header.Set("User-Agent", st.UserAgent())
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := doBounded(st.HTTPClient(), req)
+	resp, err := doBoundedBy(st.HTTPClient(), req, requestContextOf(st.Values()))
 	if err != nil {
 		return KiloAccount{}, fmt.Errorf("kilo: profile: %w", err)
 	}
