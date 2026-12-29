@@ -185,7 +185,9 @@ type KiloAccount struct {
 // that bound.
 //
 // opts are kilo's: the base URL, the HTTP client and the client identity are
-// read, and an option for another provider is refused.
+// read, and an option for another provider is refused. A base URL from which
+// no profile URL can be built is an error matching
+// llmprovider.ErrInvalidRequest, before any request.
 func KiloProfile(ctx context.Context, token string, opts ...llmprovider.Option) (KiloAccount, error) {
 	st, err := llmprovider.ResolveOptions(llmprovider.ProviderKilo, opts)
 	if err != nil {
@@ -197,7 +199,9 @@ func KiloProfile(ctx context.Context, token string, opts ...llmprovider.Option) 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, kiloendpoint.Route(base, "profile"), http.NoBody)
 	if err != nil {
-		return KiloAccount{}, err
+		// Route joins the path decoded, so a base URL that parses can still
+		// give a profile URL that does not (0107-MADR VB43).
+		return KiloAccount{}, fmt.Errorf("%w: kilo: profile URL: %w", llmprovider.ErrInvalidRequest, err)
 	}
 	req.Header.Set("User-Agent", st.UserAgent())
 	req.Header.Set("Authorization", "Bearer "+token)

@@ -2,6 +2,7 @@ package signin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/maccavelli/go-llmprovider-sdk/internal/signinflow"
@@ -70,7 +71,12 @@ var verifyLimit = signinflow.DefaultCheckLimit
 //     above do not end ctx and never give this error;
 //   - an error matching llmprovider.ErrInvalidRequest, and no request, when
 //     opts hold a mistake that makes the profile unreadable whatever the
-//     key: an option for another provider, or a base URL that does not parse.
+//     key: an option for another provider, a base URL that does not parse or
+//     from which no profile URL can be built, or a WithVerifyContext or
+//     auth.WithRequestContext function that returns a nil context. The last
+//     two are found only where the profile is read, so not for a credential
+//     with an organization. A 400 from Kilo is no such mistake: the profile
+//     could not say.
 //
 // This function is experimental, like the package (R4 of the API standards):
 // it is outside the v1 promise and may change or go in any release.
@@ -99,9 +105,21 @@ func VerifyKilo(ctx context.Context, key, organization string, opts ...llmprovid
 		return refused
 	}
 	if unverified != nil {
+		if callerMistake(unverified) {
+			return fmt.Errorf("signin: verify the Kilo key: %w", unverified)
+		}
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("signin: verify the Kilo key: %w", err)
 		}
 	}
 	return nil
+}
+
+// callerMistake reports whether err, from a profile read, is a mistake in what
+// the caller gave: it matches llmprovider.ErrInvalidRequest and is not the
+// service's answer. A 400 matches it too, but is an *llmprovider.APIError
+// (0107-MADR VB41 to VB43).
+func callerMistake(err error) bool {
+	var answer *llmprovider.APIError
+	return errors.Is(err, llmprovider.ErrInvalidRequest) && !errors.As(err, &answer)
 }

@@ -165,6 +165,9 @@ Exit criterion: the coordinator holds the hand-off below.
 | VB-Q1 | VB4, VB5, VB12, VB19, VB28 to VB40 | x/signin; auth | 1 |
 | VB-Q2 | Phase 0 step 2; Phase 3 (hand-off) and 0102's release | - | 0, 3 |
 | VB-Q3 | `TestVerifyKilo_Stall_0080`, converted | x/signin | 1 |
+| VB41 | `TestVerifyContext_RequestNilContext_0107` *(pass 2)* | x/signin | 1 |
+| VB42 | `TestVerifyContext_ServiceBadRequest_0107` *(pass 2)* | x/signin | 1 |
+| VB43 | `TestVerifyContext_UnbuildableProfileURL_0107` *(pass 2)* | x/signin | 1 |
 | helper | `TestEventBound_0107` | x/signin | 1 |
 
 ### Plants
@@ -181,7 +184,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PL-Q1b | VB1, VB35 | `VerifyKilo` adds an `auth.WithRequestContext` of its own (in place of the dropped marker) | `DefaultIsTenSeconds/hour_default`: the deadline is the hour, not 30 s; `OneOfTwo/verify_only` |
 | PV6 | VB6 | the `CancelFunc` not called on return | `EndsOnTheTestsEvent/deadline`, its non-blocking check |
 | PV7 | VB7 | the bound's `context.Canceled` returned as the error | `EndsOnTheTestsEvent/canceled` |
-| PV8 | VB8 | the site passes `context.WithoutCancel(ctx)` to `fn` | `CallerCancel`: nil, or a hang `-timeout` names |
+| PV8 | VB8 | the site passes `context.WithoutCancel(ctx)` to `fn` | `CallerCancel`: nil, ~~or a hang `-timeout` names~~ or a `synctest` deadlock *(pass 2)* |
 | PV9 | VB9 | nil returned whenever the bound ended first | `CallerAfterBound/before_return` |
 | PV11 | VB11 | `fn` skipped when `ctx` is done at entry | `CallerDoneAtEntry`: the call count |
 | PV13 | VB13 | no nil-context check | `NilContext` panics and fails |
@@ -200,14 +203,18 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PA31 | VB31 | no nil-context check | `NilContext` panics and fails |
 | PA32 | VB32 | the nil `CancelFunc` called | `NilCancel` panics and fails |
 | PA33 | VB33 | the cancel called right after the send | `CancelOnce/ok`: the body read fails |
-| PA34 | VB34 | the auth option applied to the caller's `ctx` in place of the request's parent | `BothOptions/verify_ends` hangs; `-timeout` names it |
+| PA34 | VB34 | the auth option applied to the caller's `ctx` in place of the request's parent | ~~`BothOptions/verify_ends` hangs; `-timeout` names it~~ *(pass 2)* `BothOptions/verify_first` and `auth_first`, the parent markers; `verify_ends`, a `synctest` deadlock |
 | PA35 | VB35 | `VerifyKilo` adds the auth option itself whenever the verify option is given | `OneOfTwo/verify_only`: no deadline |
-| PA36 | VB36 | `fn` given `context.WithoutCancel(parent)` | `RequestContext_CallerCancel` hangs; `-timeout` names it |
+| PA36 | VB36 | `fn` given `context.WithoutCancel(parent)` | ~~`RequestContext_CallerCancel` hangs; `-timeout` names it~~ *(pass 2)* `RequestContext_CallerCancel`, a `synctest` deadlock |
 | PA37 | VB37 | the first option wins | `LastWinsAndScoped` (auth) |
 | PA38 | VB38 | `doBounded` itself lifts its bound for every caller | `OtherCallersKept` |
 | PA39 | VB39 | an unsynchronised counter in the option's read | `RequestContext_Concurrent` under `-race` |
 | PA40 | VB40 | the option's sentence removed from `KiloProfile`'s doc | `RequestContext_DocRule` |
-| PV-Q3 | VB-Q3 | the converted stall test's first case given a stub that never calls `fn` | `TestVerifyKilo_Stall_0080` hangs; `-timeout` names it |
+| PV-Q3 | VB-Q3 | the converted stall test's first case given a stub that never calls `fn` | ~~`TestVerifyKilo_Stall_0080` hangs; `-timeout` names it~~ *(pass 2)* `TestVerifyKilo_Stall_0080`: "the option's function was never called" |
+| PV31K | VB31, VB41 | the nil-context error also matching `context.Canceled` | `RequestNilContext`: the kind *(pass 2)* |
+| PV41 | VB41 | the caller's-mistake check removed from `VerifyKilo` | `RequestNilContext/verify`, `/verify_with_both_options` *(pass 2)* |
+| PV42 | VB42 | the `*APIError` condition dropped | `ServiceBadRequest` *(pass 2)* |
+| PV43 | VB43 | the profile URL error left unclassed | `UnbuildableProfileURL` *(pass 2)* |
 | PL-EB | helper | `eventBound.Err` returns `context.Canceled` after `end` | `TestEventBound_0107`; `EndsOnTheTestsEvent/deadline` |
 
 ### Acceptance
@@ -254,7 +261,7 @@ Resumed after a stop: the owner paused all work while this phase was being built
 * PV4 and PV-Q3 had left a variable unused, so the build failed and no test ran; both now build, and fail `LongBound` and `TestVerifyKilo_Stall_0080`.
 * PV16 had not planted its row's breach (`fn` called before `CheckKiloOptions`); it now does, and `RefusedOptions` fails on the call count.
 * PV-Q3 is caught by a `t.Fatal` ("the option's function was never called"), not by the hang the table names: the helper `call0107` stops the test where no bound was made.
-* PA34 as planted passes the caller's `ctx` to the read in place of the verify context; `BothOptions/verify_ends` hangs and `-timeout` ends it, as the table says. An earlier form of PA34 was reported not caught in the first agent's log; its text was not kept.
+* PA34 as planted passes the caller's `ctx` to the read in place of the verify context; ~~`BothOptions/verify_ends` hangs and `-timeout` ends it, as the table says.~~ *(Corrected 2026-12-29, pass 2: the named catchers were `verify_first` and `auth_first`, on the auth function's parent markers; see below.)* An earlier form of PA34 was reported not caught in the first agent's log; its text was not kept.
 
 **One fix in this resume.** `make pre-add-check` failed on `bodyclose` in `TestRequestBound_OtherCallersKept_0107`; the test now closes a reply body if one is returned. PA38 was run again after it and is caught.
 
@@ -271,6 +278,34 @@ Resumed after a stop: the owner paused all work while this phase was being built
 | `tools/apidiff.py v1.37.0` | this macOS machine | the two added names, `signin.WithVerifyContext` and `auth.WithRequestContext`, and nothing else (baseline: nothing) |
 
 `tools/gate.py` ran on this macOS machine, not on a host chosen by `pick-host` as the gate table says, on the coordinator's brief.
+
+### Phase 1, pass 2 (2026-12-29)
+
+The code review's findings on `a96c2c2`, built red first. Owner's ruling (2026-12-29), quoted: "VerifyKilo returns the error (Recommended)".
+
+**The ruling, and every other invalid-option path through `VerifyKilo`** (MADR VB41 to VB43). Options that `ResolveOptions` refuses were already returned (VB16), and so was a nil context from `signin.WithVerifyContext`'s function (VB13). Two paths swallowed a mistake and returned nil: a nil context from `auth.WithRequestContext`'s function (VB41), and a base URL that passes the options' check but gives no profile URL (VB43). `VerifyKilo` now returns a profile read's error that matches `ErrInvalidRequest` and is not an `*llmprovider.APIError`, so the service's 400 stays "cannot say" (VB42). `KiloProfile` now classes the unbuildable profile URL as `ErrInvalidRequest`. Phase 2's CHANGELOG entry names that additive change. No edit in `internal/kiloendpoint` or `internal/signinflow`. VB31's error kind is now asserted.
+
+**Red.** Before the source change, `RequestNilContext/verify` and `/verify_with_both_options` and both `UnbuildableProfileURL` subtests failed (nil returned). `ServiceBadRequest` passed, as a pin; PV42 shows that it can fail.
+
+**Hangs.** The `_0107` tests that wait on an event, and `TestVerifyKilo_Stall_0080`, now run in `synctest` bubbles.
+
+**Plants.** 38 ran in one pass on this macOS machine (the 36 less PV20 and PV21, which are not test plants and whose code did not change, plus PV31K, PV41, PV42 and PV43). 37 were caught, by a named assertion, a panic, a race report or a `synctest` deadlock, and none by the package timeout. PV22 was **not** caught: the new error bullet names both options, which was all `DocRule` asked of `VerifyKilo`'s doc. `DocRule` now asks for the sentences, and PV22 is caught. A deadlock ends the test binary, so these were also run against their own catcher alone: PV8 (`CallerCancel`, `Stall_0080`, `StalledProfileCancel`: deadlock), PA34 (`BothOptions`), PA36 (`RequestContext_CallerCancel`: deadlock) and PV-Q3 (`Stall_0080`: "the option's function was never called").
+
+**Corrections to pass 1.** PA34 was caught, by name, by `BothOptions/verify_first` and `auth_first` on the auth function's parent markers (`verify_context_0107_test.go:783` at `a96c2c2`: "parent markers []; want [v#1]"), with `verify_ends` hanging after them. The entry and the plant table named only the hang. The MADR's VB34 row described a different breach from the one planted; it is restated. The commit subject the hook wrote for `a96c2c2` names only the MADR and the PLAN, and understates it: that commit also holds the code and tests. No history is rewritten on this scratch branch; the landing re-commit carries its own message.
+
+**Found, not decided, for the owner.** Both were probed on a scratch copy; `VerifyKilo` returns nil for each, as `v1.37.0`'s code path would. A base URL with a scheme the client cannot send (`ftp://`; a caller's own transport may accept other schemes). A `key` argument holding a control character (`KiloProfile` reports an invalid `Authorization` header); `WithAPIKey` with one is refused, but the argument is not an option.
+
+**Gates.**
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `make pre-add-check` over the pass's Go files | this macOS machine | exit 0 |
+| package tests (`x/signin`, `internal/signinflow`, `internal/kiloendpoint`, `auth`) | this macOS machine | exit 0 |
+| `-race -count=50`, `GOMAXPROCS=2`, `-run '_0107$\|TestVerifyKilo_Stall_0080'` | the Linux machine | exit 0 |
+| `make contract-check` | this macOS machine | exit 0, 0 problems |
+| `tools/apidiff.py v1.37.0` | this macOS machine | the same two added names and nothing else |
+| `tools/gate.py` | this macOS machine | exit 0, 30 of 30 |
+| `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |
 
 ### Owner approval (2026-12-29)
 

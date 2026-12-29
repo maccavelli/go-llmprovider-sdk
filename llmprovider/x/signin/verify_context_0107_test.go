@@ -28,11 +28,9 @@ import (
 // The tests of signin.WithVerifyContext and its pairing with
 // auth.WithRequestContext (0107-MADR, rows VB1 to VB22, VB34 and VB35). Every
 // one waits on events only: a channel the code under test closes or sends on,
-// never a fixed duration (VB21). A hang is reported by go test -timeout. The
-// deadline tests run in synctest bubbles, where the bubble's clock reaches a
-// bound that nothing else ends; a test that must hold a request under an hour
-// long bound runs outside one, so that the bubble's clock cannot spend the
-// hour.
+// never a fixed duration (VB21). A test that waits on an event runs in a
+// synctest bubble, so a wait nothing can end fails at once as a deadlock. In a
+// deadline test the bubble's clock reaches a bound that nothing else ends.
 
 // markerKey0107 carries a test marker on a context.
 type markerKey0107 struct{}
@@ -360,7 +358,7 @@ func TestVerifyContext_AlreadyOver_0107(t *testing.T) {
 // option alone the request's nearer bound, 30 s, is its deadline.
 func TestVerifyContext_LongBound_0107(t *testing.T) {
 	for name, status := range map[string]int{"accepted": 200, "refused": 401} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, inBubble0107(func(t *testing.T) {
 			var hourEnds time.Time
 			v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
 				c, cancel := context.WithTimeout(p, time.Hour)
@@ -383,7 +381,7 @@ func TestVerifyContext_LongBound_0107(t *testing.T) {
 			if status == 401 && !errors.Is(err, llmprovider.ErrAuthFailure) {
 				t.Errorf("VerifyKilo = %v; want an error matching ErrAuthFailure", err)
 			}
-		})
+		}))
 	}
 	t.Run("verify_only", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
@@ -408,27 +406,29 @@ func TestVerifyContext_LongBound_0107(t *testing.T) {
 // context.WithCancel, the request carries no deadline and ends at the
 // profile's answer.
 func TestVerifyContext_NoDeadline_0107(t *testing.T) {
-	v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
-	tr := newTr0107("hold", 0)
-	done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
-	s := <-tr.seen
-	if s.has {
-		t.Errorf("request has a deadline, %v; want none", s.deadline)
-	}
-	notYet0107(t, done)
-	close(s.release)
-	if err := <-done; err != nil {
-		t.Errorf("VerifyKilo = %v; want nil", err)
-	}
-	wantCancels0107(t, v, 1)
-	wantCancels0107(t, a, 1)
+	synctest.Test(t, func(t *testing.T) {
+		v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
+		tr := newTr0107("hold", 0)
+		done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+		s := <-tr.seen
+		if s.has {
+			t.Errorf("request has a deadline, %v; want none", s.deadline)
+		}
+		notYet0107(t, done)
+		close(s.release)
+		if err := <-done; err != nil {
+			t.Errorf("VerifyKilo = %v; want nil", err)
+		}
+		wantCancels0107(t, v, 1)
+		wantCancels0107(t, a, 1)
+	})
 }
 
 // TestVerifyContext_EndsOnTheTestsEvent_0107 (VB6, VB7): the bound ended at
 // the test's event, with Err DeadlineExceeded or Canceled, ends the read;
 // VerifyKilo returns nil, "cannot say", and its CancelFunc was called by then.
 func TestVerifyContext_EndsOnTheTestsEvent_0107(t *testing.T) {
-	t.Run("deadline", func(t *testing.T) {
+	t.Run("deadline", inBubble0107(func(t *testing.T) {
 		var own *eventBound
 		var end func()
 		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
@@ -437,7 +437,9 @@ func TestVerifyContext_EndsOnTheTestsEvent_0107(t *testing.T) {
 		}}
 		a := &rec0107{name: "a"}
 		tr := newTr0107("stall", 0)
-		done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
 		<-tr.seen
 		notYet0107(t, done)
 		call0107(t, end)
@@ -447,8 +449,8 @@ func TestVerifyContext_EndsOnTheTestsEvent_0107(t *testing.T) {
 		if !own.isEnded() {
 			t.Error("the bound's CancelFunc was not called when VerifyKilo returned")
 		}
-	})
-	t.Run("canceled", func(t *testing.T) {
+	}))
+	t.Run("canceled", inBubble0107(func(t *testing.T) {
 		var end context.CancelFunc
 		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
 			c, cancel := context.WithCancel(p)
@@ -457,14 +459,16 @@ func TestVerifyContext_EndsOnTheTestsEvent_0107(t *testing.T) {
 		}}
 		a := &rec0107{name: "a"}
 		tr := newTr0107("stall", 0)
-		done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
 		<-tr.seen
 		call0107(t, end)
 		err := <-done
 		if err != nil || errors.Is(err, context.Canceled) {
 			t.Errorf("VerifyKilo = %v; want nil, not an error matching context.Canceled", err)
 		}
-	})
+	}))
 }
 
 // TestVerifyContext_CallerCancel_0107 (VB8): the caller cancels while the
@@ -472,7 +476,7 @@ func TestVerifyContext_EndsOnTheTestsEvent_0107(t *testing.T) {
 // not ErrAuthFailure; the kind is canceled; the CancelFunc was called.
 func TestVerifyContext_CallerCancel_0107(t *testing.T) {
 	for name, withAuth := range map[string]bool{"default_bound": false, "no_deadline": true} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, inBubble0107(func(t *testing.T) {
 			v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
 				if withAuth {
 					return context.WithCancel(p)
@@ -498,7 +502,7 @@ func TestVerifyContext_CallerCancel_0107(t *testing.T) {
 				t.Errorf("kind %q; want canceled", k)
 			}
 			wantCancels0107(t, v, 1)
-		})
+		}))
 	}
 }
 
@@ -506,7 +510,7 @@ func TestVerifyContext_CallerCancel_0107(t *testing.T) {
 // VerifyKilo returns, the bound first, then the caller: the caller's error
 // wins. The caller's cancel after the return changes nothing.
 func TestVerifyContext_CallerAfterBound_0107(t *testing.T) {
-	t.Run("before_return", func(t *testing.T) {
+	t.Run("before_return", inBubble0107(func(t *testing.T) {
 		var own *eventBound
 		var end func()
 		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
@@ -526,8 +530,8 @@ func TestVerifyContext_CallerAfterBound_0107(t *testing.T) {
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Errorf("VerifyKilo = %v; want the caller's error, matching context.Canceled", err)
 		}
-	})
-	t.Run("after_return", func(t *testing.T) {
+	}))
+	t.Run("after_return", inBubble0107(func(t *testing.T) {
 		var own *eventBound
 		var end func()
 		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
@@ -553,7 +557,7 @@ func TestVerifyContext_CallerAfterBound_0107(t *testing.T) {
 		if tr.n.Load() != 1 {
 			t.Errorf("%d requests; want one, none after the return", tr.n.Load())
 		}
-	})
+	}))
 }
 
 // TestVerifyContext_CallerDoneAtEntry_0107 (VB11): the caller's context
@@ -582,20 +586,22 @@ func TestVerifyContext_CallerDoneAtEntry_0107(t *testing.T) {
 // caller's cancel at the held request is the only end of the read; the
 // request carries no deadline.
 func TestVerifyContext_StalledProfileCancel_0107(t *testing.T) {
-	v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
-	tr := newTr0107("stall", 0)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
-	s := <-tr.seen
-	if s.has {
-		t.Errorf("request has a deadline, %v; want none", s.deadline)
-	}
-	notYet0107(t, done)
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Errorf("VerifyKilo = %v; want an error matching context.Canceled", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
+		tr := newTr0107("stall", 0)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
+		s := <-tr.seen
+		if s.has {
+			t.Errorf("request has a deadline, %v; want none", s.deadline)
+		}
+		notYet0107(t, done)
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("VerifyKilo = %v; want an error matching context.Canceled", err)
+		}
+	})
 }
 
 // TestVerifyContext_NilContext_0107 (VB13): a nil context from fn is an
@@ -639,24 +645,26 @@ func TestVerifyContext_NilCancel_0107(t *testing.T) {
 // first; inside For of another provider it is skipped and the default
 // applies.
 func TestVerifyContext_LastWinsAndScoped_0107(t *testing.T) {
-	marker := func(opts ...llmprovider.Option) (string, bool) {
-		tr := newTr0107("answer", 0)
-		if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", append([]llmprovider.Option{tr.client()}, opts...)...); err != nil {
-			t.Errorf("VerifyKilo = %v; want nil", err)
+	synctest.Test(t, func(t *testing.T) {
+		marker := func(opts ...llmprovider.Option) (string, bool) {
+			tr := newTr0107("answer", 0)
+			if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", append([]llmprovider.Option{tr.client()}, opts...)...); err != nil {
+				t.Errorf("VerifyKilo = %v; want nil", err)
+			}
+			s := <-tr.seen
+			return s.marker, s.has
 		}
-		s := <-tr.seen
-		return s.marker, s.has
-	}
-	a, b, c, d := &rec0107{name: "a"}, &rec0107{name: "b"}, &rec0107{name: "c"}, &rec0107{name: "d"}
-	if m, _ := marker(a.verify(), b.verify()); m != "b#1" || a.calls.Load() != 0 {
-		t.Errorf("two options: marker %q, first called %d times; want b#1 and the first never", m, a.calls.Load())
-	}
-	if m, _ := marker(llmprovider.For(llmprovider.ProviderKilo, c.verify())); m != "c#1" {
-		t.Errorf("scoped to Kilo: marker %q; want c#1", m)
-	}
-	if m, has := marker(llmprovider.For(llmprovider.ProviderOpenAI, d.verify())); m != "" || !has || d.calls.Load() != 0 {
-		t.Errorf("scoped to another provider: marker %q (deadline %t), called %d times; want the default and no call", m, has, d.calls.Load())
-	}
+		a, b, c, d := &rec0107{name: "a"}, &rec0107{name: "b"}, &rec0107{name: "c"}, &rec0107{name: "d"}
+		if m, _ := marker(a.verify(), b.verify()); m != "b#1" || a.calls.Load() != 0 {
+			t.Errorf("two options: marker %q, first called %d times; want b#1 and the first never", m, a.calls.Load())
+		}
+		if m, _ := marker(llmprovider.For(llmprovider.ProviderKilo, c.verify())); m != "c#1" {
+			t.Errorf("scoped to Kilo: marker %q; want c#1", m)
+		}
+		if m, has := marker(llmprovider.For(llmprovider.ProviderOpenAI, d.verify())); m != "" || !has || d.calls.Load() != 0 {
+			t.Errorf("scoped to another provider: marker %q (deadline %t), called %d times; want the default and no call", m, has, d.calls.Load())
+		}
+	})
 }
 
 // TestVerifyContext_RefusedOptions_0107 (VB16): options CheckKiloOptions
@@ -699,35 +707,37 @@ func TestVerifyContext_Organization_0107(t *testing.T) {
 // 16 concurrent VerifyKilo calls: no data race, and each request carries its
 // own call's marker. Run under -race.
 func TestVerifyContext_Concurrent_0107(t *testing.T) {
-	const n = 16
-	v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
-	tr := newTr0107("answer", 0)
-	var wg sync.WaitGroup
-	for range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", both0107(tr, v, a)...); err != nil {
-				t.Errorf("VerifyKilo = %v; want nil", err)
-			}
-		}()
-	}
-	wg.Wait()
-	var markers []string
-	for range n {
-		markers = append(markers, (<-tr.seen).marker)
-	}
-	slices.Sort(markers)
-	want := make([]string, 0, n)
-	for i := 1; i <= n; i++ {
-		want = append(want, fmt.Sprintf("a#%d", i))
-	}
-	slices.Sort(want)
-	if !slices.Equal(markers, want) {
-		t.Errorf("request markers %v; want each call's own, %v", markers, want)
-	}
-	wantCancels0107(t, v, n)
-	wantCancels0107(t, a, n)
+	synctest.Test(t, func(t *testing.T) {
+		const n = 16
+		v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
+		tr := newTr0107("answer", 0)
+		var wg sync.WaitGroup
+		for range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", both0107(tr, v, a)...); err != nil {
+					t.Errorf("VerifyKilo = %v; want nil", err)
+				}
+			}()
+		}
+		wg.Wait()
+		var markers []string
+		for range n {
+			markers = append(markers, (<-tr.seen).marker)
+		}
+		slices.Sort(markers)
+		want := make([]string, 0, n)
+		for i := 1; i <= n; i++ {
+			want = append(want, fmt.Sprintf("a#%d", i))
+		}
+		slices.Sort(want)
+		if !slices.Equal(markers, want) {
+			t.Errorf("request markers %v; want each call's own, %v", markers, want)
+		}
+		wantCancels0107(t, v, n)
+		wantCancels0107(t, a, n)
+	})
 }
 
 // TestVerifyContext_IgnoredElsewhere_0107 (VB19): where the option's reader
@@ -769,7 +779,7 @@ func TestVerifyContext_IgnoredElsewhere_0107(t *testing.T) {
 // leaves VerifyKilo nil with both CancelFuncs called.
 func TestVerifyContext_BothOptions_0107(t *testing.T) {
 	for _, order := range []string{"verify_first", "auth_first"} {
-		t.Run(order, func(t *testing.T) {
+		t.Run(order, inBubble0107(func(t *testing.T) {
 			v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
 			tr := newTr0107("answer", 0)
 			opts := []llmprovider.Option{tr.client(), v.verify(), a.request()}
@@ -787,10 +797,10 @@ func TestVerifyContext_BothOptions_0107(t *testing.T) {
 			}
 			wantCancels0107(t, v, 1)
 			wantCancels0107(t, a, 1)
-		})
+		}))
 	}
 	for _, which := range []string{"verify_ends", "auth_ends"} {
-		t.Run(which, func(t *testing.T) {
+		t.Run(which, inBubble0107(func(t *testing.T) {
 			var own *eventBound
 			var end func()
 			mk := func(_ int, p context.Context) (context.Context, context.CancelFunc) {
@@ -804,7 +814,9 @@ func TestVerifyContext_BothOptions_0107(t *testing.T) {
 				a.mk = mk
 			}
 			tr := newTr0107("stall", 0)
-			done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
 			<-tr.seen
 			call0107(t, end)
 			if err := <-done; err != nil {
@@ -815,7 +827,7 @@ func TestVerifyContext_BothOptions_0107(t *testing.T) {
 			}
 			wantCancels0107(t, v, 1)
 			wantCancels0107(t, a, 1)
-		})
+		}))
 	}
 }
 
@@ -883,11 +895,105 @@ func TestVerifyContext_DocRule_0107(t *testing.T) {
 			t.Errorf("VerifyKilo's doc does not name %s", want)
 		}
 	}
+	// The names alone are not enough: the list of errors names them too.
+	for _, want := range []string{
+		"passes WithVerifyContext for the check's context and auth.WithRequestContext for the request's own 30 s bound; one alone leaves the other bound in place",
+		"auth.WithRequestContext function that returns a nil context",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(doc), " "), want) {
+			t.Errorf("VerifyKilo's doc lacks %q", want)
+		}
+	}
 	doc = funcDoc0107(t, "verify_context.go", "WithVerifyContext")
 	for _, want := range []string{"10*time.Second", "derive from parent", "CancelFunc", "llmprovider.ErrInvalidRequest",
 		"once per", "cannot say", "safe for concurrent use", "last WithVerifyContext", "llmprovider.For", "auth.WithRequestContext", "experimental"} {
 		if !strings.Contains(strings.Join(strings.Fields(doc), " "), want) {
 			t.Errorf("WithVerifyContext's doc lacks %q", want)
 		}
+	}
+}
+
+// inBubble0107 runs a subtest in a synctest bubble, so that a wait nothing can
+// end fails the test at once as a deadlock, not at go test -timeout.
+func inBubble0107(f func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) { synctest.Test(t, f) }
+}
+
+// TestVerifyContext_RequestNilContext_0107 (VB41, and VB31's kind): a nil
+// context from auth.WithRequestContext's function is the caller's mistake, so
+// VerifyKilo returns it, as KiloProfile does, and does not read it as a
+// profile that cannot say: an error matching ErrInvalidRequest that names the
+// option, of kind invalid_request, with no request and the CancelFunc called.
+func TestVerifyContext_RequestNilContext_0107(t *testing.T) {
+	nilContext := func(_ int, p context.Context) (context.Context, context.CancelFunc) {
+		_, cancel := context.WithCancel(p)
+		return nil, cancel
+	}
+	for name, call := range map[string]func(...llmprovider.Option) error{
+		"verify": func(opts ...llmprovider.Option) error {
+			return signin.VerifyKilo(context.Background(), kiloGood0080, "", opts...)
+		},
+		"verify_with_both_options": func(opts ...llmprovider.Option) error {
+			return signin.VerifyKilo(context.Background(), kiloGood0080, "", append(opts, (&rec0107{name: "v"}).verify())...)
+		},
+		"profile": func(opts ...llmprovider.Option) error {
+			_, err := auth.KiloProfile(context.Background(), kiloGood0080, opts...)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := &rec0107{name: "a", mk: nilContext}
+			tr := newTr0107("stall", 0)
+			err := call(tr.client(), a.request())
+			if !errors.Is(err, llmprovider.ErrInvalidRequest) || !strings.Contains(err.Error(), "auth.WithRequestContext") {
+				t.Errorf("error %v; want one matching ErrInvalidRequest that names auth.WithRequestContext", err)
+			}
+			if k := signin.ErrorKindOf(err); k != authcontract.FailureInvalidRequest {
+				t.Errorf("kind %q; want invalid_request", k)
+			}
+			if tr.n.Load() != 0 {
+				t.Errorf("%d requests; want none", tr.n.Load())
+			}
+			wantCancels0107(t, a, 1)
+		})
+	}
+}
+
+// TestVerifyContext_ServiceBadRequest_0107 (VB42): a 400 from the profile also
+// matches ErrInvalidRequest, but it is the service's answer and not a mistake
+// in the options: it stays "cannot say".
+func TestVerifyContext_ServiceBadRequest_0107(t *testing.T) {
+	tr := newTr0107("answer", http.StatusBadRequest)
+	_, err := auth.KiloProfile(context.Background(), kiloGood0080, tr.client())
+	if !errors.Is(err, llmprovider.ErrInvalidRequest) {
+		t.Fatalf("KiloProfile = %v; want the 400 to match ErrInvalidRequest, the case under test", err)
+	}
+	if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", tr.client()); err != nil {
+		t.Errorf("VerifyKilo = %v; want nil, the profile cannot say", err)
+	}
+}
+
+// TestVerifyContext_UnbuildableProfileURL_0107 (VB43): a base URL that passes
+// the options' check, but from which no profile URL can be built, makes the
+// profile unreadable whatever the key: the caller's mistake, not "cannot say".
+func TestVerifyContext_UnbuildableProfileURL_0107(t *testing.T) {
+	for name, base := range map[string]string{
+		"a percent sign":      "http://kilo.example.test/%25zz/api/gateway",
+		"a control character": "http://kilo.example.test/%0A/api/gateway",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := newTr0107("answer", 0)
+			opts := []llmprovider.Option{tr.client(), llmprovider.WithBaseURL(base)}
+			err := signin.VerifyKilo(context.Background(), kiloGood0080, "", opts...)
+			if !errors.Is(err, llmprovider.ErrInvalidRequest) || signin.ErrorKindOf(err) != authcontract.FailureInvalidRequest {
+				t.Errorf("VerifyKilo = %v; want an error matching ErrInvalidRequest", err)
+			}
+			if _, err := auth.KiloProfile(context.Background(), kiloGood0080, opts...); !errors.Is(err, llmprovider.ErrInvalidRequest) {
+				t.Errorf("KiloProfile = %v; want an error matching ErrInvalidRequest", err)
+			}
+			if tr.n.Load() != 0 {
+				t.Errorf("%d requests; want none", tr.n.Load())
+			}
+		})
 	}
 }

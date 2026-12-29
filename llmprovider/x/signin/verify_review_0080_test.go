@@ -17,9 +17,10 @@ import (
 // not answer within VerifyKilo's own bound is one that cannot say, so nil; a
 // caller's context that ends first is ctx's error. The bound is the seam's
 // (signin.WithVerifyContext with auth.WithRequestContext), so the test ends it
-// at an event and waits on no clock: a hang is reported by go test -timeout.
+// at an event and waits on no clock: each case runs in a synctest bubble, so
+// that a hang fails at once as a deadlock.
 func TestVerifyKilo_Stall_0080(t *testing.T) {
-	t.Run("the function's own bound passes", func(t *testing.T) {
+	t.Run("the function's own bound passes", inBubble0107(func(t *testing.T) {
 		var own *eventBound
 		var end func()
 		v := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
@@ -28,7 +29,9 @@ func TestVerifyKilo_Stall_0080(t *testing.T) {
 		}}
 		a := &rec0107{name: "a"}
 		tr := newTr0107("stall", 0)
-		done := verifyAsync0107(context.Background(), "", both0107(tr, v, a)...)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := verifyAsync0107(ctx, "", both0107(tr, v, a)...)
 		<-tr.seen
 		call0107(t, end)
 		err := <-done
@@ -38,8 +41,8 @@ func TestVerifyKilo_Stall_0080(t *testing.T) {
 		if !own.isEnded() {
 			t.Error("the bound's CancelFunc was not called when VerifyKilo returned")
 		}
-	})
-	t.Run("the caller's context ends first", func(t *testing.T) {
+	}))
+	t.Run("the caller's context ends first", inBubble0107(func(t *testing.T) {
 		v, a := &rec0107{name: "v"}, &rec0107{name: "a"}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -51,7 +54,7 @@ func TestVerifyKilo_Stall_0080(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || errors.Is(err, llmprovider.ErrAuthFailure) {
 			t.Errorf("error %v; want the caller's cancel, not nil", err)
 		}
-	})
+	}))
 }
 
 // TestVerifyKilo_Mistakes_0080 (D10): a mistake of the caller's, in the

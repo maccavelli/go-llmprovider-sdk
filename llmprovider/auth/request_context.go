@@ -40,9 +40,10 @@ type requestContext struct {
 // fn is called once per KiloProfile call whose options resolve, before the
 // request is made. A nil context fails the call with an error matching
 // llmprovider.ErrInvalidRequest that names auth.WithRequestContext, before
-// any request; a CancelFunc returned with it is called. A context that has
-// already ended fails the call with its error, wrapped, and no request is
-// sent. The returned CancelFunc is called once: when the reply's body is
+// any request; a CancelFunc returned with it is called, and signin.VerifyKilo
+// returns that error too: it is the caller's mistake, not a profile that cannot
+// say. A context that has already ended fails the call with its error,
+// wrapped, and no request is sent. The returned CancelFunc is called once: when the reply's body is
 // closed, or when the send fails; a nil one is skipped.
 //
 // The end of fn's context reaches the caller as that context's error, wrapped

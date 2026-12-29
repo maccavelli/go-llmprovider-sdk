@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
@@ -21,11 +22,12 @@ import (
 
 // The tests of WithRequestContext (0107-MADR D1b, rows VB28 to VB33 and VB36
 // to VB40). Every one waits on events only: a channel the code under test
-// closes or sends on, never a fixed duration (VB21). A hang is reported by go
-// test -timeout. The deadline tests run in synctest bubbles
-// (kilo_profile_bound_0107_test.go). The error kind of VB31 is pinned in
-// x/signin's tests, where signin.ErrorKindOf is importable: internal/signinflow
-// imports this package.
+// closes or sends on, never a fixed duration (VB21). A test that waits on an
+// event runs in a synctest bubble, so a wait nothing can end fails at once as a
+// deadlock; the deadline tests are in kilo_profile_bound_0107_test.go. The
+// error kind of VB31 is pinned by TestVerifyContext_RequestNilContext_0107 in
+// x/signin, where signin.ErrorKindOf is importable: internal/signinflow imports
+// this package.
 
 // markerKey0107 carries a test marker on a context.
 type markerKey0107 struct{}
@@ -270,79 +272,85 @@ func (b *guardedBody0107) Close() error { return nil }
 // request is held under a deadline-free function: an error matching
 // context.Canceled, wrapped, not ErrOffline; the CancelFunc was called.
 func TestRequestContext_CallerCancel_0107(t *testing.T) {
-	r := &rec0107{name: "a"}
-	tr := newTr0107("stall", 0)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := profileAsync0107(ctx, tr.client(), r.option())
-	s := <-tr.seen
-	if s.has {
-		t.Errorf("request has a deadline, %v; want none", s.deadline)
-	}
-	cancel()
-	err := <-done
-	if !errors.Is(err, context.Canceled) || errors.Is(err, llmprovider.ErrOffline) || !strings.Contains(err.Error(), "kilo: profile") {
-		t.Errorf("KiloProfile = %v; want a wrapped error matching context.Canceled, not ErrOffline", err)
-	}
-	wantCancels0107(t, r, 1)
+	synctest.Test(t, func(t *testing.T) {
+		r := &rec0107{name: "a"}
+		tr := newTr0107("stall", 0)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := profileAsync0107(ctx, tr.client(), r.option())
+		s := <-tr.seen
+		if s.has {
+			t.Errorf("request has a deadline, %v; want none", s.deadline)
+		}
+		cancel()
+		err := <-done
+		if !errors.Is(err, context.Canceled) || errors.Is(err, llmprovider.ErrOffline) || !strings.Contains(err.Error(), "kilo: profile") {
+			t.Errorf("KiloProfile = %v; want a wrapped error matching context.Canceled, not ErrOffline", err)
+		}
+		wantCancels0107(t, r, 1)
+	})
 }
 
 // TestRequestContext_LastWinsAndScoped_0107 (VB37): the last option given
 // wins; inside For(Kilo, ...) it applies; inside For of another provider it
 // is skipped and the 30 s applies.
 func TestRequestContext_LastWinsAndScoped_0107(t *testing.T) {
-	marker := func(opts ...llmprovider.Option) (string, bool) {
-		tr := newTr0107("answer", 0)
-		if _, err := KiloProfile(context.Background(), kiloTestToken, append([]llmprovider.Option{tr.client()}, opts...)...); err != nil {
-			t.Errorf("KiloProfile = %v; want nil", err)
+	synctest.Test(t, func(t *testing.T) {
+		marker := func(opts ...llmprovider.Option) (string, bool) {
+			tr := newTr0107("answer", 0)
+			if _, err := KiloProfile(context.Background(), kiloTestToken, append([]llmprovider.Option{tr.client()}, opts...)...); err != nil {
+				t.Errorf("KiloProfile = %v; want nil", err)
+			}
+			s := <-tr.seen
+			return s.marker, s.has
 		}
-		s := <-tr.seen
-		return s.marker, s.has
-	}
-	a, b, c, d := &rec0107{name: "a"}, &rec0107{name: "b"}, &rec0107{name: "c"}, &rec0107{name: "d"}
-	if m, _ := marker(a.option(), b.option()); m != "b#1" || a.calls.Load() != 0 {
-		t.Errorf("two options: marker %q, first called %d times; want b#1 and the first never", m, a.calls.Load())
-	}
-	if m, _ := marker(llmprovider.For(llmprovider.ProviderKilo, c.option())); m != "c#1" {
-		t.Errorf("scoped to Kilo: marker %q; want c#1", m)
-	}
-	if m, has := marker(llmprovider.For(llmprovider.ProviderOpenAI, d.option())); m != "" || !has || d.calls.Load() != 0 {
-		t.Errorf("scoped to another provider: marker %q (deadline %t), called %d times; want the default and no call", m, has, d.calls.Load())
-	}
+		a, b, c, d := &rec0107{name: "a"}, &rec0107{name: "b"}, &rec0107{name: "c"}, &rec0107{name: "d"}
+		if m, _ := marker(a.option(), b.option()); m != "b#1" || a.calls.Load() != 0 {
+			t.Errorf("two options: marker %q, first called %d times; want b#1 and the first never", m, a.calls.Load())
+		}
+		if m, _ := marker(llmprovider.For(llmprovider.ProviderKilo, c.option())); m != "c#1" {
+			t.Errorf("scoped to Kilo: marker %q; want c#1", m)
+		}
+		if m, has := marker(llmprovider.For(llmprovider.ProviderOpenAI, d.option())); m != "" || !has || d.calls.Load() != 0 {
+			t.Errorf("scoped to another provider: marker %q (deadline %t), called %d times; want the default and no call", m, has, d.calls.Load())
+		}
+	})
 }
 
 // TestRequestContext_Concurrent_0107 (VB39): one function shared by 16
 // concurrent KiloProfile calls: no data race, and each request carries its
 // own call's marker. Run under -race.
 func TestRequestContext_Concurrent_0107(t *testing.T) {
-	const n = 16
-	r := &rec0107{name: "a"}
-	tr := newTr0107("answer", 0)
-	var wg sync.WaitGroup
-	for range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, err := KiloProfile(context.Background(), kiloTestToken, tr.client(), r.option()); err != nil {
-				t.Errorf("KiloProfile = %v; want nil", err)
-			}
-		}()
-	}
-	wg.Wait()
-	var markers []string
-	for range n {
-		markers = append(markers, (<-tr.seen).marker)
-	}
-	want := make([]string, 0, n)
-	for i := 1; i <= n; i++ {
-		want = append(want, fmt.Sprintf("a#%d", i))
-	}
-	slices.Sort(markers)
-	slices.Sort(want)
-	if !slices.Equal(markers, want) {
-		t.Errorf("request markers %v; want each call's own, %v", markers, want)
-	}
-	wantCancels0107(t, r, n)
+	synctest.Test(t, func(t *testing.T) {
+		const n = 16
+		r := &rec0107{name: "a"}
+		tr := newTr0107("answer", 0)
+		var wg sync.WaitGroup
+		for range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := KiloProfile(context.Background(), kiloTestToken, tr.client(), r.option()); err != nil {
+					t.Errorf("KiloProfile = %v; want nil", err)
+				}
+			}()
+		}
+		wg.Wait()
+		var markers []string
+		for range n {
+			markers = append(markers, (<-tr.seen).marker)
+		}
+		want := make([]string, 0, n)
+		for i := 1; i <= n; i++ {
+			want = append(want, fmt.Sprintf("a#%d", i))
+		}
+		slices.Sort(markers)
+		slices.Sort(want)
+		if !slices.Equal(markers, want) {
+			t.Errorf("request markers %v; want each call's own, %v", markers, want)
+		}
+		wantCancels0107(t, r, n)
+	})
 }
 
 // funcDoc0107 is the doc text of the function name in file.
