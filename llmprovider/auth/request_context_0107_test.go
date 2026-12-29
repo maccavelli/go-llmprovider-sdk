@@ -151,7 +151,7 @@ func TestRequestContext_AlreadyOver_0107(t *testing.T) {
 		r := &rec0107{name: "a", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(p, 0)
 		}}
-		tr := newTr0107("stall", 0)
+		tr := newTr0107("answer", 0)
 		_, err := KiloProfile(context.Background(), kiloTestToken, tr.client(), r.option())
 		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "kilo: profile") || tr.n.Load() != 0 {
 			t.Errorf("KiloProfile = %v after %d requests; want a wrapped context.DeadlineExceeded and no request", err, tr.n.Load())
@@ -164,7 +164,7 @@ func TestRequestContext_AlreadyOver_0107(t *testing.T) {
 			cancel()
 			return c, cancel
 		}}
-		tr := newTr0107("stall", 0)
+		tr := newTr0107("answer", 0)
 		_, err := KiloProfile(context.Background(), kiloTestToken, tr.client(), r.option())
 		if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "kilo: profile") || tr.n.Load() != 0 {
 			t.Errorf("KiloProfile = %v after %d requests; want a wrapped context.Canceled and no request", err, tr.n.Load())
@@ -181,7 +181,7 @@ func TestRequestContext_NilContext_0107(t *testing.T) {
 		_, cancel := context.WithCancel(p)
 		return nil, cancel
 	}}
-	tr := newTr0107("stall", 0)
+	tr := newTr0107("answer", 0)
 	_, err := KiloProfile(context.Background(), kiloTestToken, tr.client(), r.option())
 	if !errors.Is(err, llmprovider.ErrInvalidRequest) || !strings.Contains(err.Error(), "auth.WithRequestContext") {
 		t.Errorf("KiloProfile = %v; want an error matching ErrInvalidRequest that names auth.WithRequestContext", err)

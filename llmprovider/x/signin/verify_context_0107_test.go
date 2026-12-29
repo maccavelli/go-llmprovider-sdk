@@ -29,7 +29,9 @@ import (
 // auth.WithRequestContext (0107-MADR, rows VB1 to VB22, VB34 and VB35). Every
 // one waits on events only: a channel the code under test closes or sends on,
 // never a fixed duration (VB21). A test that waits on an event runs in a
-// synctest bubble, so a wait nothing can end fails at once as a deadlock. In a
+// synctest bubble, so a wait nothing can end fails at once as a deadlock. A test
+// that expects no request uses an answering transport, so a regression that sends
+// one fails on the count at once, on no clock. In a
 // deadline test the bubble's clock reaches a bound that nothing else ends.
 
 // markerKey0107 carries a test marker on a context.
@@ -146,7 +148,8 @@ type seen0107 struct {
 	// ctx is the request's context. A context a test's function made from a
 	// custom parent ends a goroutine hop after the parent does, so a test that
 	// ends a bound and then releases the request waits on ctx.Done first.
-	ctx context.Context
+	ctx  context.Context
+	host string
 }
 
 // tr0107 is an in-memory transport. In "stall" mode a request answers
@@ -168,7 +171,7 @@ func newTr0107(mode string, status int) *tr0107 {
 func (tr *tr0107) RoundTrip(r *http.Request) (*http.Response, error) {
 	tr.n.Add(1)
 	dl, has := r.Context().Deadline()
-	s := &seen0107{deadline: dl, has: has, marker: marked0107(r.Context()), release: make(chan struct{}), ctx: r.Context()}
+	s := &seen0107{deadline: dl, has: has, marker: marked0107(r.Context()), release: make(chan struct{}), ctx: r.Context(), host: r.URL.Host}
 	tr.seen <- s
 	switch tr.mode {
 	case "hold":
@@ -341,7 +344,7 @@ func TestVerifyContext_AlreadyOver_0107(t *testing.T) {
 			r := &rec0107{name: "v", mk: func(_ int, p context.Context) (context.Context, context.CancelFunc) {
 				return context.WithTimeout(p, d)
 			}}
-			tr := newTr0107("stall", 0)
+			tr := newTr0107("answer", 0)
 			err := signin.VerifyKilo(context.Background(), kiloGood0080, "", tr.client(), r.verify())
 			if err != nil || tr.n.Load() != 0 {
 				t.Errorf("VerifyKilo = %v after %d requests; want nil and none", err, tr.n.Load())
@@ -565,7 +568,7 @@ func TestVerifyContext_CallerAfterBound_0107(t *testing.T) {
 // error matches the caller's, the CancelFunc is called.
 func TestVerifyContext_CallerDoneAtEntry_0107(t *testing.T) {
 	v := &rec0107{name: "v"}
-	tr := newTr0107("stall", 0)
+	tr := newTr0107("answer", 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	err := signin.VerifyKilo(ctx, kiloGood0080, "", tr.client(), v.verify())
@@ -612,7 +615,7 @@ func TestVerifyContext_NilContext_0107(t *testing.T) {
 		_, cancel := context.WithCancel(p)
 		return nil, cancel
 	}}
-	tr := newTr0107("stall", 0)
+	tr := newTr0107("answer", 0)
 	err := signin.VerifyKilo(context.Background(), kiloGood0080, "", tr.client(), v.verify())
 	if !errors.Is(err, llmprovider.ErrInvalidRequest) || !strings.Contains(err.Error(), "signin.WithVerifyContext") {
 		t.Errorf("VerifyKilo = %v; want an error matching ErrInvalidRequest that names signin.WithVerifyContext", err)
@@ -676,7 +679,7 @@ func TestVerifyContext_RefusedOptions_0107(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := &rec0107{name: "v"}
-			tr := newTr0107("stall", 0)
+			tr := newTr0107("answer", 0)
 			err := signin.VerifyKilo(context.Background(), kiloGood0080, "", tr.client(), mistake, v.verify())
 			if !errors.Is(err, llmprovider.ErrInvalidRequest) || tr.n.Load() != 0 {
 				t.Errorf("VerifyKilo = %v after %d requests; want an error matching ErrInvalidRequest and none", err, tr.n.Load())
@@ -693,7 +696,7 @@ func TestVerifyContext_RefusedOptions_0107(t *testing.T) {
 // CancelFunc called.
 func TestVerifyContext_Organization_0107(t *testing.T) {
 	v := &rec0107{name: "v"}
-	tr := newTr0107("stall", 0)
+	tr := newTr0107("answer", 0)
 	if err := signin.VerifyKilo(context.Background(), kiloGood0080, "org-0107", tr.client(), v.verify()); err != nil {
 		t.Errorf("VerifyKilo = %v; want nil", err)
 	}
@@ -943,7 +946,7 @@ func TestVerifyContext_RequestNilContext_0107(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := &rec0107{name: "a", mk: nilContext}
-			tr := newTr0107("stall", 0)
+			tr := newTr0107("answer", 0)
 			err := call(tr.client(), a.request())
 			if !errors.Is(err, llmprovider.ErrInvalidRequest) || !strings.Contains(err.Error(), "auth.WithRequestContext") {
 				t.Errorf("error %v; want one matching ErrInvalidRequest that names auth.WithRequestContext", err)
@@ -1058,6 +1061,75 @@ func TestVerifyContext_OtherScheme_0107(t *testing.T) {
 		}
 		if tr.n.Load() != 1 {
 			t.Errorf("%d requests; want 1", tr.n.Load())
+		}
+	})
+}
+
+// TestVerifyContext_EmbeddedProfileURL_0107 (VB46): a key that embeds its own
+// URL, from which no profile URL can be built, is the caller's mistake as such
+// a base URL is (VB43): an error matching ErrInvalidRequest, of kind
+// invalid_request, with no request and without the key's secret, whatever base
+// URL the options give. A key that embeds no URL by Kilo's rule (an http or
+// https scheme in lower case, a host, then a colon) goes whole to the
+// configured origin, and one whose URL names an organization is not read
+// (VB17).
+func TestVerifyContext_EmbeddedProfileURL_0107(t *testing.T) {
+	const secret = "fake-secret-0107"
+	base := llmprovider.WithBaseURL("https://base.example.test/api/gateway")
+	for name, embedded := range map[string]string{
+		"https, a percent sign":      "https://kilo.example.test/%25zz",
+		"http, a percent sign":       "http://kilo.example.test/%25zz",
+		"a port, a percent sign":     "https://kilo.example.test:8443/%25zz",
+		"a control character":        "https://kilo.example.test/%0A",
+		"a percent sign in the host": "https://%25zz",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, opts := range [][]llmprovider.Option{nil, {base}} {
+				tr := newTr0107("answer", 0)
+				opts = append(opts, tr.client())
+				err := signin.VerifyKilo(context.Background(), embedded+":"+secret, "", opts...)
+				_, profileErr := auth.KiloProfile(context.Background(), embedded+":"+secret, opts...)
+				for call, err := range map[string]error{"VerifyKilo": err, "KiloProfile": profileErr} {
+					if !errors.Is(err, llmprovider.ErrInvalidRequest) || signin.ErrorKindOf(err) != authcontract.FailureInvalidRequest {
+						t.Errorf("%s = %v; want an error matching ErrInvalidRequest", call, err)
+					} else if strings.Contains(err.Error(), secret) {
+						t.Errorf("%s: the error holds the key's secret", call)
+					}
+				}
+				if tr.n.Load() != 0 {
+					t.Errorf("%d requests; want none", tr.n.Load())
+				}
+			}
+		})
+	}
+	for name, key := range map[string]string{
+		"an empty host":         "https:///%25zz:" + secret,
+		"a port and no host":    "https://:443/%25zz:" + secret,
+		"a scheme not HTTP":     "ftp://kilo.example.test/%25zz:" + secret,
+		"a scheme in capitals":  "HTTPS://kilo.example.test/%25zz:" + secret,
+		"no colon after a path": "https://kilo.example.test/%25zz",
+	} {
+		t.Run("not embedded, "+name, func(t *testing.T) {
+			tr := newTr0107("answer", 0)
+			if err := signin.VerifyKilo(context.Background(), key, "", base, tr.client()); err != nil {
+				t.Errorf("VerifyKilo = %v; want nil", err)
+			}
+			if tr.n.Load() != 1 {
+				t.Fatalf("%d requests; want 1", tr.n.Load())
+			}
+			if got := (<-tr.seen).host; got != "base.example.test" {
+				t.Errorf("the profile was read at %q; want the configured base.example.test", got)
+			}
+		})
+	}
+	t.Run("an organization", func(t *testing.T) {
+		tr := newTr0107("answer", 0)
+		key := "https://kilo.example.test/%25zz/api/organizations/org-0107:" + secret
+		if err := signin.VerifyKilo(context.Background(), key, "", tr.client()); err != nil {
+			t.Errorf("VerifyKilo = %v; want nil", err)
+		}
+		if tr.n.Load() != 0 {
+			t.Errorf("%d requests; want none", tr.n.Load())
 		}
 	})
 }
