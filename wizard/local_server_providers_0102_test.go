@@ -255,6 +255,25 @@ func TestLocalServerProviders_Declared_0102(t *testing.T) {
 			}
 		}
 	})
+	t.Run("blank entry, endpoints from the variable", func(t *testing.T) {
+		const wrapped = "wizard: look for the servers on this machine (Options.LocalServerProviders)"
+		h := strictHosts(t, nil)
+		o := declared0102(t, h, nil, "")
+		r := &reader0102{t: t, value: ",", refuse: true}
+		o.LookupEnv = r.get
+		f := newFake(t, fakePrompter{})
+		_, err := ConfigureLLM(context.Background(), f, o)
+		if !errors.Is(err, llmprovider.ErrInvalidRequest) || err == nil || !strings.HasPrefix(err.Error(), wrapped) {
+			t.Errorf("ConfigureLLM: %v; want ErrInvalidRequest wrapped by %q", err, wrapped)
+		}
+		_, _, err = ResolveCredential(context.Background(), newFake(t, fakePrompter{}), o, "")
+		if !errors.Is(err, llmprovider.ErrInvalidRequest) || err == nil || !strings.HasPrefix(err.Error(), wrapped) {
+			t.Errorf("ResolveCredential: %v; want ErrInvalidRequest wrapped by %q", err, wrapped)
+		}
+		if r.asked != 0 || len(h.requests()) != 0 || len(f.seenSelect) != 0 {
+			t.Errorf("variable read %d time(s), requests %q, selects %q; want none", r.asked, h.requests(), f.seenSelect)
+		}
+	})
 	t.Run("slice copied", func(t *testing.T) {
 		h := servers(t)
 		decl := []llmprovider.ProviderID{llmprovider.ProviderOllama}
@@ -436,9 +455,12 @@ func TestLocalServerProviders_ProbeTimeout_0102(t *testing.T) {
 		t.Fatalf("probes without a deadline %d, with %d; want one, bounded", missing, len(deadlines))
 	}
 	// The bound is probebound's, not a constant of the wizard's: under
-	// Lengthen it is Lengthened, never the production 300 ms.
-	if deadlines[0] > probebound.Lengthened || deadlines[0] < probebound.Lengthened-5*time.Second {
-		t.Errorf("the probe's deadline is %v away; want about %v (probebound.Identify)", deadlines[0], probebound.Lengthened)
+	// Lengthen it is Lengthened, never the production 300 ms. A stall before
+	// the request arrives brings the deadline closer, so the test asks only
+	// that it is further than the production bound.
+	if deadlines[0] > probebound.Lengthened || deadlines[0] <= probebound.Production {
+		t.Errorf("the probe's deadline is %v away; want more than %v and at most %v (probebound.Identify)",
+			deadlines[0], probebound.Production, probebound.Lengthened)
 	}
 }
 
@@ -1065,5 +1087,137 @@ func TestLocalServerProviders_TextPrompterRun_0102(t *testing.T) {
 	if got := out.String(); !strings.Contains(got, "(unavailable)") ||
 		!strings.Contains(got, fmt.Sprintf("choice %d is unavailable: %s", builtins0102()+1, reasonChat0102)) {
 		t.Errorf("output %q; want the marker and the refusal", got)
+	}
+}
+
+// registry0102 is the default Registry with a local provider of the caller's
+// own, whose default endpoint is base.
+func registry0102(t *testing.T, base string, local bool) *llmprovider.Registry {
+	t.Helper()
+	reg := llmprovider.NewRegistry()
+	for _, d := range providers.Default().Descriptors() {
+		if err := reg.Register(d, func(opts ...llmprovider.Option) (llmprovider.Provider, error) {
+			return providers.Default().New(d.ID, opts...)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := chatcompat.Descriptor("my-local", "My local provider")
+	own.DefaultBaseURL, own.IsLocal = base, local
+	if err := reg.Register(own, func(opts ...llmprovider.Option) (llmprovider.Provider, error) {
+		return chatcompat.New(append(opts, chatcompat.WithID("my-local"))...)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return reg
+}
+
+// TestLocalServerProviders_KnownPort_0102 (DE66): under a declaration a server
+// on the port of a local provider the caller registered is neither probed nor
+// listed again.
+func TestLocalServerProviders_KnownPort_0102(t *testing.T) {
+	t.Cleanup(probebound.Lengthen())
+	const held, other = "127.0.0.1:24621", "127.0.0.1:24622"
+	const otherLabel = "Chat Completions server (127.0.0.1:24622)"
+	both := []llmprovider.ProviderID{llmprovider.ProviderOllama, chatcompat.Family}
+	for name, reply := range map[string]portReply0066{"ollama": ollama0102("m"), "plain": plain0102("m")} {
+		t.Run(name, func(t *testing.T) {
+			h := strictHosts(t, map[string]portReply0066{held: reply, other: plain0102("m")})
+			o := declared0102(t, h, []string{"24621", "24622"}, both...)
+			o.Registry = registry0102(t, "http://localhost:24621/v1", true)
+			menu, _ := menu0102(t, o)
+			for _, label := range []string{"Chat Completions server (127.0.0.1:24621)", "Ollama (127.0.0.1:24621)"} {
+				if hasRow0102(menu, label) {
+					t.Errorf("menu %q; %q is the caller's provider, listed twice", labelsOf0102(menu), label)
+				}
+			}
+			if !hasRow0102(menu, "My local provider") || !hasRow0102(menu, otherLabel) {
+				t.Errorf("menu %q; want the caller's row and the other server", labelsOf0102(menu))
+			}
+			if got := versionRequests0102(h.requests()); !slices.Equal(got, []string{other + " /api/version"}) {
+				t.Errorf("probes %q; want the other server's alone", got)
+			}
+		})
+	}
+	t.Run("left out of Providers", func(t *testing.T) {
+		h := strictHosts(t, map[string]portReply0066{held: plain0102("m")})
+		o := declared0102(t, h, []string{"24621"}, both...)
+		o.Registry = registry0102(t, "http://127.0.0.1:24621/v1", true)
+		o.Providers = []llmprovider.ProviderID{llmprovider.ProviderOpenAI}
+		menu, _ := menu0102(t, o)
+		if len(menu) != 1 || len(versionRequests0102(h.requests())) != 0 {
+			t.Errorf("menu %q, probes %q; want the one provider and no probe", labelsOf0102(menu), versionRequests0102(h.requests()))
+		}
+	})
+	t.Run("not local holds no port", func(t *testing.T) {
+		h := strictHosts(t, map[string]portReply0066{held: plain0102("m")})
+		o := declared0102(t, h, []string{"24621"}, both...)
+		o.Registry = registry0102(t, "http://127.0.0.1:24621/v1", false)
+		menu, _ := menu0102(t, o)
+		if !hasRow0102(menu, "Chat Completions server (127.0.0.1:24621)") {
+			t.Errorf("menu %q; want the server listed", labelsOf0102(menu))
+		}
+	})
+	t.Run("shared with ollama", func(t *testing.T) {
+		h := strictHosts(t, map[string]portReply0066{"127.0.0.1:11434": plain0102("m")})
+		o := declared0102(t, h, []string{"11434"}, both...)
+		o.Registry = registry0102(t, "http://127.0.0.1:11434/v1", true)
+		menu, _ := menu0102(t, o)
+		if hasRow0102(menu, "Chat Completions server (127.0.0.1:11434)") || len(versionRequests0102(h.requests())) != 0 {
+			t.Errorf("menu %q, probes %q; want the port held by the caller's provider", labelsOf0102(menu), versionRequests0102(h.requests()))
+		}
+	})
+	t.Run("by id", func(t *testing.T) {
+		h := strictHosts(t, map[string]portReply0066{held: plain0102("m")})
+		o := declared0102(t, h, []string{"24621"}, both...)
+		o.Registry = registry0102(t, "http://127.0.0.1:24621/v1", true)
+		f := newFake(t, fakePrompter{})
+		_, _, err := ResolveCredential(context.Background(), f, o, "local-24621")
+		if !errors.Is(err, llmprovider.ErrInvalidProvider) || len(f.seenSelect) != 0 {
+			t.Errorf("ResolveCredential: %v, selects %q; want ErrInvalidProvider and none", err, f.seenSelect)
+		}
+	})
+}
+
+// TestLocalServerProviders_ProvidersWithoutOllama_0102 (DE67): no found server
+// is offered as provider ollama when Options.Providers leaves ollama out.
+func TestLocalServerProviders_ProvidersWithoutOllama_0102(t *testing.T) {
+	t.Cleanup(probebound.Lengthen())
+	const olla, local = "Ollama (127.0.0.1:24631)", "Chat Completions server (127.0.0.1:24631)"
+	run := func(t *testing.T, allow []llmprovider.ProviderID, decl ...llmprovider.ProviderID) []Choice {
+		t.Helper()
+		h := strictHosts(t, map[string]portReply0066{"127.0.0.1:24631": ollama0102("m")})
+		o := declared0102(t, h, []string{"24631"}, decl...)
+		o.Providers = allow
+		menu, _ := menu0102(t, o)
+		return menu
+	}
+	without := []llmprovider.ProviderID{llmprovider.ProviderOpenAI}
+	t.Run("ollama alone declared", func(t *testing.T) {
+		menu := run(t, without, llmprovider.ProviderOllama)
+		if c, _ := row0102(t, menu, olla); c.Unavailable != reasonOllama0102 {
+			t.Errorf("Unavailable %q; want %q, not an ollama row", c.Unavailable, reasonOllama0102)
+		}
+	})
+	t.Run("family too", func(t *testing.T) {
+		menu := run(t, without, llmprovider.ProviderOllama, chatcompat.Family)
+		if hasRow0102(menu, olla) {
+			t.Errorf("menu %q; want no ollama row", labelsOf0102(menu))
+		}
+		if c, _ := row0102(t, menu, local); c.Unavailable != "" {
+			t.Errorf("the local row is unavailable (%q)", c.Unavailable)
+		}
+	})
+	for name, allow := range map[string][]llmprovider.ProviderID{
+		"ollama allowed": {llmprovider.ProviderOpenAI, llmprovider.ProviderOllama},
+		"unset":          nil,
+		"empty":          {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			menu := run(t, allow, llmprovider.ProviderOllama, chatcompat.Family)
+			if c, _ := row0102(t, menu, olla); c.Unavailable != "" || hasRow0102(menu, local) {
+				t.Errorf("menu %q; want the ollama row alone", labelsOf0102(menu))
+			}
+		})
 	}
 }

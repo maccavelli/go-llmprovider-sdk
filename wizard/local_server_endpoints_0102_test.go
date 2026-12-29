@@ -287,11 +287,14 @@ func TestLocalServerEndpoints_OffReadsNothing_0102(t *testing.T) {
 
 	// Phase 1b: a blank LocalServerProviders entry is neither read nor
 	// checked by a run that does not look (DE15, DE40), and is found by one
-	// that does.
+	// that does. With the endpoints from the variable, the entry is found
+	// first and the variable is never read.
 	h3 := &hosts0102{t: t}
 	o3 := endpointOptions0102(t, h3)
 	o3.LocalServers = false
 	o3.LocalServerProviders = []llmprovider.ProviderID{" "}
+	r3 := &reader0102{t: t, value: ",", refuse: true}
+	o3.LookupEnv = r3.get
 	f = newFake(t, fakePrompter{})
 	_, err = ConfigureLLM(context.Background(), f, o3)
 	if got := outcome0102(err, f, h3); got != want {
@@ -530,9 +533,14 @@ func TestLocalServerEndpoints_KnownIDReadsNothing_0102(t *testing.T) {
 	h4 := strictHosts(t, nil)
 	o4 := endpointOptions0102(t, h4)
 	o4.LocalServerProviders = []llmprovider.ProviderID{""}
+	r4 := &reader0102{t: t, value: ",", refuse: true}
+	o4.LookupEnv = r4.get
 	_, _, err = ResolveCredential(context.Background(), newFake(t, fakePrompter{}), o4, "local-1234")
 	if !errors.Is(err, llmprovider.ErrInvalidRequest) || len(h4.requests()) != 0 {
 		t.Errorf("local-1234, with a blank declaration entry: %v, requests %q; want ErrInvalidRequest and none", err, h4.requests())
+	}
+	if r4.asked != 0 {
+		t.Errorf("the variable was read %d time(s); want the declaration refused first", r4.asked)
 	}
 }
 

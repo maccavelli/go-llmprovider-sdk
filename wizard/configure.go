@@ -327,7 +327,9 @@ type Options struct {
 	// Completions server, a local-<port> row. Under LocalServers, with this
 	// field set, an identified Ollama on a port other than the Registry's
 	// Ollama endpoint is offered as provider "ollama" at its own endpoint,
-	// labelled "Ollama (host:port)"; a found server the field does not cover
+	// labelled "Ollama (host:port)", when Providers is empty or holds
+	// "ollama"; a server on the port of any other local provider of the
+	// Registry is not probed or listed; a found server the field does not cover
 	// is listed after the Registry's rows with a Choice.Unavailable reason,
 	// and the wizard refuses it whatever the Prompter returns. Nil or empty
 	// is unset: no probe is sent, every found server is a local-<port> row,

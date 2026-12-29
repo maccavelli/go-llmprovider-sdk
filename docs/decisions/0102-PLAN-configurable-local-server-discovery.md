@@ -380,7 +380,8 @@ the deadline case, the warning on a saved unavailable server).
 3. **Green.** `redgreen.py --expect pass`; `go test ./wizard
    ./llmprovider/providers/chatcompat` and `go vet ./...` here.
 4. **Plants**, one spec each, on a scratch clone: DE1 (`Choice.Unavailable`
-   renamed), DE40, DE41 (the probe sent with no declaration), DE42 (two), DE43
+   renamed; *2026-12-29:* renamed to `Disabled` in every production file, caught by
+   `go vet ./wizard` and by `apidiff`, as the MADR's row says), DE40, DE41 (the probe sent with no declaration), DE42 (two), DE43
    (two), DE44, DE45, DE46 (two), DE47, DE48, DE50, DE51, DE52, DE53. Each must
    FAIL, naming its test.
 5. **Repeat-race** for DE53 as the rules say; record the counts.
@@ -605,6 +606,8 @@ the test each ruled row names.
 | DE62 | 1 | `TestDiscoverEndpoints_BracketedIPv4Refused_0102` (2026-12-26 code review) | 1 |
 | DE63 | 1 | `make lint` ×5 with a fresh lint cache each on this Mac and on the Windows laptop, every run exit 0; `tools/gate.py`'s `lint` (2026-12-26, deviation D2) | 2 |
 | DE64 | 1b | `TestLocalServerProviders_IdentifyRedirectNotFollowed_0102` (2026-12-26, deviation D2) | 2 |
+| DE66 | 1b, pass 3 | `TestLocalServerProviders_KnownPort_0102` (2026-12-29) | 1 |
+| DE67 | 1b, pass 3 | `TestLocalServerProviders_ProvidersWithoutOllama_0102` (2026-12-29) | 1 |
 
 The DE19 and DE53 rows cover cancellation; DE59's `deadline_passed`
 subtests are its own, so the map stays one to one.
@@ -1370,8 +1373,10 @@ The owner's words: "approved the PLAN and 0102" and, on 2026-12-29, "llmprovider
 | 21 | An ended run context during the probes (DE53, DE59) | the run's error wrapping the context's own, by `ctx.Err()`, never by a probe's: `context.Canceled` and `context.DeadlineExceeded` each keep their own, `errors.Is` of the other false; no menu, nothing asked | `_EndedContext_0102/cancel`, `/deadline_passed` (a context that a held `/api/version` request ends with the one error) |
 | 22 | The API names (DE1) | `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` are used by a test; `apidiff v1.37.0` prints those three "added" and no incompatible change | `_API_0102`; the `apidiff` comparison |
 | 23 | Menu layout, found rows (DE43, DE44) | Registry rows, then the registered `local-<port>` rows, then `ollama` rows, then unavailable rows, each group in list order; an identified Ollama offered as the `ollama` row has its `local-<port>` descriptor registered (so DE52 resolves it) and hidden from the menu | `_Candidates_0102`, `_ResolveByID_0102` |
-| 24 | Found rows against `Options.Providers` (as today, 0066-MADR V5) | found rows are offered whatever `Providers` holds, and their ids join it, as today | the existing 0066 tests, unchanged and green |
+| 24 | Found rows against `Options.Providers` (as today, 0066-MADR V5) | found rows are offered whatever `Providers` holds, and their ids join it, as today; since 2026-12-29 an `ollama` row needs `Providers` to allow `ollama` (row 27) | the existing 0066 tests, unchanged and green |
 | 25 | A found `local-<port>` the caller registered itself (as today) | the caller's own stays; the server is neither probed nor offered | the existing 0066 behaviour, covered by `_Grammar_0102`'s caller-registered case |
+| 26 | A server on the port of a local descriptor of the caller's Registry, under a declaration (DE66) | not the `ollama` descriptor's: neither probed nor listed, whatever it would answer, whether `Providers` keeps that descriptor or not, and also when `ollama` shares the port; `ollama`'s alone: row 18; not `IsLocal` or not loopback: holds no port; `ResolveCredential` of it: `ErrInvalidProvider` | `_KnownPort_0102` |
+| 27 | `Options.Providers` set without `ollama`, an identified Ollama on another port (DE67) | no `ollama` row: with `chatcompat.Family` declared a listed `local-<port>` row, else unavailable, "this application cannot use Ollama"; `Providers` empty or holding `ollama`: the `ollama` row (row 11); on the Registry's own port: skipped (row 18) | `_ProvidersWithoutOllama_0102` |
 
 Concurrency and environment cases: rows 6, 20, 21 (and `LLMPROVIDER_DISCOVERY_ENDPOINTS` through the caller's `LookupEnv`: rows 5 and 17 run with the endpoints from the variable as well as the field, `_Grammar_0102`). Timing: no wall-clock deadline decides a test (rows 9, 20, 21 read events and a request's deadline on arrival). Selects: every new `select` or barrier prefers the event when it and the run's return are both ready (the lesson of `cfd563c`): the barrier is read, not raced.
 
@@ -1434,3 +1439,44 @@ test file: the host runs before the push cover it.
 
 **Follow-up (Phase 2's docs).** `docs/architecture.md`'s `internal/probebound`
 row says it is "read by `providers/chatcompat`"; `wizard` reads it too now.
+
+### Phase 1b, pass 3 (2026-12-29)
+
+In the same scratch clone on `b0102` at `df47ac2`. The owner's words,
+verbatim: "Pass 3: fix all (Recommended)", "Skip known ports (Recommended)",
+"Respect Options.Providers (Recommended)". The MADR's rows DE66 and DE67 and
+the table's rows 26 and 27 were written before any test or code.
+
+**Changes.** `wizard/local_servers.go`: the port of a local provider other
+than `ollama`'s is skipped under a declaration too (DE66), and `ollama` rows
+need `Options.Providers` to be empty or to hold `ollama` (DE67);
+`configure.go`: the doc comment. Tests: `_KnownPort_0102`,
+`_ProvidersWithoutOllama_0102`; row 5's variable case in `_Declared_0102`,
+`_OffReadsNothing_0102` and `_KnownIDReadsNothing_0102`; `_ProbeTimeout_0102`
+now refuses a deadline no further than `probebound.Production`, not one under
+25 s, so a stall cannot fail it. `chatcompat.Family`'s rows are not changed:
+found ids join `Providers` (0066-MADR V5, row 24).
+
+**Red and green.** `tools/redgreen.py`: the two new tests at `df47ac2`, "2 of
+2 fail as expected"; the three with row 5's case against the stub tree of
+`a7d6d25`, "3 of 3 fail as expected", the variable read; on the built tree the
+five and `_ProbeTimeout_0102`, "6 of 6 pass".
+
+**Plants.** `tools/plant.py`: exit 0, "all 35 plant(s) caught", each on a
+test's assertion: pass 1's but DE1's (DE57's re-anchored on the new line),
+and DE66 (every known port probed), DE67 (the check removed) and row 5 (the
+variable read before the declaration is checked). DE56's is still caught by
+`_ProbeTimeout_0102` ("the probe's deadline is 299.99ms away"). DE1,
+re-specified, renames `Unavailable` to `Disabled` in `configure.go`,
+`prompter.go` and `text_prompter.go` on a scratch clone: `go build ./...` exit
+0; `go vet ./wizard` exit 1 at `local_server_providers_0102_test.go:144`,
+"unknown field Unavailable"; `apidiff v1.37.0` prints
+`wizard.Choice.Disabled: added`.
+
+| Host | Command | Result |
+| :--- | :--- | :--- |
+| this Mac | `make pre-add-check` | exit 0 |
+| this Mac | `python3 -B tools/gate.py` | exit 0, "gate: 30 of 30 passed" |
+| this Mac | `tools/apidiff.py v1.37.0` | exit 0: the same three additions, `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` |
+| the Linux machine | `env GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | exit 0 |
+| the Windows laptop | `go test -count=1 ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | exit 0 |

@@ -82,9 +82,9 @@ func (f *foundServers) listed() bool { return f != nil && len(f.ollama)+len(f.un
 //
 // With Options.LocalServerProviders set, each server found is also sent one
 // GET /api/version, all at once, and offered as the declaration says: an
-// identified Ollama as provider ollama, a server that can be run as a
-// local-<port> row, any other as a row that cannot be chosen (DE42 to DE44,
-// DE53, DE57). Without it no probe is sent and every server is a local-<port>
+// identified Ollama as provider ollama when Providers allow it, a server that
+// can be run as a local-<port> row, any other as a row that cannot be chosen
+// (DE42 to DE44, DE53, DE57, DE66, DE67). Without it no probe is sent and every server is a local-<port>
 // row, as before (DE41).
 func withLocalServers(ctx context.Context, o Options) (Options, error) {
 	declared, err := declaration(o)
@@ -112,6 +112,10 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 		return Options{}, fmt.Errorf("wizard: look for the servers on this machine: %w", err)
 	}
 	callers, reg := o.registry(), llmprovider.NewRegistry()
+	// offered holds each port a local provider of the Registry has, true when
+	// that provider is not Ollama's: such a port's server is never probed or
+	// listed again (DE66), while Ollama's port is probed under a declaration
+	// (DE57).
 	offered := map[string]bool{}
 	for _, d := range callers.Descriptors() {
 		if err := reg.Register(d, func(opts ...llmprovider.Option) (llmprovider.Provider, error) {
@@ -120,7 +124,7 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 			return Options{}, err
 		}
 		if port, ok := localPort(d); ok {
-			offered[port] = true
+			offered[port] = offered[port] || d.ID != llmprovider.ProviderOllama
 		}
 	}
 	found := candidates(servers, reg, offered, len(declared) > 0)
@@ -135,6 +139,9 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 	allow := slices.Clone(o.Providers)
 	run := &foundServers{hidden: map[llmprovider.ProviderID]bool{}, reasons: map[llmprovider.ProviderID]string{}}
 	ollamaBase, haveOllama := callers.Descriptor(llmprovider.ProviderOllama)
+	// A found server is offered as provider ollama only when the run's
+	// Providers allow it (DE67).
+	haveOllama = haveOllama && (len(o.Providers) == 0 || slices.Contains(o.Providers, llmprovider.ProviderOllama))
 	for _, c := range found {
 		d := chatcompat.Descriptor(c.id, serverLabel(c.server, c.u.Host))
 		d.DefaultBaseURL, d.Notes = c.server.BaseURL, serverNotes(c.server)
@@ -204,8 +211,9 @@ type candidate struct {
 // two servers with one port the first (0102-MADR DE21); none whose local-<port>
 // id the caller registered itself, which stays (as before); and, with no
 // declaration, none on the port of a local provider the Registry holds, which
-// is offered already (C6). With a declaration that port's server is a
-// candidate too, to be probed (DE57).
+// is offered already (C6). With a declaration the server on Ollama's port is a
+// candidate too, to be probed (DE57), but not one on the port of any other
+// local provider (DE66). offered is as withLocalServers builds it.
 func candidates(servers []chatcompat.Server, reg *llmprovider.Registry, offered map[string]bool, declared bool) []*candidate {
 	var out []*candidate
 	seen := map[string]bool{}
@@ -214,8 +222,8 @@ func candidates(servers []chatcompat.Server, reg *llmprovider.Registry, offered 
 		if err != nil || seen[u.Port()] {
 			continue
 		}
-		onRegistry := offered[u.Port()]
-		if onRegistry && !declared {
+		other, onRegistry := offered[u.Port()]
+		if onRegistry && (!declared || other) {
 			continue
 		}
 		id := llmprovider.ProviderID("local-" + u.Port())
