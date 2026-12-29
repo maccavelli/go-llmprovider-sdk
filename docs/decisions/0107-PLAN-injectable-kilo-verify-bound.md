@@ -84,7 +84,7 @@ Exit criterion: no blocker; every row of this phase tested; every plant caught; 
 
 Exit criterion: `make docs-check links-check markdownlint changelog-check` exit 0; every place that states `VerifyKilo`'s 10 s names the option; no known doc gap unreported.
 
-1. `CHANGELOG.md`, under `[Unreleased]`, **Added**, two entries: `signin.WithVerifyContext`, experimental like its package, whose function makes the context `signin.VerifyKilo`'s check runs under (without it the check is bounded at 10 s, as before); and `auth.WithRequestContext`, whose function makes the context `auth.KiloProfile`'s request runs under in place of its 30 s bound, with a link to this pair's MADR, relative to `CHANGELOG.md`. No existing exported name changes. 0102's Phase 2 may have written the same section: re-read it at `HEAD` and add, never rewrite.
+1. `CHANGELOG.md`, under `[Unreleased]`, **Added**, two entries: `signin.WithVerifyContext`, experimental like its package, whose function makes the context `signin.VerifyKilo`'s check runs under (without it the check is bounded at 10 s, as before); and `auth.WithRequestContext`, whose function makes the context `auth.KiloProfile`'s request runs under in place of its 30 s bound, with a link to this pair's MADR, relative to `CHANGELOG.md`. No existing exported name changes. *(Added 2026-12-29, pass 3.)* The entry also says that `signin.VerifyKilo` refuses a key holding a control character (VB44). 0102's Phase 2 may have written the same section: re-read it at `HEAD` and add, never rewrite.
 2. `docs/guides/api-standards.md`: R17's list of shared options gains `signin.WithVerifyContext` (marked experimental) and `auth.WithRequestContext`, by a dated amendment citing the MADR.
 3. `docs/architecture.md` (`:155`, `:1552-1562`) and `README.md` (`:534-548`): where they state the 10 s, name the option.
 4. The checks before staging (`tools/gate.py --markdown` if the phase holds only Markdown). Stage; the owner commits.
@@ -168,6 +168,8 @@ Exit criterion: the coordinator holds the hand-off below.
 | VB41 | `TestVerifyContext_RequestNilContext_0107` *(pass 2)* | x/signin | 1 |
 | VB42 | `TestVerifyContext_ServiceBadRequest_0107` *(pass 2)* | x/signin | 1 |
 | VB43 | `TestVerifyContext_UnbuildableProfileURL_0107` *(pass 2)* | x/signin | 1 |
+| VB44 | `TestVerifyContext_ControlCharKey_0107` *(pass 3)* | x/signin | 1 |
+| VB45 | `TestVerifyContext_OtherScheme_0107` *(pass 3)* | x/signin | 1 |
 | helper | `TestEventBound_0107` | x/signin | 1 |
 
 ### Plants
@@ -215,6 +217,12 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PV41 | VB41 | the caller's-mistake check removed from `VerifyKilo` | `RequestNilContext/verify`, `/verify_with_both_options` *(pass 2)* |
 | PV42 | VB42 | the `*APIError` condition dropped | `ServiceBadRequest` *(pass 2)* |
 | PV43 | VB43 | the profile URL error left unclassed | `UnbuildableProfileURL` *(pass 2)* |
+| PV44 | VB44 | the control character check removed | `ControlCharKey`: nil *(pass 3)* |
+| PV45 | VB44 | `0x7f` not counted | `ControlCharKey/delete` *(pass 3)* |
+| PV46 | VB44 | `0x7f` to `0x9f` counted | `ControlCharKey/allowed_next_line` *(pass 3)* |
+| PV47 | VB44 | tab not counted | `ControlCharKey/tab` *(pass 3)* |
+| PV48 | VB44 | the key checked only without an organization | `ControlCharKey`, `organization=org-1` *(pass 3)* |
+| PV49 | VB45 | a scheme that is not HTTP refused | `OtherScheme` *(pass 3)* |
 | PL-EB | helper | `eventBound.Err` returns `context.Canceled` after `end` | `TestEventBound_0107`; `EndsOnTheTestsEvent/deadline` |
 
 ### Acceptance
@@ -305,6 +313,27 @@ The code review's findings on `a96c2c2`, built red first. Owner's ruling (2026-1
 | `make contract-check` | this macOS machine | exit 0, 0 problems |
 | `tools/apidiff.py v1.37.0` | this macOS machine | the same two added names and nothing else |
 | `tools/gate.py` | this macOS machine | exit 0, 30 of 30 |
+| `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |
+
+### Phase 1, pass 3 (2026-12-29)
+
+The owner's rulings on pass 2 (2026-12-29), quoted. On VB43: "Keep it (Recommended)". On the two inputs pass 2 found: "Refuse the bad key only (Recommended)".
+
+**Rows.** VB43 is decided by the owner's word. VB44: `VerifyKilo` refuses a `key` holding an ASCII control character, below `0x20` or `0x7f`, the rule `llmprovider` applies to a static key; with or without an organization. VB45: a base URL with a scheme that is not HTTP is allowed and returns unverified, since a custom transport may accept other schemes. The doc of `VerifyKilo` states both. `auth.KiloProfile` is unchanged.
+
+**Red.** Before the source change, the 12 refusing subtests of `ControlCharKey` failed (nil returned). Its three allowed subtests and both `OtherScheme` subtests passed, as pins; PV46 and PV49 show that they can fail.
+
+**Plants: all caught, none by a timeout.** 44 in one run on this macOS machine (pass 2's 38, plus PV44 to PV49), by a named assertion, a panic, a race report or a `synctest` deadlock; PV20 (`apidiff` lists a third name, `signin.ExtraName0107`) and PV21 (VB21's `rg` lists the planted `time.After`, and nothing without it), run again.
+
+**Gates.**
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `make pre-add-check` over the pass's two Go files | this macOS machine | exit 0 |
+| package tests (`x/signin`, `internal/signinflow`, `internal/kiloendpoint`, `auth`) | this macOS machine | exit 0 |
+| `-race -count=50`, `GOMAXPROCS=2`, `-run '_0107$\|TestVerifyKilo_Stall_0080'`, on the pass's final Go code | the Linux machine | exit 0 |
+| `tools/apidiff.py v1.37.0` | this macOS machine | the same two added names and nothing else |
+| `tools/gate.py` | the Linux machine | exit 0, 30 of 30 |
 | `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |
 
 ### Owner approval (2026-12-29)

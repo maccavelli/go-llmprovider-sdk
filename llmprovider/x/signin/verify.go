@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/maccavelli/go-llmprovider-sdk/internal/signinflow"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
@@ -76,7 +77,15 @@ var verifyLimit = signinflow.DefaultCheckLimit
 //     auth.WithRequestContext function that returns a nil context. The last
 //     two are found only where the profile is read, so not for a credential
 //     with an organization. A 400 from Kilo is no such mistake: the profile
-//     could not say.
+//     could not say;
+//   - an error matching llmprovider.ErrInvalidRequest, and no request, when
+//     key holds an ASCII control character, one below 0x20 or 0x7f, such as a
+//     pasted newline, with or without an organization. The error does not
+//     carry the key.
+//
+// A base URL whose scheme is not HTTP is no such mistake, since a custom
+// transport may serve it: under the default client it cannot, and the result
+// is nil.
 //
 // This function is experimental, like the package (R4 of the API standards):
 // it is outside the v1 promise and may change or go in any release.
@@ -100,6 +109,12 @@ func VerifyKilo(ctx context.Context, key, organization string, opts ...llmprovid
 			llmprovider.ErrInvalidRequest)
 	}
 	defer cancel()
+	// No HTTP header can carry such a key, so it is the caller's mistake, by
+	// the rule llmprovider applies to a static key (0107-MADR VB44).
+	if strings.ContainsFunc(key, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("signin: verify the Kilo key: %w: the API key holds a control character, such as a pasted newline",
+			llmprovider.ErrInvalidRequest)
+	}
 	refused, unverified := signinflow.VerifyKilo(bounded, auth.KiloProfile, key, organization, opts...)
 	if refused != nil {
 		return refused

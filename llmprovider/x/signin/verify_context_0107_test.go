@@ -997,3 +997,67 @@ func TestVerifyContext_UnbuildableProfileURL_0107(t *testing.T) {
 		})
 	}
 }
+
+// TestVerifyContext_ControlCharKey_0107 (VB44): a key holding an ASCII control
+// character, one below 0x20 or 0x7f, which llmprovider refuses in a static
+// key, is the caller's mistake: an error matching ErrInvalidRequest, of kind
+// invalid_request, with no request, with or without an organization, and the
+// verify CancelFunc called. The error does not carry the key. A space, or a
+// character from 0x80 up, is not one: the check is made.
+func TestVerifyContext_ControlCharKey_0107(t *testing.T) {
+	for name, c := range map[string]string{
+		"newline": "\n", "carriage return": "\r", "tab": "\t", "nul": "\x00", "unit separator": "\x1f", "delete": "\x7f",
+	} {
+		for _, org := range []string{"", "org-1"} {
+			t.Run(name+" organization="+org, func(t *testing.T) {
+				v := &rec0107{name: "v"}
+				tr := newTr0107("answer", 0)
+				err := signin.VerifyKilo(context.Background(), kiloGood0080+c+"tail", org, tr.client(), v.verify())
+				if !errors.Is(err, llmprovider.ErrInvalidRequest) || signin.ErrorKindOf(err) != authcontract.FailureInvalidRequest {
+					t.Fatalf("VerifyKilo = %v; want an error matching ErrInvalidRequest", err)
+				}
+				if strings.Contains(err.Error(), kiloGood0080) {
+					t.Error("the error holds the key")
+				}
+				if tr.n.Load() != 0 {
+					t.Errorf("%d requests; want none", tr.n.Load())
+				}
+				wantCancels0107(t, v, 1)
+			})
+		}
+	}
+	for name, c := range map[string]string{"space": " ", "next line": "\u0085", "a letter beyond ASCII": "\u00e9"} {
+		t.Run("allowed "+name, func(t *testing.T) {
+			tr := newTr0107("answer", 0)
+			if err := signin.VerifyKilo(context.Background(), kiloGood0080+c+"tail", "", tr.client()); err != nil {
+				t.Errorf("VerifyKilo = %v; want nil", err)
+			}
+			if tr.n.Load() != 1 {
+				t.Errorf("%d requests; want 1", tr.n.Load())
+			}
+		})
+	}
+}
+
+// TestVerifyContext_OtherScheme_0107 (VB45): a base URL whose scheme is not
+// HTTP is allowed, since a custom transport may serve it. The default client
+// cannot, so the profile cannot say and VerifyKilo returns nil, unverified;
+// a transport that serves it gets the request, and its answer counts.
+func TestVerifyContext_OtherScheme_0107(t *testing.T) {
+	base := llmprovider.WithBaseURL("ftp://kilo.example.test/api/gateway")
+	t.Run("default client", func(t *testing.T) {
+		if err := signin.VerifyKilo(context.Background(), kiloGood0080, "", base); err != nil {
+			t.Errorf("VerifyKilo = %v; want nil, the profile cannot say", err)
+		}
+	})
+	t.Run("custom transport", func(t *testing.T) {
+		tr := newTr0107("answer", http.StatusUnauthorized)
+		err := signin.VerifyKilo(context.Background(), kiloGood0080, "", base, tr.client())
+		if !errors.Is(err, llmprovider.ErrAuthFailure) {
+			t.Errorf("VerifyKilo = %v; want the transport's 401, ErrAuthFailure", err)
+		}
+		if tr.n.Load() != 1 {
+			t.Errorf("%d requests; want 1", tr.n.Load())
+		}
+	})
+}
