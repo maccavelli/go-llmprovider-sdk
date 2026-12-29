@@ -29,6 +29,19 @@ listed under **Removed** below.)*
   `auth.KiloProfile`'s request runs under, in place of its 30 s bound. Without
   it the request is bounded at 30 s, as before. No existing exported name
   changes.
+- `wizard.Options.LocalServerProviders`, `chatcompat.Family` and
+  `wizard.Choice.Unavailable`, for a consumer that cannot run every local
+  server the wizard finds, as [0102-MADR](docs/decisions/0102-MADR-configurable-local-server-discovery.md)
+  describes. With the field set, the wizard sends each found server one
+  `GET /api/version`, with no key, and offers an Ollama on a port of its own
+  as provider `ollama`, when the field and `Options.Providers` allow it, and
+  any other server it can run, under `chatcompat.Family`, as `local-<port>`.
+  The rest are listed with a reason and cannot be chosen: `TextPrompter`
+  marks them "(unavailable)", and the wizard refuses them whatever a
+  `Prompter` returns. Under the declaration, a server on the Ollama
+  provider's port that is not Ollama is listed, and one on the port of any
+  other local provider of the Registry is left out. With the field unset, no
+  probe is sent and the menu is as before.
 
 ### Changed
 

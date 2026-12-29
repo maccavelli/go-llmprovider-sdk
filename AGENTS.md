@@ -280,7 +280,10 @@ OpenAI device logins), `LLMPROVIDER_LIVE_CHATGPT_PLAN` (the ChatGPT plan sign-in
 `LLMPROVIDER_LIVE_GROK_CLI`, `LLMPROVIDER_LIVE_TOGETHER` (with
 `TOGETHER_API_KEY`), and `LLMPROVIDER_LIVE_GEMINI_429` (with
 `LLMPROVIDER_LIVE_GEMINI_429_MODEL` and `LLMPROVIDER_LIVE_GEMINI_429_BURST`; it
-exhausts a Gemini rate limit on purpose). A record's own measurement test is
+exhausts a Gemini rate limit on purpose). `LLMPROVIDER_LIVE_0102` switches on
+`TestLive_DiscoverEndpoints_0102`, which asks a local Ollama through
+`chatcompat.Discover` at `LLMPROVIDER_LIVE_0102_ENDPOINT` (default
+`127.0.0.1:11434`); nothing is generated or billed. A record's own measurement test is
 switched on by `LLMPROVIDER_LIVE_<NNNN>`, with suffixes for its options, as
 that record says; 0081's earlier-grant probe, `TestLive_EarlierGrant_0081`,
 is the owner's to run and never an agent's, signs in twice at one provider

@@ -284,11 +284,13 @@ type Options struct {
 	NoBrowserQuestion bool
 	// LocalServers adds to the provider menu, after the Registry's, each
 	// Chat Completions server running on this machine that
-	// chatcompat.Discover finds, with HTTPClient only: id local-<port>, its
+	// chatcompat.Discover finds, given HTTPClient and the endpoints below
+	// only: id local-<port>, its
 	// label the server's and its address, its endpoint default its
 	// BaseURL, its notes its model count or that it wants a key. A server
 	// on the port of a local provider the Registry holds, Ollama's, is not
-	// added: it is offered already. Found ids are added to Providers, when
+	// added: it is offered already, though LocalServerProviders changes this
+	// for a server on Ollama's port that is not Ollama. Found ids are added to Providers, when
 	// set, for the run; the caller's Options are not changed. The servers
 	// are looked for once, before the menu, and by ResolveCredential only
 	// when its id is empty or not in the Registry (0066-MADR V5, Q2 (a)).
@@ -327,10 +329,11 @@ type Options struct {
 	// Completions server, a local-<port> row. Under LocalServers, with this
 	// field set, an identified Ollama on a port other than the Registry's
 	// Ollama endpoint is offered as provider "ollama" at its own endpoint,
-	// labelled "Ollama (host:port)", when Providers is empty or holds
-	// "ollama"; a server on the port of any other local provider of the
-	// Registry is not probed or listed; a found server the field does not cover
-	// is listed after the Registry's rows with a Choice.Unavailable reason,
+	// labelled "Ollama (host:port)", when the field holds "ollama", the
+	// Registry holds it and Providers is empty or holds it. A server on the
+	// Ollama endpoint's port that is not Ollama is a found server too; a
+	// server on the port of any other local provider of the Registry is not
+	// probed or listed. A found server the field does not cover is listed after the Registry's rows with a Choice.Unavailable reason,
 	// and the wizard refuses it whatever the Prompter returns. Nil or empty
 	// is unset: no probe is sent, every found server is a local-<port> row,
 	// and no choice is unavailable, as before. A blank entry is an error
@@ -411,8 +414,9 @@ func (o Options) lookupEnv() func(string) string {
 // it), and a Claude workspace refused after the third
 // one entered, one matching llmprovider.ErrWorkspaceRequired or
 // llmprovider.ErrWorkspaceNotFound. Options.Providers naming no provider
-// of the Registry, a Prompter's choice out of range, and no model chosen are
-// plain errors, as are Options.SkipMethods leaving the provider no sign-in
+// of the Registry, a Prompter's choice out of range, or, three times, of a
+// choice with a Choice.Unavailable reason, a provider menu with no choice that
+// can be chosen, and no model chosen are plain errors, as are Options.SkipMethods leaving the provider no sign-in
 // method and, under Options.NoEndpointPrompt, an endpoint refused, not
 // reached, or missing for a provider with no default. A listing that fails
 // otherwise is not an error: the flow warns and offers the provider's
@@ -578,9 +582,11 @@ func ConfigureLLM(ctx context.Context, p Prompter, o Options) (Result, error) {
 // llmprovider.ErrWorkspaceNotFound. An id the Registry lacks, or that
 // Options.Providers leaves out, gives an error matching
 // llmprovider.ErrInvalidProvider; under Options.LocalServers, so does an id
-// that is neither the Registry's nor a found server's. A Prompter's choice
-// out of range is a plain
-// error, as are Options.SkipMethods leaving the provider no sign-in method
+// that is neither the Registry's nor a found server's, and, under
+// Options.LocalServerProviders without chatcompat.Family, a found server's. A
+// Prompter's choice out of range, or, three times, of a choice with a
+// Choice.Unavailable reason, and a provider menu with no choice that can be
+// chosen are plain errors, as are Options.SkipMethods leaving the provider no sign-in method
 // and, under Options.NoEndpointPrompt, an endpoint refused, not reached, or
 // missing for a provider with no default.
 //

@@ -1511,3 +1511,38 @@ plant on the test's assertion.
 | this Mac | `tools/apidiff.py v1.37.0` | exit 0: the same three additions |
 
 The Linux race and Windows runs were not made: the change is a reason text.
+
+### Phase 2, pass 1 (2026-12-29)
+
+In the same scratch clone on `b0102` at `e1cee91`. Docs and doc comments only;
+no behaviour, test, tag or release.
+
+**Changed.** `CHANGELOG.md` (`[Unreleased]`, **Added**: `LocalServerProviders`,
+`chatcompat.Family`, `Choice.Unavailable`, DE66 and DE67; Phase 1's names are
+in `v1.37.0`'s section, as the second amendment says); `authcontract/CHANGELOG.md`
+(**Security**, the 1.27.5 floor; `authcontract/v0.1.0`'s `go.mod` says 1.27.4);
+`README.md` (the endpoints, the variable, the declaration and marking, the
+`FromEnv` sentence); `docs/architecture.md` (the `wizard`, `chatcompat` and
+`internal/probebound` rows, the last now naming `wizard` too, the ambient-state
+line, the wizard section, `TextPrompter`); `docs/guides/api-standards.md`
+(header list, R17, R30); `AGENTS.md` (`LLMPROVIDER_LIVE_0102` and its
+endpoint). `docs/README.md` needed no change: the pair's rows stand.
+
+**Doc comments made true** (DE29 and the exit criterion): `wizard/configure.go`
+(`LocalServers` did not say a declaration changes the Ollama-port skip;
+`LocalServerProviders` offered the `ollama` row without requiring the field to
+name `ollama`; `ConfigureLLM` and `ResolveCredential` did not name the
+unavailable-choice errors, nor the refused found id) and `chatcompat`'s
+package comment.
+
+| Command (this Mac) | Result |
+| :--- | :--- |
+| `make records-check docs-check parity-check tables-check changelog-check contract-check links-check disclosure-check markdownlint` | exit 0 |
+| `run-heavy -- make pre-add-check` on the two Go files | exit 0 |
+| `run-heavy -- python3 -B tools/gate.py` | exit 0, "gate: 30 of 30 passed" |
+| `tools/apidiff.py v1.37.0` | exit 0: `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` added, nothing else |
+
+**Phase 3 (not started)** assembles `v1.38.0`'s section: this entry and
+`0107`'s two **Added** lines from branch `b0107`, which is not merged here, so
+its `apidiff` list gains `signin.WithVerifyContext` and
+`auth.WithRequestContext`. It needs the owner's word and 0107 on `main`.

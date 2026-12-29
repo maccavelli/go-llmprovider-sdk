@@ -30,7 +30,8 @@
 // all at once, each within 300 ms, and sends no key. A server that wants one
 // is returned with NeedsKey (0061-MADR E5; its amendment "E5's ports and a keyed server, confirmed before Phase 4e").
 // The wizard's Options.LocalServers offers them, each as a provider of this
-// package (0066-MADR V5). WithDiscoveryEndpoints, or DiscoveryEndpointsFromEnv
+// package (0066-MADR V5); under its LocalServerProviders, as the consumer
+// declares it can run them, by Family among others (0102-MADR DE40). WithDiscoveryEndpoints, or DiscoveryEndpointsFromEnv
 // reading LLMPROVIDER_DISCOVERY_ENDPOINTS through the caller's reader,
 // replaces the default ports with loopback endpoints of the caller's choice;
 // with neither, the same seven ports are asked in the same order

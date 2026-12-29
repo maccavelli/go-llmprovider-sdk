@@ -17,7 +17,10 @@ decision, in
 [0088-MADR-default-output-limit-from-model-facts.md](../decisions/0088-MADR-default-output-limit-from-model-facts.md)
 ("0088 ST*n*"), and R24's `ResetAt` and `Limit` in
 [0072-MADR-keep-absolute-reset-times-and-limit-detail-on-apierror.md](../decisions/0072-MADR-keep-absolute-reset-times-and-limit-detail-on-apierror.md)
-("0072 D*n*").
+("0072 D*n*"), and R17's discovery-endpoints option and R30's reader-taking
+helper in
+[0102-MADR-configurable-local-server-discovery.md](../decisions/0102-MADR-configurable-local-server-discovery.md)
+("0102 DE*n*").
 
 **The tree meets these rules.** Phase S11 of
 [0015-PLAN-canonical-sdk-api-and-module-layout.md](../decisions/0015-PLAN-canonical-sdk-api-and-module-layout.md)
@@ -234,9 +237,13 @@ tool that holds a rule, where one does. For how the code is laid out, read
   `catalog.WithListingContext` (0105 D1),
   `signin.WithVerifyContext`, experimental like its package (R4; 0107 D1),
   `auth.WithRequestContext` (0107 D1b) and
-  `chatcompat.WithID` are. (0015 D5, and its
+  `chatcompat.WithID` are. The discovery-endpoints option,
+  `chatcompat.WithDiscoveryEndpoints`, and `DiscoveryEndpointsFromEnv`'s when
+  its variable is set, is scoped to `chatcompat` and read by
+  `chatcompat.Discover` alone: every `New` refuses it, `chatcompat.New` for
+  any id (0102 DE18). (0015 D5, and its
   amendment "the OpenCode family"; 0061, amendments "Phase 4's options" and
-  "E2 and E4's menu, made exact before Phase 4c"; amended 2026-12-28 by 0105-MADR-injectable-model-listing-bound.md; amended 2026-12-29 by 0107-MADR-injectable-kilo-verify-bound.md)
+  "E2 and E4's menu, made exact before Phase 4c"; amended 2026-12-28 by 0105-MADR-injectable-model-listing-bound.md; amended 2026-12-29 by 0107-MADR-injectable-kilo-verify-bound.md and by 0102-MADR-configurable-local-server-discovery.md)
 - **R18. A foreign option is an error from `New`,** never ignored, unless
   the caller scoped it with `For(id, …)`: an overlay for another id is
   skipped. A shared option is foreign to no provider: one that does not read
@@ -300,9 +307,13 @@ tool that holds a rule, where one does. For how the code is laid out, read
 - **R30. Library code reads no environment variable.** A caller that wants the
   environment calls an opt-in helper, such as `llmprovider.ModelProbesFromEnv()` or
   `auth.GrokFlowFromEnv()`: an exported function whose name ends `FromEnv`.
+  `chatcompat.DiscoveryEndpointsFromEnv(lookup)` is the first such helper that
+  takes its reader as a parameter rather than reading the process environment
+  (0102 DE1, DE29).
   The one other exemption is `http.ProxyFromEnvironment` on the default
   transport, which is the standard library's read. `internal/ambientcheck`
-  fails on anything else. (0015 D9 and its amendments, 0016 D8)
+  fails on anything else. (0015 D9 and its amendments, 0016 D8; amended
+  2026-12-29 by 0102-MADR-configurable-local-server-discovery.md)
 - **R31. Logging goes only to the `*slog.Logger` given with `WithLogger`.**
   Without one, nothing is logged. The process-global logger is never used.
   (0015 D9)

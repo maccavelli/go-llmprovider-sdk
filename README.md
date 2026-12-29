@@ -200,7 +200,8 @@ functions over any provider, and `Stream` streams from every one.
   `WarningDeferralEmulated`.
 - **No ambient state.** The library reads no environment variable by
   itself. Pass `auth.GrokFlowFromEnv()` or
-  `llmprovider.ModelProbesFromEnv()` to opt in, and give logging a logger
+  `llmprovider.ModelProbesFromEnv()` to opt in, or pass your own reader to
+  `chatcompat.DiscoveryEndpointsFromEnv`, and give logging a logger
   with `WithLogger`. `auth.GrokFlowFromEnv()`'s client id and issuer take
   effect only on your own `auth.OAuthFlowOptions`, given to
   `auth.LoginBrowserOAuth` or `auth.StartDeviceOAuth`: the wizard sets no
@@ -749,6 +750,29 @@ key.
   `chatcompat.New(chatcompat.WithID(res.Provider),
   llmprovider.WithBaseURL(res.BaseURL))`, and `llmprovider.WithAPIKey`
   when `res.Kind` is `CredAPIKey`.
+- The wizard looks on seven default ports of `127.0.0.1`.
+  `Options.LocalServerEndpoints` replaces them with loopback endpoints of
+  yours, each `port` or `host:port`, such as `1234` or `[::1]:8080`, at most
+  32. With the field empty, the `LLMPROVIDER_DISCOVERY_ENDPOINTS` variable, a
+  comma-separated list, does the same, read through `Options.LookupEnv`, so
+  pass `LookupEnv: os.Getenv` to honour it. A value that is not taken is
+  `llmprovider.ErrInvalidRequest` before any question, never the default
+  ports. A saved `local-<port>` resolves only when a later run finds its
+  server, so pass the same list again.
+- If your program cannot run every server that is found, say what it can run
+  in `Options.LocalServerProviders`: `llmprovider.ProviderOllama` for an
+  Ollama, `chatcompat.Family` for any server as a Chat Completions server,
+  which you then build as above. The wizard then sends each found server one
+  `GET /api/version`. An Ollama on a port of its own is offered as provider
+  `ollama`, with its endpoint filled in, when the field names it and
+  `Options.Providers` is empty or holds it; otherwise it is a `local-<port>`
+  row under `chatcompat.Family`. A server you cannot run is listed with the
+  reason and cannot be chosen: `TextPrompter` marks it "(unavailable)", your
+  own `Prompter` can grey a `Choice` whose `Unavailable` is set, and the
+  wizard refuses it either way. A server on the Ollama provider's port that
+  is not Ollama is listed too, and one on the port of another local provider
+  of your `Registry` is left out. With the field empty no probe is sent and
+  every found server can be chosen.
 
 ## The auth contract module
 

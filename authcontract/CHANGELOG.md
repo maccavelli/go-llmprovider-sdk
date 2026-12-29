@@ -9,6 +9,14 @@ removal and a new required field.
 
 ## [Unreleased]
 
+### Security
+
+- The module requires Go 1.27.5, for the standard-library advisories that
+  [0101-MADR](../docs/decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md)
+  records, so that it publishes the floor the SDK does
+  ([0102-MADR](../docs/decisions/0102-MADR-configurable-local-server-discovery.md),
+  DE33). A consumer at a lower `go` line raises its own to take the release.
+
 ## [v0.1.0] - 2026-11-12
 
 ### Added
