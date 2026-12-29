@@ -24,6 +24,14 @@ const (
 	maxEndpoints = 32
 )
 
+// Family names, in wizard.Options.LocalServerProviders, every Chat
+// Completions server the wizard could offer as a local-<port> row: a consumer
+// that builds a found server with New(WithID(id), WithBaseURL(url)) lists it
+// to say so. It is not the id of a provider a Registry holds, and New is not
+// changed by it: a value to compare and to declare, safe for concurrent use
+// (0102-MADR DE1, DE40).
+const Family llmprovider.ProviderID = "chatcompat"
+
 // endpoint is one loopback address Discover asks: host is the canonical
 // text of a loopback IP literal, such as "127.0.0.1" or "::1".
 type endpoint struct {

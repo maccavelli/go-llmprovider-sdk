@@ -319,6 +319,30 @@ type Options struct {
 	// gives llmprovider.ErrInvalidProvider (DE38). The run copies the list,
 	// and the caller's Options are not written (DE17).
 	LocalServerEndpoints []string
+	// LocalServerProviders are the providers this consumer can build a Result
+	// of a found server as: llmprovider.ProviderOllama covers a server that
+	// answers GET /api/version as Ollama does, which the run sends each found
+	// server once, with no key, the caller's HTTPClient and Identity, bounded
+	// to 300 ms; chatcompat.Family covers any found server as a Chat
+	// Completions server, a local-<port> row. Under LocalServers, with this
+	// field set, an identified Ollama on a port other than the Registry's
+	// Ollama endpoint is offered as provider "ollama" at its own endpoint,
+	// labelled "Ollama (host:port)"; a found server the field does not cover
+	// is listed after the Registry's rows with a Choice.Unavailable reason,
+	// and the wizard refuses it whatever the Prompter returns. Nil or empty
+	// is unset: no probe is sent, every found server is a local-<port> row,
+	// and no choice is unavailable, as before. A blank entry is an error
+	// matching llmprovider.ErrInvalidRequest, before any question and any
+	// request; a repeated entry counts once, and an id no found server can be,
+	// such as llmprovider.ProviderClaude, is harmless, so a consumer may pass
+	// its whole list. Like LocalServerEndpoints it is read and checked only by
+	// a run that looks for the servers. The run copies the list and the
+	// caller's Options are not written (0102-MADR DE40 to DE44, DE15, DE17).
+	LocalServerProviders []llmprovider.ProviderID
+
+	// found is what a run that looked for the servers learned about the ones
+	// it found, set by withLocalServers on the run's own copy of Options.
+	found *foundServers
 
 	// browser holds the person's answer to the question where the browser is
 	// for one run: ConfigureLLM and ResolveCredential set it on their own copy
@@ -601,6 +625,11 @@ func credentialProvider(p Prompter, o Options, id llmprovider.ProviderID) (llmpr
 	}
 	d, ok := o.registry().Descriptor(id)
 	if !ok {
+		if o.found.explains(id) {
+			// A server this run found, which the consumer's declaration does
+			// not say it can run as a Chat Completions server (0102-MADR DE52).
+			return llmprovider.Descriptor{}, fmt.Errorf("wizard: provider %s is unavailable: %s: %w", id, o.found.reasons[id], llmprovider.ErrInvalidProvider)
+		}
 		return llmprovider.Descriptor{}, fmt.Errorf("wizard: no provider %q in the registry: %w", id, llmprovider.ErrInvalidProvider)
 	}
 	if len(o.Providers) > 0 && !slices.Contains(o.Providers, id) {
@@ -611,29 +640,105 @@ func credentialProvider(p Prompter, o Options, id llmprovider.ProviderID) (llmpr
 
 // chooseProvider asks which provider to configure, from the run's Registry as
 // Options.Providers restricts it; Existing's provider is the default.
+//
+// A run under Options.LocalServers adds the servers it found after the
+// Registry's rows, in this order: the registered local-<port> rows, the
+// identified Ollamas offered as provider ollama, and the servers the consumer
+// cannot run, each with a Choice.Unavailable reason; the default is never an
+// unavailable choice, and a menu with none that can be chosen is a plain
+// error before any question (0102-MADR DE43 to DE45, DE50, DE60).
 func chooseProvider(p Prompter, o Options) (llmprovider.Descriptor, error) {
 	descriptors, missing, err := selectableDescriptors(o.registry(), o.Providers)
 	if err != nil {
-		return llmprovider.Descriptor{}, err
+		if !o.found.listed() {
+			return llmprovider.Descriptor{}, err
+		}
+		// Providers names found servers alone, none of which the Registry
+		// holds: the menu is the found rows (DE50).
+		descriptors, missing = nil, slices.Clone(o.Providers)
 	}
+	descriptors = slices.DeleteFunc(descriptors, func(d llmprovider.Descriptor) bool { return o.found.hides(d.ID) })
 	for _, id := range missing {
+		if o.found.explains(id) {
+			continue
+		}
 		p.Notify(LevelWarn, "no provider %q here; it is left out of the menu", id)
 	}
 
 	choices := make([]Choice, 0, len(descriptors))
-	defaultIdx := 0
+	defaultIdx := -1
 	for i, d := range descriptors {
 		choices = append(choices, Choice{Label: d.Label, Detail: d.Notes})
 		if d.ID == o.Existing.Provider {
 			defaultIdx = i
 		}
 	}
+	ollamas := o.found.ollamaRows()
+	for _, row := range ollamas {
+		if o.Existing.Provider == row.id || o.Existing.Provider == llmprovider.ProviderOllama &&
+			sameEndpoint(o.Existing.BaseURL, row.descriptor.DefaultBaseURL) {
+			defaultIdx = len(choices)
+		}
+		choices = append(choices, Choice{Label: row.descriptor.Label, Detail: row.descriptor.Notes})
+	}
+	var saved *foundRow
+	for _, row := range o.found.unavailableRows() {
+		if defaultIdx < 0 && o.Existing.Provider == row.id {
+			saved = &row
+		}
+		choices = append(choices, Choice{Label: row.label, Detail: row.detail, Unavailable: row.reason})
+	}
+	first := slices.IndexFunc(choices, func(c Choice) bool { return c.Unavailable == "" })
+	if first < 0 && len(choices) > 0 {
+		// Every row is a found server the consumer cannot run. An empty
+		// menu is the Prompter's to refuse, as before (0048-MADR).
+		return llmprovider.Descriptor{}, errors.New("wizard: no provider in the menu can be chosen")
+	}
+	first = max(first, 0)
+	if saved != nil {
+		p.Notify(LevelWarn, "%s (saved) cannot be chosen: %s; the default is %s", saved.label, saved.reason, choices[first].Label)
+	}
+	if defaultIdx < 0 {
+		defaultIdx = first
+	}
 
 	idx, err := choose(p, "Choose an LLM provider:", choices, defaultIdx)
 	if err != nil {
 		return llmprovider.Descriptor{}, fmt.Errorf("select provider: %w", err)
 	}
+	if idx >= len(descriptors) {
+		return ollamas[idx-len(descriptors)].descriptor, nil
+	}
 	return descriptors[idx], nil
+}
+
+// hides reports a registered local-<port> id the menu does not list.
+func (f *foundServers) hides(id llmprovider.ProviderID) bool { return f != nil && f.hidden[id] }
+
+// explains reports a found server's id that the run has no registered
+// descriptor for, which is not "left out" of a menu that lists its row.
+func (f *foundServers) explains(id llmprovider.ProviderID) bool {
+	if f == nil {
+		return false
+	}
+	_, ok := f.reasons[id]
+	return ok
+}
+
+// ollamaRows are the identified Ollamas offered as provider ollama.
+func (f *foundServers) ollamaRows() []foundRow {
+	if f == nil {
+		return nil
+	}
+	return f.ollama
+}
+
+// unavailableRows are the found servers the consumer cannot run.
+func (f *foundServers) unavailableRows() []foundRow {
+	if f == nil {
+		return nil
+	}
+	return f.unavailable
 }
 
 // unsavedStep resolves d's endpoint and credential, then checks it
@@ -837,7 +942,7 @@ func resolveBaseURL(ctx context.Context, p Prompter, d llmprovider.Descriptor, o
 		return "", nil
 	}
 	def := d.DefaultBaseURL
-	if o.Existing.Provider == d.ID && o.Existing.BaseURL != "" {
+	if o.Existing.Provider == d.ID && o.Existing.BaseURL != "" && o.existingFits(d) {
 		def = o.Existing.BaseURL
 	}
 	needsURL := d.DefaultBaseURL == "" && !d.IsLocal
@@ -914,6 +1019,15 @@ func resolveBaseURL(ctx context.Context, p Prompter, d llmprovider.Descriptor, o
 			return url, nil
 		}
 	}
+}
+
+// existingFits reports whether Existing's endpoint pre-fills d's question:
+// always for a Registry row, and, for an Ollama row of a found server, whose
+// endpoint is its own, only when Existing names the same host and port
+// (0102-MADR DE43).
+func (o Options) existingFits(d llmprovider.Descriptor) bool {
+	held, ok := o.registry().Descriptor(d.ID)
+	return !ok || held.DefaultBaseURL == d.DefaultBaseURL || sameEndpoint(o.Existing.BaseURL, d.DefaultBaseURL)
 }
 
 // maxTypedKeys is how many typed keys a run tries before it stops on a
@@ -1366,16 +1480,33 @@ func modelLister(d llmprovider.Descriptor, built llmprovider.Provider) (llmprovi
 
 // choose runs p.Select and checks its answer, so a Prompter that returns an
 // index outside the menu is an error, not a panic (0020-MADR F49).
+//
+// A choice with a Choice.Unavailable reason is never returned, whatever the
+// Prompter does: its index is refused with a LevelWarn notice and the menu
+// asked again, and the third such answer is a plain error naming the menu
+// (0102-MADR DE45).
 func choose(p Prompter, title string, choices []Choice, defaultIdx int) (int, error) {
-	idx, err := p.Select(title, choices, defaultIdx)
-	if err != nil {
-		return 0, err
+	for refused := 1; ; refused++ {
+		idx, err := p.Select(title, choices, defaultIdx)
+		if err != nil {
+			return 0, err
+		}
+		if idx < 0 || idx >= len(choices) {
+			return 0, fmt.Errorf("wizard: %q: the prompter chose %d of %d choices", title, idx, len(choices))
+		}
+		if choices[idx].Unavailable == "" {
+			return idx, nil
+		}
+		if refused == maxUnavailableAnswers {
+			return 0, fmt.Errorf("wizard: %q: the prompter chose a choice that cannot be chosen, %d times", title, refused)
+		}
+		p.Notify(LevelWarn, "%s cannot be chosen: %s", choices[idx].Label, choices[idx].Unavailable)
 	}
-	if idx < 0 || idx >= len(choices) {
-		return 0, fmt.Errorf("wizard: %q: the prompter chose %d of %d choices", title, idx, len(choices))
-	}
-	return idx, nil
 }
+
+// maxUnavailableAnswers is how many answers naming an unavailable choice end
+// a menu with an error (0102-MADR DE45).
+const maxUnavailableAnswers = 3
 
 func modelChoices(provider llmprovider.ProviderID, models []string) []Choice {
 	out := make([]Choice, 0, len(models))

@@ -336,48 +336,48 @@ The PLAN's tests map one to one to the decided rows (DE1 to DE30, DE33 to DE53; 
 
 ### Evidence index
 
-<!-- claims: self=71d7dfd mcp-server-magictools=94ec0e4 -->
+<!-- claims: self=a7d6d25 mcp-server-magictools=94ec0e4 -->
 
 *(2026-12-26, re-ground: the marker moved from `self=2f6982c mcp-server-magictools=688a5b2` to the re-ground's revisions; X1 to X4, R48 and R55 point at the lines their text moved to; C50 to C57 and X5 to X7 are added for the re-ground's rows. Every other row's line is unchanged. 2026-12-26, Phase 1 code review: C58 added for DE61, its line read at the marker's `self` revision. 2026-12-26, deviation D2: C59 added for DE63, likewise; `.golangci.yml` is unchanged between the marker's revision and `4f8b865`.)*
 
 | Id | Claim | Location | Text |
 | :--- | :--- | :--- | :--- |
-| C1 | The ports are a package variable | `llmprovider/providers/chatcompat/discover.go:30` | `var discoverPorts = []int{11434, 9931, 8080, 8000, 1337, 5001, 1234}` |
-| C2 | The host is a constant | `llmprovider/providers/chatcompat/discover.go:23` | `const discoverHost = "127.0.0.1"` |
-| C3 | The bound is a constant | `llmprovider/providers/chatcompat/discover.go:33` | `const discoverBound = 300 * time.Millisecond` |
-| C4 | Every port is asked at once | `llmprovider/providers/chatcompat/discover.go:74` | `wg.Go(func() { found[i] = askPort(` |
-| C5 | The wizard calls Discover, with the client alone | `wizard/local_servers.go:26` | `servers, err := chatcompat.Discover(ctx, opts...)` |
-| C15 | and only under LocalServers | `wizard/configure.go:423` | `if o.LocalServers {` |
-| C6 | A server on the Registry's local port is skipped | `wizard/local_servers.go:45` | `offered[u.Port()]` |
-| C7 | The wizard's environment reader is the caller's | `wizard/configure.go:323` | `func (o Options) lookupEnv() func(string) string {` |
+| C1 | The ports are a package variable | `llmprovider/providers/chatcompat/discover.go:31` | `var discoverPorts = []int{11434, 9931, 8080, 8000, 1337, 5001, 1234}` |
+| C2 | The host is a constant | `llmprovider/providers/chatcompat/discover.go:22` | `const discoverHost = "127.0.0.1"` |
+| C3 | The bound was a constant; DE56 moved it to a module-internal hook (a7d6d25) | `internal/probebound/probebound.go:28` | `func Discover() time.Duration { return bound() }` |
+| C4 | Every endpoint is asked at once | `llmprovider/providers/chatcompat/discover.go:91` | `wg.Go(func() { found[i] = askEndpoint(` |
+| C5 | The wizard calls Discover, with the client and the endpoints | `wizard/local_servers.go:31` | `servers, err := chatcompat.Discover(ctx, append(opts, endpoints)...)` |
+| C15 | and only under LocalServers | `wizard/configure.go:444` | `if o.LocalServers {` |
+| C6 | A server on the Registry's local port is skipped | `wizard/local_servers.go:53` | `offered[u.Port()]` |
+| C7 | The wizard's environment reader is the caller's | `wizard/configure.go:344` | `func (o Options) lookupEnv() func(string) string {` |
 | C16 | A FromEnv precedent (record pass 2: one of two, C25) | `llmprovider/options.go:111` | `func ModelProbesFromEnv() Option {` |
 | C8 | The tests overwrite the package variable | `llmprovider/providers/chatcompat/discover_0061_test.go:66` | `func withPorts(t *testing.T, ports ...int) {` |
 | C9 | A free loopback port for a test | `internal/nettest/nettest.go:65` | `func Port(t testing.TB) int {` |
 | C17 | The option the field documents | `wizard/configure.go:300` | `LocalServers bool` |
 | C18 | Ollama's default endpoint is localhost | `llmprovider/providers/ollama/ollama.go:128` | `defaultBaseURL = "http://localhost:11434"` |
-| C19 | New resolves under the scope first | `llmprovider/providers/chatcompat/chatcompat.go:229` | `first, err := llmprovider.ResolveOptions(scope, opts)` |
-| C20 | then under the id | `llmprovider/providers/chatcompat/chatcompat.go:237` | `st, err := llmprovider.ResolveOptions(id, opts)` |
-| C21 | idOf refuses the built-in ids only | `llmprovider/providers/chatcompat/chatcompat.go:291` | `case slices.ContainsFunc(builtins,` |
+| C19 | New resolves under the scope first | `llmprovider/providers/chatcompat/chatcompat.go:235` | `first, err := llmprovider.ResolveOptions(scope, opts)` |
+| C20 | then under the id | `llmprovider/providers/chatcompat/chatcompat.go:246` | `st, err := llmprovider.ResolveOptions(id, opts)` |
+| C21 | idOf refuses the built-in ids only | `llmprovider/providers/chatcompat/chatcompat.go:315` | `case slices.ContainsFunc(builtins,` |
 | C22 | A scoped option is taken when its list holds the id | `llmprovider/settings.go:295` | `case opt.scoped && !slices.Contains(opt.providers, id):` |
 | C23 | An Option carries no error | `llmprovider/settings.go:24` | `type Option struct {` |
-| C24 | ResolveCredential skips discovery for a known id | `wizard/configure.go:558` | `if _, known := o.registry().Descriptor(id); o.LocalServers && (id == ""` |
+| C24 | ResolveCredential skips discovery for a known id | `wizard/configure.go:579` | `if _, known := o.registry().Descriptor(id); o.LocalServers && (id == ""` |
 | C25 | A second FromEnv precedent | `llmprovider/auth/oauth_loopback.go:299` | `func GrokFlowFromEnv() OAuthFlowOptions {` |
-| C26 | api-check compares with the latest v1 tag | `Makefile:81` | `against the latest v1 tag (R48)` |
+| C26 | api-check compares with the latest v1 tag | `Makefile:82` | `against the latest v1 tag (R48)` |
 | C27 | The live variables are read from llmprovider's live tests only | `scripts/check_tables.py:12` | `a live test (llmprovider/**/live_*_test.go) reads an LLMPROVIDER_LIVE_` |
 | C28 | A choice has a label and a detail | `wizard/prompter.go:62` | `type Choice struct {` |
 | C41 | Select returns an index | `wizard/prompter.go:87` | `Select(title string, choices []Choice, defaultIdx int) (int, error)` |
-| C42 | choose checks the range only | `wizard/configure.go:1348` | `func choose(p Prompter, title string, choices []Choice, defaultIdx int) (int, error) {` |
+| C42 | choose checks the range only | `wizard/configure.go:1369` | `func choose(p Prompter, title string, choices []Choice, defaultIdx int) (int, error) {` |
 | C29 | TextPrompter rebuilds a choice with keyed fields | `wizard/text_prompter.go:244` | `shown[i] = Choice{Label: redact.StripControl(c.Label), Detail: redact.StripControl(c.Detail)}` |
-| C30 | The Ollama endpoint check asks /api/version | `llmprovider/catalog/discovery.go:1294` | `baseURL+"/api/version"` |
-| C43 | and passes any 200 | `llmprovider/catalog/discovery.go:1307` | `if resp.StatusCode != http.StatusOK {` |
+| C30 | The Ollama endpoint check asks /api/version | `llmprovider/catalog/discovery.go:1301` | `baseURL+"/api/version"` |
+| C43 | and passes any 200 | `llmprovider/catalog/discovery.go:1314` | `if resp.StatusCode != http.StatusOK {` |
 | C31 | Ollama's dialect needs a tagged id | `llmprovider/internal/compatdialect/compatdialect.go:51` | `func(e Entry) bool { return strings.Contains(e.ID, ":") },` |
 | C32 | A bound a test lengthens | `wizard/text_prompter.go:98` | `var settleWait = 50 * time.Millisecond` |
 | C33 | The nested module's floor | `authcontract/go.mod:3` | `go 1.27.5` |
 | C34 | The nested module's open changelog section | `authcontract/CHANGELOG.md:10` | `## [Unreleased]` |
 | C35 | CI runs on the nested module's tag | `.github/workflows/ci.yml:7` | `tags: ['v*', 'authcontract/v*']` |
-| C36 | A descriptor's menu row | `wizard/configure.go:605` | `choices = append(choices, Choice{Label: d.Label, Detail: d.Notes})` |
-| C37 | A found server's id | `wizard/local_servers.go:48` | `llmprovider.ProviderID("local-"+u.Port())` |
-| C38 | The pre-fill is Existing's for the same id | `wizard/configure.go:819` | `if o.Existing.Provider == d.ID && o.Existing.BaseURL != "" {` |
+| C36 | A descriptor's menu row | `wizard/configure.go:626` | `choices = append(choices, Choice{Label: d.Label, Detail: d.Notes})` |
+| C37 | A found server's id | `wizard/local_servers.go:56` | `llmprovider.ProviderID("local-"+u.Port())` |
+| C38 | The pre-fill is Existing's for the same id | `wizard/configure.go:840` | `if o.Existing.Provider == d.ID && o.Existing.BaseURL != "" {` |
 | C39 | A saved id with no server found | `wizard/localservers_0066_test.go:202` | `func TestLocalServers_NotRunningIsInvalidProvider_0066(t *testing.T) {` |
 | C40 | magictools builds a choice with keyed fields | `mcp-server-magictools:cmd/mcp-server-magictools/config.go:52` | `wizard.Choice{Label: opt}` |
 | X1 | magictools' live family saves provider ollama | `mcp-server-magictools:docs/decisions/0045-MADR-automate-the-configure-smokes-and-scan-release-assets-in-ci.md:442` | `names provider` |
@@ -387,19 +387,19 @@ The PLAN's tests map one to one to the decided rows (DE1 to DE30, DE33 to DE53; 
 | X5 | magictools pins v1.35.0 | `mcp-server-magictools:go.mod:17` | `go-llmprovider-sdk v1.35.0` |
 | X6 | magictools' Phase 13 waits for this record's release, named v1.36.0 | `mcp-server-magictools:docs/decisions/0045-PLAN-automate-the-configure-smokes-and-scan-release-assets-in-ci.md:573` | `released as` |
 | X7 | magictools' L20a names the release v1.36.0 | `mcp-server-magictools:docs/decisions/0045-MADR-automate-the-configure-smokes-and-scan-release-assets-in-ci.md:439` | `(2) its release,` |
-| C50 | The latest tag's section | `CHANGELOG.md:22` | `## [v1.36.0] - 2026-12-23` |
+| C50 | The latest tag's section | `CHANGELOG.md:44` | `## [v1.36.0] - 2026-12-23` |
 | C51 | v1.36.0 carries no 0102 change | `docs/decisions/0103-PLAN-export-the-owner-permission-package.md:497` | `**no 0102 change**` |
 | C52 | v1.36.0's section date deviation | `docs/decisions/0103-PLAN-export-the-owner-permission-package.md:505` | `**Deviation, 2026-12-24: the section's date.**` |
 | C53 | 0101's PLAN is still open | `docs/decisions/0101-PLAN-go-1-27-5-for-the-december-2026-standard-library-advisories.md:2` | `status: in-progress` |
-| C54 | v1.36.0 carries 0101's floor | `CHANGELOG.md:83` | `The module requires Go 1.27.5` |
-| C55 | Discover checks the caller's context after the asks | `llmprovider/providers/chatcompat/discover.go:77` | `if err := ctx.Err(); err != nil {` |
-| C56 | The provider menu's default is Existing's provider | `wizard/configure.go:606` | `if d.ID == o.Existing.Provider {` |
+| C54 | v1.36.0 carries 0101's floor | `CHANGELOG.md:105` | `The module requires Go 1.27.5` |
+| C55 | Discover checks the caller's context after the asks | `llmprovider/providers/chatcompat/discover.go:96` | `if err := ctx.Err(); err != nil {` |
+| C56 | The provider menu's default is Existing's provider | `wizard/configure.go:627` | `if d.ID == o.Existing.Provider {` |
 | C57 | TextPrompter answers the default on an empty line | `wizard/text_prompter.go:282` | `if line == "" {` |
 | C58 | The default client sets no CheckRedirect, so it follows redirects (DE61) | `llmprovider/internal/transport/transport.go:56` | `return &http.Client{Transport: scoped{base: defaultManager.transport(defaultConfig)}}` |
 | C59 | nolintlint refuses a directive that is not used (DE63) | `.golangci.yml:57` | `allow-unused: false` |
-| R30 | The environment rule | `docs/guides/api-standards.md:296` | `R30. Library code reads no environment variable.` |
-| R48 | The compatibility rule | `docs/guides/api-standards.md:377` | `R48. From` |
-| R55 | The new-export rule | `docs/guides/api-standards.md:444` | `R55. A new export is justified.` |
+| R30 | The environment rule | `docs/guides/api-standards.md:298` | `R30. Library code reads no environment variable.` |
+| R48 | The compatibility rule | `docs/guides/api-standards.md:379` | `R48. From` |
+| R55 | The new-export rule | `docs/guides/api-standards.md:446` | `R55. A new export is justified.` |
 | S16 | 0101's release decision | `docs/decisions/0101-MADR-go-1-27-5-for-the-december-2026-standard-library-advisories.md:128` | `O2-A: no tag now; the floor rides the next release` |
 | P1 | The changelog's open section | `CHANGELOG.md:20` | `## [Unreleased]` |
 

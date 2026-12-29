@@ -1325,3 +1325,112 @@ ok. `GOMAXPROCS=2` and `GOMAXPROCS=1`, `go test -race -count=50 -run
 AllAtOnce_0102` on the Linux machine through `run-on-host`: ok, ok (the flake did not
 reproduce unplanted on this Mac at `GOMAXPROCS=1 -count=300`). `make
 pre-add-check` on the test file: clean. No product change, tag or push.
+
+### Phase 0 (resumed) and Phase 1b, pass 1 (2026-12-29)
+
+The owner's words: "approved the PLAN and 0102" and, on 2026-12-29, "llmprovider 0102 phases (Recommended)"; the re-approval of 2026-12-27 ("Approve both, build 0105 (Recommended)") stands. The build is in a scratch clone on branch `b0102` at `a7d6d25`, with the live tree's 0102 PLAN copied in (it carries 0107's cross-reference). Nothing is pushed, tagged or staged outside the clone.
+
+**Phase 0 at `a7d6d25` (read-only).**
+
+| Step | Command | Result |
+| :--- | :--- | :--- |
+| 1 | `git tag --list 'v1.3[6-9]*'`; `git ls-remote --tags origin 'v1.38*' 'authcontract/*'` | `v1.36.0` and `v1.37.0` (0105's) exist; no `v1.38.0`; `authcontract/v0.1.0` alone, no `authcontract/v0.1.1` |
+| 2 | `tools/claims.py` on the MADR, at its pins (`self=71d7dfd`) | exit 0, "60 of 60 pass" with `--repo mcp-server-magictools=<checkout>` |
+| 2 | the same with `--rev self=HEAD` | exit 1, "26 of 60 pass" with the 8 magictools rows unchecked: 26 rows moved or gone, since 0105 and Phase 1 landed (`discover.go` rewritten, `wizard/configure.go` and `local_servers.go` grew, 0103 and 0105 changed `CHANGELOG.md`, the guide's line numbers) |
+| 2 | `git diff --stat 7e60a67 HEAD -- wizard chatcompat ollama catalog compatdialect settings.go options.go internal` | only 0105's `catalog/` files and one line of Phase 1's `chatcompat` test (the barrier fix); no `wizard/` file changed after Phase 1 |
+| 2 | `grep` of every `.go` file for `Unavailable`, `LocalServerProviders`, `identifyBound`, `Family` | none of the three Phase 1b names exists; `probebound.Identify` exists, unread |
+| baseline | `tools/apidiff.py v1.37.0` (exit 0) | no output: `v1.37.0` carries Phase 1's three names (0105's LB-Q3), so the list this phase must add is exactly three |
+
+**Re-pin (a records fix, no decision changes).** The MADR's index marker moves from `self=71d7dfd` to `self=a7d6d25`; 22 rows follow their text to the line it now sits on (`tools/claims.py --fixes`, applied with `tools/edit.py`), C3 (the constant `discoverBound`, replaced by DE56's hook) is re-pointed to `internal/probebound/probebound.go:28`, C4 and C5 to the new `Discover` lines, C43 to line 1314. `tools/claims.py` then: exit 0, "60 of 60 pass" (checkout of the other repository at `94ec0e4`, unchanged). The MADR's evidence rows are the only text changed in it.
+
+**Phase 1b's input and state table.** Each MADR row (DE40 to DE53, DE57, DE59 to DE60, DE64) is `decided`; the table is the PLAN's test map for this pass, with the cases each row leaves to the build named, none contradicting a row. **Open: 0.** A case the table cannot decide from a row would be a stop; none was met.
+
+| # | Input or state | Outcome (row) | Test |
+| :--- | :--- | :--- | :--- |
+| 1 | `LocalServerProviders` nil or empty (DE41) | today's menu, request for request: no `/api/version`, every found server a `local-<port>` row, none `Unavailable` | `TestLocalServerProviders_NilIsToday_0102` (nil and empty; a transport answering an Ollama-shaped server) |
+| 2 | Declared `{ollama}`: identified Ollama; plain server (DE40, DE44) | the Ollama is the `ollama` row (selectable); the plain server is listed `Unavailable` ("this application cannot use a Chat Completions server") | `TestLocalServerProviders_Declared_0102`, `_Candidates_0102` |
+| 3 | Declared `{chatcompat.Family}` (DE40) | both are `local-<port>` rows, selectable | same |
+| 4 | Declared both (DE40, DE43) | the identified Ollama is the `ollama` row, not `local-<port>`; the plain server is `local-<port>` | same |
+| 5 | A blank entry (empty or only blanks) in the declaration, under `LocalServers` (DE40, DE15, DE35) | `ErrInvalidRequest` wrapped "wizard: look for the servers on this machine (Options.LocalServerProviders)", before any question and any request; checked before `Discover`, so a run with a bad field and a blank entry ends with this error (either would be `ErrInvalidRequest`); with `LocalServers` off, or `ResolveCredential` with an id the Registry holds, never read or checked; a repeated entry counts once; an id no server can be (`claude`) is harmless | `_Declared_0102`; extended `TestLocalServerEndpoints_OffReadsNothing_0102` and `_KnownIDReadsNothing_0102` (the blank entry added to their inputs) |
+| 6 | The caller's slice edited after the call (DE17) | copied; the caller's `Options` unchanged | `_Declared_0102` (the slice edited after the run starts; under `-race`) |
+| 7 | Probe identification, the shape (DE42) | 200 and a body of at most 4 KiB, a JSON object whose `version` is a string starting `digits.digits.digits` (`0.13.1`, `0.5.7-rc1`, `0.0.0`) is Ollama; `{"version":"x"}`, `{"version":1}`, `[]`, an HTML 200, a 404, a body over 4 KiB, a refused connection are not; the request has no `Authorization` and the identity's User-Agent | `_Identify_0102` |
+| 8 | A probe answered with a redirect (DE64) | a 3xx is the answer, not Ollama; the `Location` is never asked (a remote host, another loopback port, the same address); the caller's client unchanged | `_IdentifyRedirectNotFollowed_0102` |
+| 9 | A probe that ends on its bound, is refused or fails (DE48) | identifies nothing: the server is DE44's row for a plain server; the request carries a deadline no later than its start plus `probebound.Identify()`, read on arrival | `_ProbeTimeout_0102` (no wait: the transport reads the deadline on arrival and fails the ask) |
+| 10 | Look-alike: `/api/version` of Ollama's shape, `/api/tags` 404 (DE49) | an `ollama` row; choosing it warns as an unreachable listing does; `{"version":"ollama"}` is a plain server | `_LookAlike_0102` |
+| 11 | The `ollama` row (DE43) | label "Ollama (host:port)", the found server's notes, after the Registry's rows, list order; the endpoint question pre-fills `http://host:port`, `Existing.BaseURL` only when `Existing.Provider` is `ollama` and its host and port are the row's; Result `Provider: "ollama"`, that `BaseURL`; `[::1]` gives `http://[::1]:<port>`; the default row when `Existing` is `ollama` at that host and port, or `local-<port>` with that port; two Ollamas on two ports are two rows; no `ollama` in the Registry gives the next candidate | `_OllamaRow_0102` |
+| 12 | Which candidate and which reason (DE44) | `ollama`, then `chatcompat.Family`, else listed `Unavailable`: "this application cannot use Ollama" for an identified Ollama, else "this application cannot use a Chat Completions server"; `Detail` is today's notes, then "; unsupported: ", then the reason | `_Candidates_0102`, `_DetailCarriesReason_0102` (DE47) |
+| 13 | A Prompter that ignores `Choice.Unavailable` returns an unavailable index (DE45) | `LevelWarn` "<label> cannot be chosen: <reason>", asked again; the third unavailable answer of one menu is a plain error naming the menu; the default is never an unavailable choice (`Existing` naming one: the first available); set only on the provider menu | `_Enforced_0102` |
+| 14 | `Existing.Provider` names a found server now unavailable, the answer is the default (DE60) | before the menu, `LevelWarn` "<label> (saved) cannot be chosen: <reason>; the default is <first available label>", then the first available row; no new error | `_SavedUnavailableDefault_0102` (a `TextPrompter` on empty input; a fake returning the default) |
+| 15 | Every row unavailable (DE50) | the Registry's rows stay selectable; found servers listed after them; when `Providers` leaves none selectable, a plain error "wizard: no provider in the menu can be chosen" before any `Select`; an id of `Providers` that names an unavailable row is not "left out of the menu" | `_AllUnsupported_0102` |
+| 16 | `TextPrompter` (DE46) | an unavailable row keeps its number and ends " (unavailable)" after its detail, no escape sequence; an answer naming it is refused with "choice N is unavailable: <reason>" (control characters stripped) and asked again, on the input's last line a plain error; a default naming one moves to the first available, none available is a plain error before anything is printed; `MultiSelect` marks and refuses alike, a blank answer drops a preselected unavailable index, an unavailable row is never shown "(selected)" | `TestTextPrompter_Unavailable_0102` |
+| 17 | Address grammar (DE51, DE20, DE36, DE21) | the probe goes to the server's own canonical address through the found `BaseURL` (`[::1]` kept bracketed), at most 32 and only found servers; of two endpoints with one port the first is probed and offered, the second neither | `_Grammar_0102` |
+| 18 | The Registry's port under a declaration (DE57, restating DE22 and DE51) | probed; identified Ollama there: skipped; not Ollama: `local-11434` by DE44's candidates, and the Registry's Ollama row stays; undeclared: no probe, skipped (row 1) | `_RegistryPortNotOllama_0102` |
+| 19 | `ResolveCredential` with an id, declared (DE52, DE35) | `ollama` and any Registry id skip discovery; `local-<port>` with `chatcompat.Family` declared resolves to the server found on that port as a Chat Completions server, whatever the probe says (an identified Ollama included); without `Family` it is `ErrInvalidProvider` "wizard: provider local-N is unavailable: <reason>"; a port with no server found stays DE38's plain `ErrInvalidProvider` | `_ResolveByID_0102` |
+| 20 | Probes at once (DE53) | one goroutine each, after `Discover` and before the menu, no state between runs; the pass is the event "every probe arrived" (the last arrival closes the barrier; the test reads the barrier, never a `select` between it and the run's return); a broken run ends on a bounded wait with "barrier not met: k of N" | `_ProbesAtOnce_0102` (three servers; repeat-race) |
+| 21 | An ended run context during the probes (DE53, DE59) | the run's error wrapping the context's own, by `ctx.Err()`, never by a probe's: `context.Canceled` and `context.DeadlineExceeded` each keep their own, `errors.Is` of the other false; no menu, nothing asked | `_EndedContext_0102/cancel`, `/deadline_passed` (a context that a held `/api/version` request ends with the one error) |
+| 22 | The API names (DE1) | `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` are used by a test; `apidiff v1.37.0` prints those three "added" and no incompatible change | `_API_0102`; the `apidiff` comparison |
+| 23 | Menu layout, found rows (DE43, DE44) | Registry rows, then the registered `local-<port>` rows, then `ollama` rows, then unavailable rows, each group in list order; an identified Ollama offered as the `ollama` row has its `local-<port>` descriptor registered (so DE52 resolves it) and hidden from the menu | `_Candidates_0102`, `_ResolveByID_0102` |
+| 24 | Found rows against `Options.Providers` (as today, 0066-MADR V5) | found rows are offered whatever `Providers` holds, and their ids join it, as today | the existing 0066 tests, unchanged and green |
+| 25 | A found `local-<port>` the caller registered itself (as today) | the caller's own stays; the server is neither probed nor offered | the existing 0066 behaviour, covered by `_Grammar_0102`'s caller-registered case |
+
+Concurrency and environment cases: rows 6, 20, 21 (and `LLMPROVIDER_DISCOVERY_ENDPOINTS` through the caller's `LookupEnv`: rows 5 and 17 run with the endpoints from the variable as well as the field, `_Grammar_0102`). Timing: no wall-clock deadline decides a test (rows 9, 20, 21 read events and a request's deadline on arrival). Selects: every new `select` or barrier prefers the event when it and the run's return are both ready (the lesson of `cfd563c`): the barrier is read, not raced.
+
+**Deviation D4 (2026-12-29): `tables-check` needs `internal/probebound` in
+`wizard`'s rows.** The built `wizard` imports `internal/probebound` (row
+DE56), the two package tables did not allow it, and this phase's file list
+did not include them. The same class as D1. `make tables-check` at the built
+code, before the two lines: exit 2:
+
+```text
+check-tables: docs/architecture.md: wizard: imports internal/probebound, which its row does not name
+check-tables: docs/guides/api-standards.md: wizard: imports internal/probebound, which its row does not allow
+check-tables: 52 packages, 2 problem(s)
+```
+
+*Ruled 2026-12-29.* The owner's words, verbatim: "Add the 2 doc lines to 1b
+(Recommended)". Files added to Phase 1b's scope: `docs/architecture.md` (the
+`wizard` row of the package table) and `docs/guides/api-standards.md` (the
+`wizard` row of the import table), `internal/probebound` added to each. No
+MADR decision or fact changes. `make tables-check` then: exit 0, "52
+packages, 0 problem(s)".
+
+### Phase 1b, pass 2 (2026-12-29)
+
+In the same scratch clone on `b0102` at `a7d6d25`. Deviation D4's two lines
+(above); one test fix; four plants re-specified. No production Go file
+changed in this pass.
+
+**The barrier's ordering (`barrier0102.arrive`).** A held probe whose `all`
+was closed and whose context or timer was also ready could count `broken`,
+since `select` picks at random among ready cases. It now reads `all` again
+before counting (`letGo`). Shown on two scratch clones, a barrier already met
+and a context already ended, 1,000 arrivals: the old body counted `broken`
+494 times (test exit 1), the new body none (exit 0).
+
+**Plants.** Three were caught only by a build failure, and now fail their own
+assertions: DE42 "any 200" (`Identify_0102`: "identified as Ollama: true;
+want false"), DE43 "another port's `Existing.BaseURL`" (`OllamaRow_0102`,
+pre-fill), DE48 "bound removed" (`ProbeTimeout_0102`: "probes without a
+deadline 1"). DE45 "an unavailable index accepted" also ended in an index
+panic that stopped the test binary; it is now "an unavailable answer taken,
+not asked again" and fails `Enforced_0102`'s two subtests with no panic.
+`tools/plant.py`: exit 0, "all 33 plant(s) caught". One of the 33, DE1's
+renamed field, is caught by the package not building, which is how a removed
+exported name shows.
+
+**Red and green after the edits.** `tools/redgreen.py` against the stubs:
+"21 of 21 fail as expected"; on the built tree: "23 of 23 pass".
+
+| Host | Command | Result |
+| :--- | :--- | :--- |
+| this Mac | `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard ./llmprovider/providers/chatcompat` | exit 0 |
+| this Mac | `run-heavy -- python3 -B tools/gate.py` | exit 0, "gate: 30 of 30 passed" (`tables-check` among them) |
+| this Mac | `tools/apidiff.py v1.37.0` | exit 0: `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` added, nothing else |
+
+Pass 1's host runs, on the built tree before this pass's test edit: the Linux
+machine's repeat-race (`-count=50`, also over `internal/probebound`) exit 0;
+the Windows laptop's `go test` exit 0. They are not repeated on the edited
+test file: the host runs before the push cover it.
+
+**Follow-up (Phase 2's docs).** `docs/architecture.md`'s `internal/probebound`
+row says it is "read by `providers/chatcompat`"; `wizard` reads it too now.

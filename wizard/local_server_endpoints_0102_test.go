@@ -284,6 +284,23 @@ func TestLocalServerEndpoints_OffReadsNothing_0102(t *testing.T) {
 	if _, err := ConfigureLLM(context.Background(), newFake(t, fakePrompter{}), o); !errors.Is(err, llmprovider.ErrInvalidRequest) {
 		t.Errorf("on, with the bad field: %v; want ErrInvalidRequest", err)
 	}
+
+	// Phase 1b: a blank LocalServerProviders entry is neither read nor
+	// checked by a run that does not look (DE15, DE40), and is found by one
+	// that does.
+	h3 := &hosts0102{t: t}
+	o3 := endpointOptions0102(t, h3)
+	o3.LocalServers = false
+	o3.LocalServerProviders = []llmprovider.ProviderID{" "}
+	f = newFake(t, fakePrompter{})
+	_, err = ConfigureLLM(context.Background(), f, o3)
+	if got := outcome0102(err, f, h3); got != want {
+		t.Errorf("off, with a blank declaration entry:\n got %s\nwant %s", got, want)
+	}
+	o3.LocalServers = true
+	if _, err := ConfigureLLM(context.Background(), newFake(t, fakePrompter{}), o3); !errors.Is(err, llmprovider.ErrInvalidRequest) {
+		t.Errorf("on, with a blank declaration entry: %v; want ErrInvalidRequest", err)
+	}
 }
 
 // TestLocalServerEndpoints_BadValueEndsRun_0102 (DE16): a bad field or
@@ -499,6 +516,23 @@ func TestLocalServerEndpoints_KnownIDReadsNothing_0102(t *testing.T) {
 	_, _, err = ResolveCredential(context.Background(), newFake(t, fakePrompter{}), o, "local-1234")
 	if !errors.Is(err, llmprovider.ErrInvalidRequest) || len(h2.requests()) != 0 {
 		t.Errorf("local-1234, with the bad field: %v, requests %q; want ErrInvalidRequest and none", err, h2.requests())
+	}
+
+	// Phase 1b: a blank LocalServerProviders entry, likewise (DE35, DE40).
+	h3 := &hosts0102{t: t}
+	o3 := endpointOptions0102(t, h3)
+	o3.LocalServerProviders = []llmprovider.ProviderID{""}
+	f = newFake(t, fakePrompter{})
+	_, _, err = ResolveCredential(context.Background(), f, o3, llmprovider.ProviderOllama)
+	if got := outcome0102(err, f, h3); got != want {
+		t.Errorf("ollama, with a blank declaration entry:\n got %s\nwant %s", got, want)
+	}
+	h4 := strictHosts(t, nil)
+	o4 := endpointOptions0102(t, h4)
+	o4.LocalServerProviders = []llmprovider.ProviderID{""}
+	_, _, err = ResolveCredential(context.Background(), newFake(t, fakePrompter{}), o4, "local-1234")
+	if !errors.Is(err, llmprovider.ErrInvalidRequest) || len(h4.requests()) != 0 {
+		t.Errorf("local-1234, with a blank declaration entry: %v, requests %q; want ErrInvalidRequest and none", err, h4.requests())
 	}
 }
 

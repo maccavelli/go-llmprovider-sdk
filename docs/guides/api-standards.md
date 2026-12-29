@@ -71,7 +71,7 @@ tool that holds a rule, where one does. For how the code is laid out, read
   | `llmprovider/internal/transport` | the default client, identity headers, `Retry-After`, the listing probe | the standard library |
   | `llmprovider/x/signin` | experimental: one sign-in handle (`Start`), a descriptor's methods in the contract's words (`Methods`), `Credential`, `ErrorKindOf` (0074 D2, D3, D8) and `VerifyKilo`, a Kilo key's check against Kilo's profile (0080 D10) | `llmprovider`, `auth`, `authcontract`, `internal/signinflow`, `internal/redact` |
   | `internal/signinflow` | the step engine under `llmprovider/x/signin` and `wizard` (0074 D3, D4, D6), and Kilo's profile check they share (0080 D10) | `llmprovider`, `auth`, `authcontract`, `internal/redact`, `internal/recorderr`, `internal/kiloendpoint` |
-  | `wizard` | the configuration flow, over a `Registry` | the above, `authcontract`, `internal/redact`, `golang.org/x/term`, `golang.org/x/sys/unix`, `golang.org/x/sys/windows` |
+  | `wizard` | the configuration flow, over a `Registry` | the above, `authcontract`, `internal/redact`, `internal/probebound`, `golang.org/x/term`, `golang.org/x/sys/unix`, `golang.org/x/sys/windows` |
   | `internal/redact` | redaction | the standard library |
   | `internal/recorderr` | the marker of a client record file over its size bound, shared by `auth` and `internal/signinflow`, in an internal package so that no store of another module can return it (0082 sixth amendment) | the standard library |
   | `llmprovider/internal/wirecase` | G-wire's scenarios, for the provider packages' tests only | `llmprovider`, `internal/wiretest` |

@@ -59,9 +59,23 @@ func (l Level) String() string {
 // Choice is one selectable option. Detail is an optional qualifier shown
 // alongside the label, e.g. a provider's pricing model. It is safe for
 // concurrent use only while no goroutine changes it.
+//
+// Unavailable is a reason the choice cannot be chosen, such as "this
+// application cannot use a Chat Completions server": empty, the zero value,
+// is a choice that can be chosen, as before; not empty is one the person
+// cannot choose. The wizard sets it only on the provider menu, on a found
+// server the run's Options.LocalServerProviders does not say the consumer can
+// run, and puts the same reason in Detail, after "; unsupported: ", so a
+// Prompter that knows nothing of the field still shows it. A Prompter shows
+// such a choice as one that cannot be chosen, greyed out or marked, and does
+// not return its index; TextPrompter marks it "(unavailable)" and refuses
+// its number. The wizard does not rely on that: it refuses an unavailable
+// index a Prompter returns, notifies at LevelWarn, asks again, and ends the
+// menu with an error at the third (0102-MADR DE39, DE45 to DE47).
 type Choice struct {
-	Label  string
-	Detail string
+	Label       string
+	Detail      string
+	Unavailable string
 }
 
 // Prompter is the rendering seam. A consumer implements it over its own UI

@@ -241,14 +241,20 @@ func (p *TextPrompter) renderChoices(title string, choices []Choice, selected []
 	shown := make([]Choice, len(choices))
 	pad := 0
 	for i, c := range choices {
-		shown[i] = Choice{Label: redact.StripControl(c.Label), Detail: redact.StripControl(c.Detail)}
+		shown[i] = Choice{Label: redact.StripControl(c.Label), Detail: redact.StripControl(c.Detail), Unavailable: c.Unavailable}
 		if n := utf8.RuneCountInString(shown[i].Label); shown[i].Detail != "" && n <= maxLabelPad {
 			pad = max(pad, n)
 		}
 	}
 	for i, c := range shown {
 		mark := ""
-		if slices.Contains(selected, i) {
+		switch {
+		case c.Unavailable != "":
+			// No colour and no escape sequence: the marker is "greyed out"
+			// here, and an unavailable row is never shown selected
+			// (0102-MADR DE46).
+			mark = unavailableMark
+		case slices.Contains(selected, i):
 			mark = " (selected)"
 		}
 		if c.Detail != "" {
@@ -260,7 +266,20 @@ func (p *TextPrompter) renderChoices(title string, choices []Choice, selected []
 	}
 }
 
-// Select implements Prompter. No choices is a plain error. A failed read of
+// unavailableMark ends the row of a choice that cannot be chosen.
+const unavailableMark = " (unavailable)"
+
+// firstAvailable is the index of the first choice that can be chosen, or -1.
+func firstAvailable(choices []Choice) int {
+	return slices.IndexFunc(choices, func(c Choice) bool { return c.Unavailable == "" })
+}
+
+// Select implements Prompter. No choices is a plain error. A choice with a
+// Choice.Unavailable reason keeps its number and is marked "(unavailable)";
+// an answer naming it is refused with a notice and asked again, or, on the
+// input's last line, is a plain error; a default that names one is moved to
+// the first choice that can be chosen, and none that can is a plain error
+// before anything is printed (0102-MADR DE46). A failed read of
 // In or write to Out is returned, matching the reader's or writer's error; a
 // read after the input has ended matches io.EOF; an answer that names no
 // choice on the input's last line is a plain error.
@@ -268,8 +287,14 @@ func (p *TextPrompter) Select(title string, choices []Choice, defaultIdx int) (i
 	if len(choices) == 0 {
 		return 0, fmt.Errorf("wizard: Select called with no choices")
 	}
-	if defaultIdx < 0 || defaultIdx >= len(choices) {
-		defaultIdx = 0
+	first := firstAvailable(choices)
+	if first < 0 {
+		return 0, fmt.Errorf("wizard: Select called with no choice that can be chosen")
+	}
+	// An out-of-range default is the first choice, and one that cannot be
+	// chosen is moved to the first that can: first is 0 when choice 0 can be.
+	if defaultIdx < 0 || defaultIdx >= len(choices) || choices[defaultIdx].Unavailable != "" {
+		defaultIdx = first
 	}
 	for {
 		p.renderChoices(title, choices, nil)
@@ -284,6 +309,13 @@ func (p *TextPrompter) Select(title string, choices []Choice, defaultIdx int) (i
 		}
 		n, convErr := strconv.Atoi(line)
 		if convErr == nil && n >= 1 && n <= len(choices) {
+			if why := choices[n-1].Unavailable; why != "" {
+				if exhausted {
+					return 0, fmt.Errorf("wizard: choice %d is unavailable: %s", n, redact.StripControl(why))
+				}
+				p.Notify(LevelWarn, "choice %d is unavailable: %s", n, why)
+				continue
+			}
 			return n - 1, p.flushErr()
 		}
 		if exhausted {
@@ -299,10 +331,20 @@ func (p *TextPrompter) Select(title string, choices []Choice, defaultIdx int) (i
 // choices returns nil and no error. A failed read of In or write to Out is
 // returned, matching the reader's or writer's error; a read after the input
 // has ended matches io.EOF; an answer that names no choice on the input's
-// last line is a plain error.
+// last line is a plain error. A choice with a Choice.Unavailable reason is
+// marked "(unavailable)", never shown selected and never kept from the
+// preselection, and an answer naming it is refused as Select's is
+// (0102-MADR DE46).
 func (p *TextPrompter) MultiSelect(title string, choices []Choice, preselected []int) ([]int, error) {
 	if len(choices) == 0 {
 		return nil, nil
+	}
+	// A preselected choice that cannot be chosen is not preselected, and an
+	// answer naming one is refused, as Select's is (0102-MADR DE46).
+	if slices.ContainsFunc(preselected, func(i int) bool { return i >= 0 && i < len(choices) && choices[i].Unavailable != "" }) {
+		preselected = slices.DeleteFunc(slices.Clone(preselected), func(i int) bool {
+			return i >= 0 && i < len(choices) && choices[i].Unavailable != ""
+		})
 	}
 	hint := "blank for none"
 	if len(preselected) > 0 {
@@ -327,11 +369,15 @@ func (p *TextPrompter) MultiSelect(title string, choices []Choice, preselected [
 			return []int{}, p.flushErr()
 		}
 		var out []int
-		ok := true
+		ok, refused := true, 0
 		for part := range strings.SplitSeq(line, ",") {
 			n, convErr := strconv.Atoi(strings.TrimSpace(part))
 			if convErr != nil || n < 1 || n > len(choices) {
 				ok = false
+				break
+			}
+			if choices[n-1].Unavailable != "" {
+				ok, refused = false, n
 				break
 			}
 			if !slices.Contains(out, n-1) {
@@ -340,6 +386,13 @@ func (p *TextPrompter) MultiSelect(title string, choices []Choice, preselected [
 		}
 		if ok {
 			return out, p.flushErr()
+		}
+		if refused > 0 {
+			if exhausted {
+				return nil, fmt.Errorf("wizard: choice %d is unavailable: %s", refused, redact.StripControl(choices[refused-1].Unavailable))
+			}
+			p.Notify(LevelWarn, "choice %d is unavailable: %s", refused, choices[refused-1].Unavailable)
+			continue
 		}
 		if exhausted {
 			return nil, fmt.Errorf("wizard: input exhausted while selecting")
