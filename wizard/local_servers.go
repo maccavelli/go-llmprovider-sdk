@@ -19,10 +19,13 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/providers/chatcompat"
 )
 
-// The reasons a found server is listed unavailable (0102-MADR DE44).
+// The reasons a found server is listed unavailable (0102-MADR DE44, DE67).
 const (
 	reasonOllama = "this application cannot use Ollama"
 	reasonChat   = "this application cannot use a Chat Completions server"
+	// reasonOllamaOff is an identified Ollama's when Options.Providers
+	// leaves ollama out (DE67).
+	reasonOllamaOff = "Ollama is not enabled in this application"
 )
 
 // versionShape is the start of a version Ollama's GET /api/version gives:
@@ -141,7 +144,8 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 	ollamaBase, haveOllama := callers.Descriptor(llmprovider.ProviderOllama)
 	// A found server is offered as provider ollama only when the run's
 	// Providers allow it (DE67).
-	haveOllama = haveOllama && (len(o.Providers) == 0 || slices.Contains(o.Providers, llmprovider.ProviderOllama))
+	enabled := len(o.Providers) == 0 || slices.Contains(o.Providers, llmprovider.ProviderOllama)
+	haveOllama = haveOllama && enabled
 	for _, c := range found {
 		d := chatcompat.Descriptor(c.id, serverLabel(c.server, c.u.Host))
 		d.DefaultBaseURL, d.Notes = c.server.BaseURL, serverNotes(c.server)
@@ -172,6 +176,9 @@ func withLocalServers(ctx context.Context, o Options) (Options, error) {
 			row := foundRow{id: c.id, label: d.Label, reason: reasonChat}
 			if c.ollama {
 				row.label, row.reason = "Ollama ("+c.u.Host+")", reasonOllama
+				if !enabled {
+					row.reason = reasonOllamaOff
+				}
 			}
 			row.detail = d.Notes + "; unsupported: " + row.reason
 			run.unavailable = append(run.unavailable, row)

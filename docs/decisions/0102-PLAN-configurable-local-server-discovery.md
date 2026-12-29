@@ -1376,7 +1376,7 @@ The owner's words: "approved the PLAN and 0102" and, on 2026-12-29, "llmprovider
 | 24 | Found rows against `Options.Providers` (as today, 0066-MADR V5) | found rows are offered whatever `Providers` holds, and their ids join it, as today; since 2026-12-29 an `ollama` row needs `Providers` to allow `ollama` (row 27) | the existing 0066 tests, unchanged and green |
 | 25 | A found `local-<port>` the caller registered itself (as today) | the caller's own stays; the server is neither probed nor offered | the existing 0066 behaviour, covered by `_Grammar_0102`'s caller-registered case |
 | 26 | A server on the port of a local descriptor of the caller's Registry, under a declaration (DE66) | not the `ollama` descriptor's: neither probed nor listed, whatever it would answer, whether `Providers` keeps that descriptor or not, and also when `ollama` shares the port; `ollama`'s alone: row 18; not `IsLocal` or not loopback: holds no port; `ResolveCredential` of it: `ErrInvalidProvider` | `_KnownPort_0102` |
-| 27 | `Options.Providers` set without `ollama`, an identified Ollama on another port (DE67) | no `ollama` row: with `chatcompat.Family` declared a listed `local-<port>` row, else unavailable, "this application cannot use Ollama"; `Providers` empty or holding `ollama`: the `ollama` row (row 11); on the Registry's own port: skipped (row 18) | `_ProvidersWithoutOllama_0102` |
+| 27 | `Options.Providers` set without `ollama`, an identified Ollama on another port (DE67) | no `ollama` row: with `chatcompat.Family` declared a listed `local-<port>` row, else unavailable, ~~"this application cannot use Ollama"~~ "Ollama is not enabled in this application" (2026-12-29, pass 4); `Providers` empty or holding `ollama`: the `ollama` row (row 11); on the Registry's own port: skipped (row 18) | `_ProvidersWithoutOllama_0102` |
 
 Concurrency and environment cases: rows 6, 20, 21 (and `LLMPROVIDER_DISCOVERY_ENDPOINTS` through the caller's `LookupEnv`: rows 5 and 17 run with the endpoints from the variable as well as the field, `_Grammar_0102`). Timing: no wall-clock deadline decides a test (rows 9, 20, 21 read events and a request's deadline on arrival). Selects: every new `select` or barrier prefers the event when it and the run's return are both ready (the lesson of `cfd563c`): the barrier is read, not raced.
 
@@ -1480,3 +1480,34 @@ re-specified, renames `Unavailable` to `Disabled` in `configure.go`,
 | this Mac | `tools/apidiff.py v1.37.0` | exit 0: the same three additions, `chatcompat.Family`, `wizard.Choice.Unavailable`, `wizard.Options.LocalServerProviders` |
 | the Linux machine | `env GOMAXPROCS=2 go test -race -count=50 -run '_0102$' ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | exit 0 |
 | the Windows laptop | `go test -count=1 ./wizard ./llmprovider/providers/chatcompat ./internal/probebound` | exit 0 |
+
+### Phase 1b, pass 4 (2026-12-29)
+
+In the same scratch clone on `b0102` at `ed3abd2`. The owner's words,
+verbatim: "Greyed, clearer reason text" (DE67) and "Keep DE57's exception
+(Recommended)" (DE66).
+
+**Changes.** An identified Ollama that `Options.Providers` leaves out, with no
+`chatcompat.Family`, stays a greyed row; its reason is now "Ollama is not
+enabled in this application" (the owner chose greyed with a reason over
+hidden). DE44's "this application cannot use Ollama" stands when `Providers`
+keeps `ollama`. DE66 is confirmed with no code change. The MADR's rows DE66
+and DE67 and the table's row 27 carry the amendments.
+
+**Red and green.** With the test's new expectation and the old code,
+`_ProvidersWithoutOllama_0102/ollama_alone_declared` failed: `Unavailable
+"this application cannot use Ollama"; want "Ollama is not enabled in this
+application"`. `go test -count=1 ./wizard` then passed.
+
+**Plants.** `tools/plant.py`: exit 0, "all 36 plant(s) caught", pass 3's (DE67's
+re-anchored on the new line) and one that restores the old reason, each DE67
+plant on the test's assertion.
+
+| Host | Command | Result |
+| :--- | :--- | :--- |
+| this Mac | `go test -count=1 ./wizard` | exit 0 |
+| this Mac | `make pre-add-check` | exit 0 |
+| this Mac | `python3 -B tools/gate.py` | exit 0, "gate: 30 of 30 passed" |
+| this Mac | `tools/apidiff.py v1.37.0` | exit 0: the same three additions |
+
+The Linux race and Windows runs were not made: the change is a reason text.

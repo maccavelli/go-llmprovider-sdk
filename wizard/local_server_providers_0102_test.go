@@ -28,6 +28,7 @@ import (
 const (
 	reasonChat0102   = "this application cannot use a Chat Completions server"
 	reasonOllama0102 = "this application cannot use Ollama"
+	reasonOff0102    = "Ollama is not enabled in this application"
 )
 
 // version0102 answers GET /api/version with the version string v.
@@ -1195,8 +1196,8 @@ func TestLocalServerProviders_ProvidersWithoutOllama_0102(t *testing.T) {
 	without := []llmprovider.ProviderID{llmprovider.ProviderOpenAI}
 	t.Run("ollama alone declared", func(t *testing.T) {
 		menu := run(t, without, llmprovider.ProviderOllama)
-		if c, _ := row0102(t, menu, olla); c.Unavailable != reasonOllama0102 {
-			t.Errorf("Unavailable %q; want %q, not an ollama row", c.Unavailable, reasonOllama0102)
+		if c, _ := row0102(t, menu, olla); c.Unavailable != reasonOff0102 {
+			t.Errorf("Unavailable %q; want %q, not an ollama row", c.Unavailable, reasonOff0102)
 		}
 	})
 	t.Run("family too", func(t *testing.T) {
