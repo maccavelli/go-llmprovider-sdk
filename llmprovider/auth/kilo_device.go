@@ -189,7 +189,9 @@ type KiloAccount struct {
 // a token embeds, from which no profile URL can be built is an error matching
 // llmprovider.ErrInvalidRequest, before any request. So is a token that begins
 // as a URL, "{scheme}://", unless it is "{http or https URL}:{secret}" and that
-// URL can be read: such a token is sent nowhere.
+// URL can be read: such a token is sent nowhere. A URL that names a user, or a
+// token holding "@" after the first ":" past "://", is refused the same way
+// (0107-MADR VB48).
 func KiloProfile(ctx context.Context, token string, opts ...llmprovider.Option) (KiloAccount, error) {
 	st, err := llmprovider.ResolveOptions(llmprovider.ProviderKilo, opts)
 	if err != nil {

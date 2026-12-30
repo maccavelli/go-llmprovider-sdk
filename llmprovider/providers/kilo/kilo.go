@@ -11,7 +11,8 @@
 // and may name the organization (MADR 0012 §3.3). A token that begins as a
 // URL, "{scheme}://", and is not that form with a URL that can be read is sent
 // nowhere: the request fails with llmprovider.ErrInvalidRequest (0107-MADR
-// VB47).
+// VB47). So is one whose URL names a user, or that holds "@" after the first
+// ":" past "://" (0107-MADR VB48).
 //
 // Only POST {base}/chat/completions is used. Kilo also answers /responses and
 // /messages with the same model — it translates formats, unlike OpenCode —
