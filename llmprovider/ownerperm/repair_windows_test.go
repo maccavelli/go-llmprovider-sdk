@@ -423,7 +423,7 @@ func posixRename(from, to string) error {
 		*(*uint16)(unsafe.Pointer(&buf[20+2*i])) = c
 	}
 	const fileRenameInfoEx = 22
-	return call(tpSetFileInformationByHandle, uintptr(h), fileRenameInfoEx, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return callErr(tpSetFileInformationByHandle.Call(uintptr(h), fileRenameInfoEx, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))))
 }
 
 // replaceFile replaces target with replacement (ReplaceFileW, no backup).
@@ -436,7 +436,7 @@ func replaceFile(target, replacement string) error {
 	if err != nil {
 		return err
 	}
-	return call(tpReplaceFileW, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), 0, 0, 0, 0)
+	return callErr(tpReplaceFileW.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), 0, 0, 0, 0))
 }
 
 // renameRetry is the package doc's bounded retry for os.Rename (W7e).

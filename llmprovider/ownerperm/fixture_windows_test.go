@@ -64,16 +64,22 @@ var (
 	tpGetSDOwner            = modadvapi32.NewProc("GetSecurityDescriptorOwner")
 )
 
-// call runs a BOOL-returning advapi32 procedure; a zero return is its error.
-func call(p *syscall.LazyProc, args ...uintptr) error {
-	r1, _, e1 := syscall.SyscallN(p.Addr(), args...)
-	if r1 == 0 {
-		if e1 == 0 {
-			return syscall.EINVAL
-		}
-		return e1
+// callErr is a BOOL-returning advapi32 procedure's result as an error; a
+// zero return is its error. Each caller writes the procedure's Call in its
+// own expression, callErr(p.Call(uintptr(unsafe.Pointer(&x)), ...)), so every
+// pointer is converted in the call itself: Call is marked uintptrescapes,
+// which moves x to the heap for the call. A wrapper taking ...uintptr would
+// receive addresses made before its own prologue, which may grow or shrink
+// the stack and leave them pointing at the old one (0103-PLAN, the deviation
+// of 2026-12-30; auth's TestSyscallPointerArgs_0103).
+func callErr(r1, _ uintptr, err error) error {
+	if r1 != 0 {
+		return nil
 	}
-	return nil
+	if errno, ok := errors.AsType[syscall.Errno](err); ok && errno == 0 {
+		return syscall.EINVAL
+	}
+	return err
 }
 
 // mustSID is a SID from its string form or an SDDL alias.
@@ -152,8 +158,8 @@ func enabledPrivileges(tok syscall.Token) ([]string, error) {
 		}
 		var name [256]uint16
 		size := uint32(len(name))
-		if err := call(tpLookupPrivilegeNameW, 0, uintptr(unsafe.Pointer(&b[off])), uintptr(unsafe.Pointer(&name[0])),
-			uintptr(unsafe.Pointer(&size))); err != nil {
+		if err := callErr(tpLookupPrivilegeNameW.Call(0, uintptr(unsafe.Pointer(&b[off])), uintptr(unsafe.Pointer(&name[0])),
+			uintptr(unsafe.Pointer(&size)))); err != nil {
 			on = append(on, fmt.Sprintf("<luid at %d: %v>", off, err))
 			continue
 		}
@@ -166,21 +172,21 @@ func enabledPrivileges(tok syscall.Token) ([]string, error) {
 // token.
 func isMember(sid *syscall.SID) (bool, error) {
 	var m int32
-	err := call(tpCheckTokenMembership, 0, uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&m)))
+	err := callErr(tpCheckTokenMembership.Call(0, uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&m))))
 	return m != 0, err
 }
 
 // threadToken opens the calling thread's impersonation token.
 func threadToken(access uint32) (syscall.Token, error) {
 	var th syscall.Token
-	err := call(tpOpenThreadToken, currentThreadPseudo, uintptr(access), 0, uintptr(unsafe.Pointer(&th)))
+	err := callErr(tpOpenThreadToken.Call(currentThreadPseudo, uintptr(access), 0, uintptr(unsafe.Pointer(&th))))
 	return th, err
 }
 
 // setTokenOwner sets tok's default owner.
 func setTokenOwner(tok syscall.Token, owner *syscall.SID) error {
 	own := struct{ Owner *syscall.SID }{owner}
-	return call(tpSetTokenInformation, uintptr(tok), tokenClassOwner, uintptr(unsafe.Pointer(&own)), unsafe.Sizeof(own))
+	return callErr(tpSetTokenInformation.Call(uintptr(tok), tokenClassOwner, uintptr(unsafe.Pointer(&own)), unsafe.Sizeof(own)))
 }
 
 // restrictedToken is the harness token as a token of tokenType: the
@@ -200,23 +206,23 @@ func restrictedToken(t testing.TB, tokenType uint32) syscall.Token {
 	defer full.Close()
 	disable := syscall.SIDAndAttributes{Sid: mustSID(t, sidAdministrators)}
 	var restricted syscall.Token
-	if err := call(tpCreateRestrictedToken, uintptr(full), disableMaxPrivilege, 1, uintptr(unsafe.Pointer(&disable)),
-		0, 0, 0, 0, uintptr(unsafe.Pointer(&restricted))); err != nil {
+	if err := callErr(tpCreateRestrictedToken.Call(uintptr(full), disableMaxPrivilege, 1, uintptr(unsafe.Pointer(&disable)),
+		0, 0, 0, 0, uintptr(unsafe.Pointer(&restricted)))); err != nil {
 		t.Fatalf("harness: CreateRestrictedToken: %v", err)
 	}
 	defer restricted.Close()
 	medium := mustSID(t, sidMediumLabel)
 	label := struct{ Label syscall.SIDAndAttributes }{syscall.SIDAndAttributes{Sid: medium, Attributes: seGroupIntegrity}}
-	if err := call(tpSetTokenInformation, uintptr(restricted), tokenClassIntegrityLevel, uintptr(unsafe.Pointer(&label)),
-		unsafe.Sizeof(label)+uintptr(medium.Len())); err != nil {
+	if err := callErr(tpSetTokenInformation.Call(uintptr(restricted), tokenClassIntegrityLevel, uintptr(unsafe.Pointer(&label)),
+		unsafe.Sizeof(label)+uintptr(medium.Len()))); err != nil {
 		t.Fatalf("harness: medium integrity: %v", err)
 	}
 	if err := setTokenOwner(restricted, mustSID(t, processUser(t))); err != nil {
 		t.Fatalf("harness: default owner the user: %v", err)
 	}
 	var dup syscall.Token
-	if err := call(tpDuplicateTokenEx, uintptr(restricted), syscall.TOKEN_ALL_ACCESS, 0, securityImpersonation,
-		uintptr(tokenType), uintptr(unsafe.Pointer(&dup))); err != nil {
+	if err := callErr(tpDuplicateTokenEx.Call(uintptr(restricted), syscall.TOKEN_ALL_ACCESS, 0, securityImpersonation,
+		uintptr(tokenType), uintptr(unsafe.Pointer(&dup)))); err != nil {
 		t.Fatalf("harness: DuplicateTokenEx: %v", err)
 	}
 	t.Cleanup(func() { _ = dup.Close() })
@@ -229,7 +235,7 @@ func asHarness(t testing.TB, fn func()) {
 	t.Helper()
 	h := restrictedToken(t, tokenTypeImpersonation)
 	runtime.LockOSThread()
-	if err := call(tpSetThreadToken, 0, uintptr(h)); err != nil {
+	if err := callErr(tpSetThreadToken.Call(0, uintptr(h))); err != nil {
 		runtime.UnlockOSThread()
 		t.Fatalf("harness: SetThreadToken: %v", err)
 	}
@@ -243,7 +249,7 @@ func asHarness(t testing.TB, fn func()) {
 // revert ends the thread's impersonation; a thread that cannot revert stays
 // locked, so no other goroutine runs on it.
 func revert(t testing.TB) {
-	if err := call(tpRevertToSelf); err != nil {
+	if err := callErr(tpRevertToSelf.Call()); err != nil {
 		t.Errorf("RevertToSelf: %v (thread left locked)", err)
 		return
 	}
@@ -275,7 +281,7 @@ func requireNoPrivilege(t testing.TB, when string) {
 func elevated(t testing.TB, adminsOwner bool, fn func()) {
 	t.Helper()
 	runtime.LockOSThread()
-	if err := call(tpImpersonateSelf, securityImpersonation); err != nil {
+	if err := callErr(tpImpersonateSelf.Call(securityImpersonation)); err != nil {
 		runtime.UnlockOSThread()
 		t.Fatalf("elevated: ImpersonateSelf: %v", err)
 	}
@@ -285,7 +291,7 @@ func elevated(t testing.TB, adminsOwner bool, fn func()) {
 		t.Fatalf("elevated: OpenThreadToken: %v", err)
 	}
 	defer th.Close()
-	if err := call(tpAdjustTokenPrivileges, uintptr(th), 1, 0, 0, 0, 0); err != nil {
+	if err := callErr(tpAdjustTokenPrivileges.Call(uintptr(th), 1, 0, 0, 0, 0)); err != nil {
 		t.Fatalf("elevated: disable every privilege: %v", err)
 	}
 	// The default owner is set explicitly either way, so no step takes the
@@ -317,6 +323,16 @@ func asAdmins(t testing.TB, fn func()) { t.Helper(); elevated(t, true, fn) }
 // localFree releases memory the security functions allocate.
 func localFree(p uintptr) { _, _ = syscall.LocalFree(syscall.Handle(p)) }
 
+// localFreeUTF16 releases a string the security functions allocate; the
+// pointer is system memory, converted in the LocalFree call.
+func localFreeUTF16(s *uint16) { _, _ = syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(s)))) }
+
+// localFreeSD releases a descriptor the security functions allocate; the
+// pointer is system memory, converted in the LocalFree call.
+func localFreeSD(sd *securityDescriptor) {
+	_, _ = syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(sd))))
+}
+
 // sddlOfPath is path's owner and DACL as SDDL, read by name.
 func sddlOfPath(path string) (string, error) {
 	p, err := syscall.UTF16PtrFromString(path)
@@ -332,10 +348,10 @@ func sddlOfPath(path string) (string, error) {
 	}
 	defer localFree(sd)
 	var s *uint16
-	if err := call(tpSDToString, sd, sddlRevision1, info, uintptr(unsafe.Pointer(&s)), 0); err != nil {
+	if err := callErr(tpSDToString.Call(sd, sddlRevision1, info, uintptr(unsafe.Pointer(&s)), 0)); err != nil {
 		return "", err
 	}
-	defer localFree(uintptr(unsafe.Pointer(s)))
+	defer localFreeUTF16(s)
 	n := 0
 	for *(*uint16)(unsafe.Add(unsafe.Pointer(s), 2*n)) != 0 {
 		n++
@@ -376,13 +392,13 @@ func applySDDL(path, sddl string, info uint32) error {
 	if err := convertStringSecurityDescriptorToSecurityDescriptor(sddl, sddlRevision1, &sd, nil); err != nil {
 		return fmt.Errorf("parse %q: %w", sddl, err)
 	}
-	defer localFree(uintptr(unsafe.Pointer(sd)))
+	defer localFreeSD(sd)
 	var owner uintptr
 	var dacl *acl
 	var present, defaulted int32
 	if info&ownerSecurityInformation != 0 {
-		if err := call(tpGetSDOwner, uintptr(unsafe.Pointer(sd)), uintptr(unsafe.Pointer(&owner)),
-			uintptr(unsafe.Pointer(&defaulted))); err != nil {
+		if err := callErr(tpGetSDOwner.Call(uintptr(unsafe.Pointer(sd)), uintptr(unsafe.Pointer(&owner)),
+			uintptr(unsafe.Pointer(&defaulted)))); err != nil {
 			return err
 		}
 	}
@@ -550,7 +566,7 @@ func enableProcessPrivilege(name string) error {
 		LUID       [8]byte
 		Attributes uint32
 	}
-	if err := call(tpLookupPrivilegeValueW, 0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&tp.LUID[0]))); err != nil {
+	if err := callErr(tpLookupPrivilegeValueW.Call(0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&tp.LUID[0])))); err != nil {
 		return fmt.Errorf("LookupPrivilegeValue %s: %w", name, err)
 	}
 	tp.Count, tp.Attributes = 1, sePrivilegeEnabled
@@ -602,13 +618,13 @@ func disableProcessPrivileges(t testing.TB) (restore func()) {
 	}
 	prev := make([]byte, 4096)
 	var n uint32
-	if err := call(tpAdjustTokenPrivileges, uintptr(tok), 1, 0, uintptr(len(prev)), uintptr(unsafe.Pointer(&prev[0])),
-		uintptr(unsafe.Pointer(&n))); err != nil {
+	if err := callErr(tpAdjustTokenPrivileges.Call(uintptr(tok), 1, 0, uintptr(len(prev)), uintptr(unsafe.Pointer(&prev[0])),
+		uintptr(unsafe.Pointer(&n)))); err != nil {
 		tok.Close()
 		t.Fatalf("disable the process token's privileges: %v", err)
 	}
 	return func() {
-		if err := call(tpAdjustTokenPrivileges, uintptr(tok), 0, uintptr(unsafe.Pointer(&prev[0])), 0, 0, 0); err != nil {
+		if err := callErr(tpAdjustTokenPrivileges.Call(uintptr(tok), 0, uintptr(unsafe.Pointer(&prev[0])), 0, 0, 0)); err != nil {
 			t.Errorf("restore the process token's privileges: %v", err)
 		}
 		tok.Close()
@@ -640,13 +656,13 @@ func setDACLNoPropagation(t testing.TB, path, sddl string) {
 	if err := convertStringSecurityDescriptorToSecurityDescriptor(sddl, sddlRevision1, &sd, nil); err != nil {
 		t.Fatalf("parse %q: %v", sddl, err)
 	}
-	defer localFree(uintptr(unsafe.Pointer(sd)))
+	defer localFreeSD(sd)
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := call(tpSetFileSecurityW, uintptr(unsafe.Pointer(p)), daclSecurityInformation|protectedDACLSecurityInformation,
-		uintptr(unsafe.Pointer(sd))); err != nil {
+	if err := callErr(tpSetFileSecurityW.Call(uintptr(unsafe.Pointer(p)), daclSecurityInformation|protectedDACLSecurityInformation,
+		uintptr(unsafe.Pointer(sd)))); err != nil {
 		t.Fatalf("SetFileSecurityW %s on %s: %v", sddl, path, err)
 	}
 }
