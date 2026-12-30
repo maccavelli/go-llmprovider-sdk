@@ -520,4 +520,30 @@ Exit: every phase's gates green; the hand-off is written above; the status is `c
 
 **Checks before staging (this macOS machine).** `run-heavy -- make pre-add-check` over the four Go files: exit 0, "4 file(s) clean (gofmt, golangci-lint, go vet, go test, govulncheck)". Its first run exited 2 on a gofmt line break in `opLocalFreeUTF16`; the line was wrapped, and the plants were run again on the final text, 6 of 6 caught. `GOOS=windows go vet ./llmprovider/auth ./llmprovider/ownerperm` exit 0; `make records-check markdownlint disclosure-check links-check` and `tools/denyscan.py --changed` exit 0. The full suites on each host are 0102's release run (0102-PLAN-configurable-local-server-discovery.md, "Phase 3, step 1 (2026-12-30)").
 
-**Not done, and why.** One file outside 0103 converts outside a call: `llmprovider/live_raw_enter_0087_windows_test.go:429` stores `uintptr(unsafe.Pointer(&list[0]))`. That slice is heap memory (its size is known only at run time), and the deferred `runtime.KeepAlive(list)` keeps it alive, so it cannot move or be freed; the check does not scan that file. Left as a note for 0087's owner, not changed.
+**Not done, and why.** One file outside 0103 converts outside a call: `llmprovider/live_raw_enter_0087_windows_test.go:429` stores `uintptr(unsafe.Pointer(&list[0]))`. ~~That slice is heap memory (its size is known only at run time), and the deferred `runtime.KeepAlive(list)` keeps it alive, so it cannot move or be freed; the check does not scan that file.~~ *(2026-12-30, pass 2: wrong. `-gcflags=-m` reports `make([]byte, listSize) does not escape` at `:428`, and a `make` of 32 bytes or less whose size is known only at run time stays on the stack. The code is safe only if Windows reports an attribute-list size over 32 bytes, which is unverified. The deferred `KeepAlive` keeps the slice alive but does not stop a stack move.)* Left as a note for 0087's owner, not changed.
+
+**Pass 2, 2026-12-30: the review's two findings (under the same ruling).** The review approved the fix (all 50 sites) and found that the check missed forms, and that the sentence above about `live_raw_enter_0087_windows_test.go` was false (struck and corrected there).
+
+**The missed forms.** The check matched only the literal `uintptr(unsafe.Pointer(x))` and scanned only `auth` and `ownerperm`. The split form, `pa := unsafe.Pointer(a)` and later `uintptr(pa)` passed to a new variadic wrapper, passed both the check and `go vet`.
+
+**The cases, decided before the code.**
+
+| Case | Outcome |
+| --- | --- |
+| A conversion from `unsafe.Pointer`, literal or a variable, written as an argument of `syscall.Syscall*`, or of `Proc.Call` or `LazyProc.Call` (`syscall` or `x/sys/windows`) | allowed |
+| A conversion passed to `LocalFree`, directly or through `Handle` (memory the system allocated) | allowed |
+| A conversion anywhere else: stored, returned, computed with, put in a slice, passed to another function or a method value; to `uintptr` or to a type such as `syscall.Handle` | flagged |
+| A function with a `...uintptr` parameter that calls `syscall.Syscall*`, or `Call` with a spread argument | flagged |
+| `uintptr` of a value that is not a pointer | allowed |
+| A `uintptr` held across calls with `runtime.KeepAlive` | flagged, heap or not: the scan cannot prove where the memory is, and `KeepAlive` does not stop a move |
+| The one such site, `llmprovider/live_raw_enter_0087_windows_test.go` `rawEnterPtyCase0087`, `uintptr(unsafe.Pointer(&list[0]))` | allowed by a named exception, with the follow-up below; an exception that matches nothing fails |
+
+Not covered: an address read without a conversion (`reflect`'s `Pointer` and `UnsafeAddr`, or a pointer's bytes read as a `uintptr`), assembly, and non-Windows files.
+
+**The check now.** `TestSyscallPointerArgs_0103` finds every file of the module named or build-constrained for Windows, lists their packages with `go list -export -deps -test` under `GOOS=windows`, without tags and with `live_gateways`, and type-checks them, test files included, with `go/types` (standard library only). It fails if a Windows file is in no checked build. The packages are `llmprovider`, `llmprovider/auth`, `llmprovider/internal/filelock`, `llmprovider/ownerperm`, `llmprovider/providers/chatcompat` and `wizard`; `authcontract` is a separate module. `TestSyscallPointerCases_0103` runs the same scan over one source for each case above (16 subtests).
+
+**Red first, then green (this macOS machine).** Against the old check, 9 of 9 new plants were not caught (`tools/plant.py` exit 1): the split form into a new wrapper, the split form hoisted, each wrapper form alone, the split form in `wizard`, `llmprovider` and `filelock`, a Windows file that no build loads, and a stale exception. With the new check: `go test -run '^TestSyscallPointer' ./llmprovider/auth` exit 0, and 15 of 15 plants caught (the 6 of the first pass and the 9 new), exit 0. One first-pass plant changed: the restored old `ownerperm` fixture now also declares `callErr`, because the check type-checks and the current `repair_windows_test.go` calls it.
+
+**Follow-up for 0087's owner.** `llmprovider/live_raw_enter_0087_windows_test.go` `rawEnterPtyCase0087` holds `listPtr`, a `uintptr`, across three `Call`s over a slice that may be on the stack. It is safe only if Windows reports an attribute-list size over 32 bytes, which is unverified. The code is not changed here; its fix removes the exception.
+
+**Not run.** No Go file but the check changed, so there was no Windows-host run; the new check itself has not yet run on a Windows host, which the next release run does.

@@ -1,74 +1,386 @@
 package auth
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"io"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// syscallForms are the syscall package's calls the compiler keeps a
-// converted pointer argument in place for: each is marked nosplit and
-// uintptrkeepalive, so the stack cannot move between the conversion and the
-// system call.
-var syscallForms = map[string]bool{
-	"SyscallN": true, "Syscall": true, "Syscall6": true, "Syscall9": true,
-	"Syscall12": true, "Syscall15": true, "Syscall18": true,
+// The guard of 0103-PLAN, the deviation of 2026-12-30 and its pass 2. An
+// address held as a uintptr is not updated when the runtime moves a stack, so
+// every conversion from a pointer must be made where the compiler keeps the
+// memory in place. Its cases, decided:
+//
+//   - allowed: a conversion written as an argument of syscall.Syscall* or of
+//     the Call method of a Proc or LazyProc (syscall or x/sys/windows), from
+//     unsafe.Pointer(x) or from a variable of type unsafe.Pointer;
+//   - allowed: a conversion passed to LocalFree, directly or through
+//     syscall.Handle, over memory the system allocated;
+//   - flagged: a conversion anywhere else (stored, returned, computed with,
+//     put in a slice, or passed to any other function or a method value), to
+//     uintptr or to a type such as syscall.Handle;
+//   - flagged: a function with a ...uintptr parameter that calls
+//     syscall.Syscall*, or Call with a spread argument;
+//   - allowed: uintptr of a value that is not a pointer;
+//   - flagged: a uintptr held across calls with runtime.KeepAlive, heap or
+//     not, because the scan cannot prove where the memory is and KeepAlive
+//     does not stop a move. The one exception is listed in pointerExceptions.
+//
+// Not covered: an address read without a conversion (reflect's Pointer and
+// UnsafeAddr, or a pointer's bytes read as a uintptr), assembly, and files a
+// windows build leaves out other than those named or constrained for windows,
+// which must all be checked.
+
+// pointerException is one flagged conversion that is left in place, by file,
+// enclosing function and expression.
+type pointerException struct{ file, fn, expr string }
+
+// pointerExceptions holds 0087's probe: its attribute list is on the heap only
+// if Windows reports a size over 32 bytes, which is unverified. A follow-up
+// for 0087's owner (0103-PLAN, pass 2). An entry that matches nothing fails.
+var pointerExceptions = []pointerException{{
+	file: "llmprovider/live_raw_enter_0087_windows_test.go",
+	fn:   "rawEnterPtyCase0087",
+	expr: "uintptr(unsafe.Pointer(&list[0]))",
+}}
+
+// liveTags are the tag sets the module's files are built under.
+var liveTags = []string{"", "live_gateways"}
+
+var syscallForms = []string{
+	"syscall.Syscall", "syscall.Syscall6", "syscall.Syscall9", "syscall.Syscall12",
+	"syscall.Syscall15", "syscall.Syscall18", "syscall.SyscallN",
 }
 
-// TestSyscallPointerArgs_0103 (0103-PLAN, the deviation of 2026-12-30): in
-// the Go files of the two 0103 packages, auth and ownerperm, every
-// uintptr(unsafe.Pointer(x)) is written as an argument directly in a call the
-// compiler protects: a syscall.Syscall form, the Call method of a procedure
-// the package loads with NewProc (marked uintptrescapes, so x is moved to the
-// heap), or syscall.LocalFree(syscall.Handle(...)) over memory the system
-// allocated. A conversion made anywhere else, an argument passed on through a
-// variadic wrapper among them, leaves an address the runtime may move before
-// the system writes through it: the unsafe.Pointer rules' fourth case, and
-// the cause of the Windows laptop's 0xc0000005 in opApplySDDL.
+var procCalls = []string{
+	"(*syscall.Proc).Call", "(*syscall.LazyProc).Call",
+	"(*golang.org/x/sys/windows.Proc).Call", "(*golang.org/x/sys/windows.LazyProc).Call",
+}
+
+var localFrees = []string{"syscall.LocalFree", "golang.org/x/sys/windows.LocalFree"}
+
+// TestSyscallPointerArgs_0103 type-checks, for windows, every package of the
+// module that has a windows file, test files included, and fails on each
+// finding of the cases above.
 func TestSyscallPointerArgs_0103(t *testing.T) {
-	for _, dir := range []string{".", filepath.Join("..", "ownerperm")} {
-		findings, seen, err := syscallPointerFindings(dir)
+	root := filepath.Join("..", "..")
+	root, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windowsFiles, patterns, err := windowsPackages(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan := newPointerScan(root)
+	for _, tags := range liveTags {
+		list, err := listForWindows(t.Context(), root, tags, patterns)
 		if err != nil {
-			t.Fatalf("%s: %v", dir, err)
+			t.Fatal(err)
 		}
-		if seen == 0 {
-			t.Errorf("%s: no uintptr(unsafe.Pointer(...)) found; the scan read the wrong files", dir)
+		if err := list.check(scan); err != nil {
+			t.Fatalf("tags %q: %v", tags, err)
 		}
-		for _, f := range findings {
-			t.Errorf("%s", f)
+	}
+	for _, f := range windowsFiles {
+		if !scan.checked[f] {
+			t.Errorf("%s: a windows file that no windows build checked", scan.rel(f))
 		}
+	}
+	if scan.seen == 0 {
+		t.Error("no conversion from a pointer found; the scan read the wrong files")
+	}
+	for _, e := range pointerExceptions {
+		if _, used := scan.excepted[e]; !used {
+			t.Errorf("%s: the exception for %s in %s matches nothing", e.file, e.expr, e.fn)
+		}
+	}
+	findings := make([]string, 0, len(scan.findings))
+	for f := range scan.findings {
+		findings = append(findings, f)
+	}
+	slices.Sort(findings)
+	for _, f := range findings {
+		t.Errorf("%s", f)
 	}
 }
 
-// syscallPointerFindings parses every Go file in dir, whatever its build
-// constraint, and returns each conversion outside a protected call, with the
-// number of conversions it saw.
-func syscallPointerFindings(dir string) (findings []string, seen int, err error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, 0, err
+// TestSyscallPointerCases_0103 runs the scan over one source per case.
+func TestSyscallPointerCases_0103(t *testing.T) {
+	const header = `package p
+import (
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+var proc = syscall.NewLazyDLL("x").NewProc("y")
+var x, n = new(int), 7
+func use(...any) { runtime.KeepAlive(x); _, _ = syscall.Handle(0), unsafe.Sizeof(n) }
+`
+	cases := []struct {
+		name, body string
+		want       int
+	}{
+		{"direct in Call", `func f() { proc.Call(uintptr(unsafe.Pointer(x))) }`, 0},
+		{"direct in SyscallN", `func f() { syscall.SyscallN(proc.Addr(), (uintptr(unsafe.Pointer(x)))) }`, 0},
+		{"split form in Call", `func f() { p := unsafe.Pointer(x); proc.Call(uintptr(p)) }`, 0},
+		{"LocalFree through Handle", `func f() { syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(x)))) }`, 0},
+		{"not a pointer", `func f() { use(uintptr(n)) }`, 0},
+		{"stored", `func f() { a := uintptr(unsafe.Pointer(x)); proc.Call(a) }`, 1},
+		{"split form stored", `func f() { p := unsafe.Pointer(x); a := uintptr(p); proc.Call(a) }`, 1},
+		{"split form to a function", `func f() { p := unsafe.Pointer(x); use(uintptr(p)) }`, 1},
+		{"computed in Call", `func f() { proc.Call(uintptr(unsafe.Pointer(x)) + 4) }`, 1},
+		{"to Handle", `func f() { use(syscall.Handle(unsafe.Pointer(x))) }`, 1},
+		{"through a method value", `func f() { c := proc.Call; c(uintptr(unsafe.Pointer(x))) }`, 1},
+		{"in a slice", `func f() { proc.Call([]uintptr{uintptr(unsafe.Pointer(x))}...) }`, 1},
+		{"kept alive", `func f() { a := uintptr(unsafe.Pointer(x)); proc.Call(a); runtime.KeepAlive(x) }`, 1},
+		{"wrapper spreading into Call", `func f(a ...uintptr) { proc.Call(a...) }`, 1},
+		{"wrapper into SyscallN", `var f = func(a ...uintptr) { syscall.SyscallN(proc.Addr(), a...) }`, 1},
+		{"variadic without a syscall", `func f(a ...uintptr) { use(a) }`, 0},
 	}
-	fset := token.NewFileSet()
-	var files []*ast.File
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := listForWindows(t.Context(), root, "", []string{"./llmprovider/ownerperm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scan := newPointerScan(root)
+			file, err := parser.ParseFile(scan.fset, "case.go", header+c.body, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := scan.files(list, "p", nil, []*ast.File{file}); err != nil {
+				t.Fatal(err)
+			}
+			if len(scan.findings) != c.want {
+				t.Errorf("%d finding(s), want %d: %v", len(scan.findings), c.want, scan.findings)
+			}
+		})
+	}
+}
+
+// windowsPackages walks the module at root and returns its windows files and
+// the go list patterns of their directories.
+func windowsPackages(root string) (files, patterns []string, err error) {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if path == root {
+				return nil
+			}
+			_, statErr := os.Stat(filepath.Join(path, "go.mod"))
+			if statErr == nil || name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") {
+			return nil
+		}
+		windows, err := isWindowsFile(path)
+		if err != nil || !windows {
+			return err
+		}
+		files = append(files, path)
+		rel, err := filepath.Rel(root, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		if p := "./" + filepath.ToSlash(rel); !slices.Contains(patterns, p) {
+			patterns = append(patterns, p)
+		}
+		return nil
+	})
+	if err == nil && len(patterns) == 0 {
+		err = errors.New("no windows file found")
+	}
+	return files, patterns, err
+}
+
+// isWindowsFile reports whether path is named for windows or its build line
+// asks for windows.
+func isWindowsFile(path string) (bool, error) {
+	stem := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".go"), "_test")
+	for _, arch := range []string{"_386", "_amd64", "_arm", "_arm64"} {
+		stem = strings.TrimSuffix(stem, arch)
+	}
+	if strings.HasSuffix(stem, "_windows") {
+		return true, nil
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	for line := range strings.Lines(string(src)) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "package ") {
+			break
+		}
+		if !constraint.IsGoBuild(line) {
 			continue
 		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
+		expr, err := constraint.Parse(line)
 		if err != nil {
-			return nil, 0, err
+			return false, fmt.Errorf("%s: %w", path, err)
 		}
-		files = append(files, f)
+		return asksWindows(expr), nil
 	}
-	procs := newProcVars(files)
-	if len(procs) == 0 {
-		return nil, 0, fmt.Errorf("no package-level NewProc variable found")
+	return false, nil
+}
+
+func asksWindows(e constraint.Expr) bool {
+	switch e := e.(type) {
+	case *constraint.TagExpr:
+		return e.Tag == "windows"
+	case *constraint.AndExpr:
+		return asksWindows(e.X) || asksWindows(e.Y)
+	case *constraint.OrExpr:
+		return asksWindows(e.X) || asksWindows(e.Y)
+	}
+	return false
+}
+
+// listedPackage is what go list says of one package or test variant.
+type listedPackage struct {
+	ImportPath, Dir, Export, ForTest string
+	DepOnly                          bool
+	GoFiles                          []string
+	ImportMap                        map[string]string
+	Error                            *struct{ Err string }
+}
+
+type windowsList map[string]*listedPackage
+
+// listForWindows builds, for windows, the export data of the patterns' packages,
+// their tests and everything they import.
+func listForWindows(ctx context.Context, root, tags string, patterns []string) (windowsList, error) {
+	args := append([]string{"list", "-e", "-export", "-deps", "-test", "-tags=" + tags,
+		"-json=ImportPath,Dir,Export,ForTest,DepOnly,GoFiles,ImportMap,Error"}, patterns...)
+	cmd := exec.CommandContext(ctx, "go", args...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOWORK=off")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w: %s", err, stderr.String())
+	}
+	list := windowsList{}
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		p := &listedPackage{}
+		if err := dec.Decode(p); errors.Is(err, io.EOF) {
+			return list, nil
+		} else if err != nil {
+			return nil, err
+		}
+		if p.Error != nil {
+			return nil, fmt.Errorf("go list: %s: %s", p.ImportPath, p.Error.Err)
+		}
+		list[p.ImportPath] = p
+	}
+}
+
+// check scans each listed package of the patterns: its test variant where it
+// has one, and its external test package.
+func (l windowsList) check(scan *pointerScan) error {
+	for path, p := range l {
+		base, variant, isVariant := strings.Cut(path, " [")
+		switch {
+		case strings.HasSuffix(base, ".test"):
+			continue
+		case isVariant:
+			own := strings.TrimSuffix(variant, ".test]")
+			if base != own && base != own+"_test" {
+				continue
+			}
+			if tested := l[own]; tested == nil || tested.DepOnly {
+				continue
+			}
+		case p.DepOnly || p.ForTest != "" || l[path+" ["+path+".test]"] != nil:
+			continue
+		}
+		files := make([]*ast.File, 0, len(p.GoFiles))
+		for _, name := range p.GoFiles {
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(p.Dir, name)
+			}
+			f, err := parser.ParseFile(scan.fset, name, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			scan.checked[name] = true
+			files = append(files, f)
+		}
+		if err := scan.files(l, base, p.ImportMap, files); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+type pointerScan struct {
+	root     string
+	fset     *token.FileSet
+	info     *types.Info
+	checked  map[string]bool
+	findings map[string]bool
+	excepted map[pointerException]string // where each was used
+	seen     int
+}
+
+func newPointerScan(root string) *pointerScan {
+	return &pointerScan{root: root, fset: token.NewFileSet(), checked: map[string]bool{},
+		findings: map[string]bool{}, excepted: map[pointerException]string{}}
+}
+
+func (s *pointerScan) rel(path string) string {
+	if rel, err := filepath.Rel(s.root, path); err == nil {
+		return filepath.ToSlash(rel)
+	}
+	return path
+}
+
+// files type-checks one package's files against list's export data and
+// records its findings.
+func (s *pointerScan) files(list windowsList, path string, importMap map[string]string, files []*ast.File) error {
+	lookup := func(p string) (io.ReadCloser, error) {
+		if mapped, ok := importMap[p]; ok {
+			p = mapped
+		}
+		dep := list[p]
+		if dep == nil || dep.Export == "" {
+			return nil, fmt.Errorf("no export data for %s", p)
+		}
+		return os.Open(dep.Export)
+	}
+	s.info = &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{},
+		Defs: map[*ast.Ident]types.Object{}}
+	conf := types.Config{Importer: importer.ForCompiler(s.fset, "gc", lookup), Sizes: types.SizesFor("gc", "amd64")}
+	if _, err := conf.Check(path, s.fset, files, s.info); err != nil {
+		return err
 	}
 	for _, f := range files {
 		var stack []ast.Node
@@ -77,112 +389,133 @@ func syscallPointerFindings(dir string) (findings []string, seen int, err error)
 				stack = stack[:len(stack)-1]
 				return true
 			}
-			if isPointerToUintptr(n) {
-				seen++
-				if !protectedArg(n, stack, procs) {
-					findings = append(findings, fmt.Sprintf("%s: uintptr(unsafe.Pointer(...)) is not an argument written in a "+
-						"syscall.SyscallN, NewProc Call or LocalFree call", fset.Position(n.Pos())))
-				}
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				s.conversion(n, stack)
+			case *ast.FuncDecl:
+				s.wrapper(n, s.info.Defs[n.Name].Type(), n.Body)
+			case *ast.FuncLit:
+				s.wrapper(n, s.info.Types[n].Type, n.Body)
 			}
 			stack = append(stack, n)
 			return true
 		})
 	}
-	sort.Strings(findings)
-	return findings, seen, nil
+	return nil
 }
 
-// newProcVars names the package-level variables set from a NewProc call.
-func newProcVars(files []*ast.File) map[string]bool {
-	procs := map[string]bool{}
-	for _, f := range files {
-		for _, d := range f.Decls {
-			g, ok := d.(*ast.GenDecl)
-			if !ok || g.Tok != token.VAR {
-				continue
-			}
-			for _, s := range g.Specs {
-				v := s.(*ast.ValueSpec)
-				for i, val := range v.Values {
-					if c, ok := val.(*ast.CallExpr); ok && selectorName(c.Fun) == "NewProc" && i < len(v.Names) {
-						procs[v.Names[i].Name] = true
-					}
-				}
-			}
+func basicKind(t types.Type) types.BasicKind {
+	if b, ok := t.Underlying().(*types.Basic); ok {
+		return b.Kind()
+	}
+	return types.Invalid
+}
+
+// conversion records c if it converts an unsafe.Pointer to an integer address
+// outside the allowed places.
+func (s *pointerScan) conversion(c *ast.CallExpr, stack []ast.Node) {
+	to := s.info.Types[c.Fun]
+	if !to.IsType() || len(c.Args) != 1 || basicKind(to.Type) != types.Uintptr ||
+		basicKind(s.info.TypeOf(c.Args[0])) != types.UnsafePointer {
+		return
+	}
+	s.seen++
+	if s.allowed(c, stack) {
+		return
+	}
+	pos := s.fset.Position(c.Pos())
+	found := pointerException{file: s.rel(pos.Filename), expr: types.ExprString(c)}
+	for _, n := range stack {
+		if d, ok := n.(*ast.FuncDecl); ok {
+			found.fn = d.Name.Name
 		}
 	}
-	return procs
+	// An exception covers one conversion: the same text twice is a finding.
+	if slices.Contains(pointerExceptions, found) {
+		if at, used := s.excepted[found]; !used || at == pos.String() {
+			s.excepted[found] = pos.String()
+			return
+		}
+	}
+	s.findings[fmt.Sprintf("%s:%d:%d: %s is not an argument written in a syscall.Syscall*, Proc.Call or LocalFree call",
+		found.file, pos.Line, pos.Column, found.expr)] = true
 }
 
-// selectorName is the selected name of x.Name, or "".
-func selectorName(e ast.Expr) string {
-	if s, ok := e.(*ast.SelectorExpr); ok {
-		return s.Sel.Name
+// allowed reports whether the conversion n, under stack, is an argument of a
+// call that keeps its memory in place, or frees the system's memory.
+func (s *pointerScan) allowed(n *ast.CallExpr, stack []ast.Node) bool {
+	var arg ast.Expr = n
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch parent := stack[i].(type) {
+		case *ast.ParenExpr:
+			arg = parent
+		case *ast.CallExpr:
+			if !slices.Contains(parent.Args, arg) {
+				return false
+			}
+			if to := s.info.Types[parent.Fun]; to.IsType() {
+				name := to.Type.String()
+				if name != "syscall.Handle" && name != "golang.org/x/sys/windows.Handle" {
+					return false
+				}
+				arg = parent
+				for i > 0 {
+					i--
+					if free, ok := stack[i].(*ast.CallExpr); ok {
+						return slices.Contains(free.Args, arg) && slices.Contains(localFrees, s.callee(free))
+					}
+				}
+				return false
+			}
+			name := s.callee(parent)
+			return slices.Contains(syscallForms, name) || slices.Contains(procCalls, name) ||
+				slices.Contains(localFrees, name)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// callee is the full name of the function or method c calls, or "".
+func (s *pointerScan) callee(c *ast.CallExpr) string {
+	var id *ast.Ident
+	switch fun := ast.Unparen(c.Fun).(type) {
+	case *ast.Ident:
+		id = fun
+	case *ast.SelectorExpr:
+		id = fun.Sel
+	default:
+		return ""
+	}
+	if f, ok := s.info.Uses[id].(*types.Func); ok {
+		return f.FullName()
 	}
 	return ""
 }
 
-// isQualified reports whether e is pkg.name.
-func isQualified(e ast.Expr, pkg, name string) bool {
-	s, ok := e.(*ast.SelectorExpr)
-	if !ok || s.Sel.Name != name {
-		return false
+// wrapper records fn if it takes ...uintptr and hands them to a system call:
+// an address its callers converted can move before the call is made.
+func (s *pointerScan) wrapper(fn ast.Node, t types.Type, body *ast.BlockStmt) {
+	sig, ok := t.(*types.Signature)
+	if !ok || !sig.Variadic() || body == nil {
+		return
 	}
-	id, ok := s.X.(*ast.Ident)
-	return ok && id.Name == pkg
-}
-
-// isPointerToUintptr reports whether n is uintptr(unsafe.Pointer(x)).
-func isPointerToUintptr(n ast.Node) bool {
-	c, ok := n.(*ast.CallExpr)
-	if !ok || len(c.Args) != 1 {
-		return false
+	last, ok := sig.Params().At(sig.Params().Len() - 1).Type().(*types.Slice)
+	if !ok || basicKind(last.Elem()) != types.Uintptr {
+		return
 	}
-	if id, ok := c.Fun.(*ast.Ident); !ok || id.Name != "uintptr" {
-		return false
-	}
-	inner, ok := c.Args[0].(*ast.CallExpr)
-	return ok && isQualified(inner.Fun, "unsafe", "Pointer")
-}
-
-// isArgOf reports whether parent is a call holding n as one of its arguments.
-func isArgOf(n, parent ast.Node) (*ast.CallExpr, bool) {
-	c, ok := parent.(*ast.CallExpr)
-	if !ok {
-		return nil, false
-	}
-	for _, a := range c.Args {
-		if a == n {
-			return c, true
-		}
-	}
-	return nil, false
-}
-
-// protectedArg reports whether the conversion n, under stack, is an argument
-// of a protected call.
-func protectedArg(n ast.Node, stack []ast.Node, procs map[string]bool) bool {
-	if len(stack) == 0 {
-		return false
-	}
-	call, ok := isArgOf(n, stack[len(stack)-1])
-	if !ok {
-		return false
-	}
-	if s, ok := call.Fun.(*ast.SelectorExpr); ok {
-		if id, ok := s.X.(*ast.Ident); ok {
-			if id.Name == "syscall" && syscallForms[s.Sel.Name] {
-				return true
-			}
-			if s.Sel.Name == "Call" && procs[id.Name] {
-				return true
-			}
-		}
-	}
-	if isQualified(call.Fun, "syscall", "Handle") && len(stack) >= 2 {
-		if free, ok := isArgOf(call, stack[len(stack)-2]); ok && isQualified(free.Fun, "syscall", "LocalFree") {
+	ast.Inspect(body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
 			return true
 		}
-	}
-	return false
+		name := s.callee(c)
+		if slices.Contains(syscallForms, name) || (c.Ellipsis.IsValid() && slices.Contains(procCalls, name)) {
+			pos := s.fset.Position(fn.Pos())
+			s.findings[fmt.Sprintf("%s:%d:%d: a function taking ...uintptr makes a system call",
+				s.rel(pos.Filename), pos.Line, pos.Column)] = true
+		}
+		return true
+	})
 }
