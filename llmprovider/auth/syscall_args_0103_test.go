@@ -38,6 +38,9 @@ import (
 //   - flagged: a function with a ...uintptr parameter that calls
 //     syscall.Syscall*, or Call with a spread argument;
 //   - allowed: uintptr of a value that is not a pointer;
+//   - flagged: a conversion from unsafe.Pointer to any type that is not a
+//     pointer, a type parameter included; to a pointer or unsafe.Pointer type
+//     it is allowed;
 //   - flagged: a uintptr held across calls with runtime.KeepAlive, heap or
 //     not, because the scan cannot prove where the memory is and KeepAlive
 //     does not stop a move. The one exception is listed in pointerExceptions.
@@ -45,7 +48,8 @@ import (
 // Not covered: an address read without a conversion (reflect's Pointer and
 // UnsafeAddr, or a pointer's bytes read as a uintptr), assembly, and files a
 // windows build leaves out other than those named or constrained for windows,
-// which must all be checked.
+// which must all be checked. Every file a windows build of the module's
+// packages includes is scanned, whatever its name or build line.
 
 // pointerException is one flagged conversion that is left in place, by file,
 // enclosing function and expression.
@@ -76,21 +80,25 @@ var procCalls = []string{
 var localFrees = []string{"syscall.LocalFree", "golang.org/x/sys/windows.LocalFree"}
 
 // TestSyscallPointerArgs_0103 type-checks, for windows, every package of the
-// module that has a windows file, test files included, and fails on each
-// finding of the cases above.
+// module, test files included, and fails on each finding of the cases above.
 func TestSyscallPointerArgs_0103(t *testing.T) {
-	root := filepath.Join("..", "..")
-	root, err := filepath.Abs(root)
+	// Resolved, so the walk and go list name files the same way when the
+	// checkout is reached through a symlink.
+	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	windowsFiles, patterns, err := windowsPackages(root)
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windowsFiles, err := findWindowsFiles(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	scan := newPointerScan(root)
 	for _, tags := range liveTags {
-		list, err := listForWindows(t.Context(), root, tags, patterns)
+		list, err := listForWindows(t.Context(), root, tags, []string{"./..."})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,6 +161,10 @@ func use(...any) { runtime.KeepAlive(x); _, _ = syscall.Handle(0), unsafe.Sizeof
 		{"wrapper spreading into Call", `func f(a ...uintptr) { proc.Call(a...) }`, 1},
 		{"wrapper into SyscallN", `var f = func(a ...uintptr) { syscall.SyscallN(proc.Addr(), a...) }`, 1},
 		{"variadic without a syscall", `func f(a ...uintptr) { use(a) }`, 0},
+		{"to a type parameter", `func f[T ~uintptr](p unsafe.Pointer) { a := T(p); use(a) }`, 1},
+		{"returned as a type parameter", `func f[T ~uintptr](p unsafe.Pointer) T { return T(p) }`, 1},
+		{"to a pointer", `func f() { use((*byte)(unsafe.Pointer(x))) }`, 0},
+		{"to a named unsafe.Pointer", `type P unsafe.Pointer; func f() { use(P(unsafe.Pointer(x))) }`, 0},
 	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -179,9 +191,8 @@ func use(...any) { runtime.KeepAlive(x); _, _ = syscall.Handle(0), unsafe.Sizeof
 	}
 }
 
-// windowsPackages walks the module at root and returns its windows files and
-// the go list patterns of their directories.
-func windowsPackages(root string) (files, patterns []string, err error) {
+// findWindowsFiles walks the module at root and returns its windows files.
+func findWindowsFiles(root string) (files []string, err error) {
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -205,19 +216,12 @@ func windowsPackages(root string) (files, patterns []string, err error) {
 			return err
 		}
 		files = append(files, path)
-		rel, err := filepath.Rel(root, filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		if p := "./" + filepath.ToSlash(rel); !slices.Contains(patterns, p) {
-			patterns = append(patterns, p)
-		}
 		return nil
 	})
-	if err == nil && len(patterns) == 0 {
+	if err == nil && len(files) == 0 {
 		err = errors.New("no windows file found")
 	}
-	return files, patterns, err
+	return files, err
 }
 
 // isWindowsFile reports whether path is named for windows or its build line
@@ -281,7 +285,7 @@ func listForWindows(ctx context.Context, root, tags string, patterns []string) (
 		"-json=ImportPath,Dir,Export,ForTest,DepOnly,GoFiles,ImportMap,Error"}, patterns...)
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOWORK=off")
+	cmd.Env = append(os.Environ(), "PWD="+root, "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOWORK=off")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -411,11 +415,17 @@ func basicKind(t types.Type) types.BasicKind {
 	return types.Invalid
 }
 
-// conversion records c if it converts an unsafe.Pointer to an integer address
-// outside the allowed places.
+// pointerType reports whether a value of type t is still a pointer.
+func pointerType(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Pointer)
+	return ok || basicKind(t) == types.UnsafePointer
+}
+
+// conversion records c if it converts an unsafe.Pointer to a type that is not
+// a pointer, outside the allowed places.
 func (s *pointerScan) conversion(c *ast.CallExpr, stack []ast.Node) {
 	to := s.info.Types[c.Fun]
-	if !to.IsType() || len(c.Args) != 1 || basicKind(to.Type) != types.Uintptr ||
+	if !to.IsType() || len(c.Args) != 1 || pointerType(to.Type) ||
 		basicKind(s.info.TypeOf(c.Args[0])) != types.UnsafePointer {
 		return
 	}

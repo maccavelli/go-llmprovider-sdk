@@ -547,3 +547,18 @@ Not covered: an address read without a conversion (`reflect`'s `Pointer` and `Un
 **Follow-up for 0087's owner.** `llmprovider/live_raw_enter_0087_windows_test.go` `rawEnterPtyCase0087` holds `listPtr`, a `uintptr`, across three `Call`s over a slice that may be on the stack. It is safe only if Windows reports an attribute-list size over 32 bytes, which is unverified. The code is not changed here; its fix removes the exception.
 
 **Not run.** No Go file but the check changed, so there was no Windows-host run; the new check itself has not yet run on a Windows host, which the next release run does.
+
+**Pass 3, 2026-12-30: the delta review's findings (under the same ruling).** Before the `v1.38.0` tag; test code and this record only.
+
+| Case | Outcome |
+| --- | --- |
+| A conversion from `unsafe.Pointer` to a type parameter (`func g[T ~uintptr](p unsafe.Pointer) T { return T(p) }`), or to any other type that is not a pointer | flagged, unless it is in an allowed place. Pass 2 matched only targets whose underlying type is `uintptr` |
+| A conversion from `unsafe.Pointer` to a pointer type or an `unsafe.Pointer` type | allowed |
+| The checkout is reached through a symlink, to a parent directory or to the repository itself | same result as from the real path: the root is resolved, and `go list` is given it as `PWD` |
+| A file a Windows build includes that is not named or constrained for Windows (`//go:build !unix`, or no build line), in a package with no Windows file | scanned: the check lists `./...` under `GOOS=windows`. Pass 2 listed only the packages with a Windows file |
+
+**Red first (this macOS machine).** The two generic case subtests: 0 findings, want 1. From a symlinked parent directory: exit 1, "a windows file that no windows build checked". From a symlinked repository directory: exit 1, "no windows file found". A stored conversion in a `//go:build !unix` file planted in `llmprovider/catalog`: exit 0, not caught.
+
+**Green.** `go test -run '^TestSyscallPointer' ./llmprovider/auth` exit 0 (20 case subtests); exit 0 from both symlinked paths; the `!unix` plant exit 1, naming `zz_plant.go`. `tools/plant.py` on a scratch clone, 16 of 16 caught: the 15 of pass 2 and the generic form stored.
+
+**Not covered, found in this pass.** A conversion whose source is a type parameter (`func g[P ~unsafe.Pointer](p P)`, then `uintptr(p)`) is not flagged: a scratch plant passes. No such function is in the module's Windows build today. A follow-up, not changed here.
