@@ -1653,7 +1653,10 @@ func kiloPriceRank(s string) float64 {
 // listing (resolveKiloEndpoints). The public endpoint answers with no
 // credential (verified 2026-08-29), so the token may be empty.
 func fetchKiloCatalog(ctx context.Context, token llmprovider.Token, cfg config) ([]kiloCatalogEntry, error) {
-	endpoints := kiloendpoint.Resolve(cfg.BaseURL, token.Value, cfg.KiloOrganization)
+	endpoints, err := kiloendpoint.Resolve(cfg.BaseURL, token.Value, cfg.KiloOrganization)
+	if err != nil {
+		return nil, fmt.Errorf("%w: kilo: %w", llmprovider.ErrInvalidRequest, err)
+	}
 	req, err := http.NewRequestWithContext(ctx, "GET", endpoints.Models, http.NoBody)
 	if err != nil {
 		return nil, err

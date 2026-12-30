@@ -1102,31 +1102,11 @@ func TestVerifyContext_EmbeddedProfileURL_0107(t *testing.T) {
 			}
 		})
 	}
-	for name, key := range map[string]string{
-		"an empty host":         "https:///%25zz:" + secret,
-		"a port and no host":    "https://:443/%25zz:" + secret,
-		"a scheme not HTTP":     "ftp://kilo.example.test/%25zz:" + secret,
-		"a scheme in capitals":  "HTTPS://kilo.example.test/%25zz:" + secret,
-		"no colon after a path": "https://kilo.example.test/%25zz",
-	} {
-		t.Run("not embedded, "+name, func(t *testing.T) {
-			tr := newTr0107("answer", 0)
-			if err := signin.VerifyKilo(context.Background(), key, "", base, tr.client()); err != nil {
-				t.Errorf("VerifyKilo = %v; want nil", err)
-			}
-			if tr.n.Load() != 1 {
-				t.Fatalf("%d requests; want 1", tr.n.Load())
-			}
-			if got := (<-tr.seen).host; got != "base.example.test" {
-				t.Errorf("the profile was read at %q; want the configured base.example.test", got)
-			}
-		})
-	}
 	t.Run("an organization", func(t *testing.T) {
 		tr := newTr0107("answer", 0)
 		key := "https://kilo.example.test/%25zz/api/organizations/org-0107:" + secret
-		if err := signin.VerifyKilo(context.Background(), key, "", tr.client()); err != nil {
-			t.Errorf("VerifyKilo = %v; want nil", err)
+		if err := signin.VerifyKilo(context.Background(), key, "", tr.client()); !errors.Is(err, llmprovider.ErrInvalidRequest) {
+			t.Errorf("VerifyKilo = %v; want an error matching ErrInvalidRequest", err)
 		}
 		if tr.n.Load() != 0 {
 			t.Errorf("%d requests; want none", tr.n.Load())

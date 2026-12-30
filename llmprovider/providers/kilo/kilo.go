@@ -8,7 +8,10 @@
 // provider's OAuth session, or a vendor CLI login, is refused. The token goes
 // in Authorization as a bearer token, or in its own Header (R16).
 // A URL-prefixed token ("https://host/prefix:secret") selects that backend,
-// and may name the organization (MADR 0012 §3.3).
+// and may name the organization (MADR 0012 §3.3). A token that begins as a
+// URL, "{scheme}://", and is not that form with a URL that can be read is sent
+// nowhere: the request fails with llmprovider.ErrInvalidRequest (0107-MADR
+// VB47).
 //
 // Only POST {base}/chat/completions is used. Kilo also answers /responses and
 // /messages with the same model — it translates formats, unlike OpenCode —
@@ -369,7 +372,13 @@ func (p *provider) Stream(ctx context.Context, req *llmprovider.Request) iter.Se
 // with its usage when stream is set (0031-MADR E5).
 func (p *provider) call(ctx context.Context, req *llmprovider.Request, token llmprovider.Token, stream bool,
 	effort *wire.Learner, limit *wire.LimitRetry) wire.Call {
-	endpoints := kiloendpoint.Resolve(p.baseURL, token.Value, p.org)
+	endpoints, err := kiloendpoint.Resolve(p.baseURL, token.Value, p.org)
+	if err != nil {
+		// Refused before anything reads the token, the facts' caches included
+		// (0107-MADR VB47).
+		return wire.Call{Provider: string(llmprovider.ProviderKilo),
+			Refusal: fmt.Errorf("%w: kilo: %w", llmprovider.ErrInvalidRequest, err)}
+	}
 	gateway, org := endpoints.Gateway, endpoints.Org
 	facts := p.facts(ctx, req, token)
 	// Kilo requires no limit, so no choice refuses the request; a refusal

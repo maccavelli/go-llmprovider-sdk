@@ -3,6 +3,7 @@ package signinflow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/internal/kiloendpoint"
@@ -92,6 +93,9 @@ func CheckKiloOptions(opts ...llmprovider.Option) error {
 //     made (D4);
 //   - refused, the profile's own *llmprovider.APIError, when Kilo refuses the
 //     token (401, ErrAuthFailure and not ErrNotPermitted);
+//   - unverified, an error matching llmprovider.ErrInvalidRequest, for a token
+//     that begins as a URL it embeds none of (kiloendpoint.ErrEmbeddedURL),
+//     with or without an organization and before any request;
 //   - unverified, the cause, when the profile cannot say: a 403 (every Kilo
 //     403 is ErrNotPermitted), a 5xx, an unexpected status, a body that does
 //     not decode, a machine offline, or ctx ending, which is checked before
@@ -110,6 +114,11 @@ func VerifyKilo(
 	token, organization string,
 	opts ...llmprovider.Option,
 ) (refused, unverified error) {
+	// Before the organization: no listing may be taken to check such a key
+	// either (0107-MADR VB47).
+	if err := kiloendpoint.CheckToken(token); err != nil {
+		return nil, fmt.Errorf("%w: kilo: %w", llmprovider.ErrInvalidRequest, err)
+	}
 	if base, explicit := kiloInputs(organization, opts); kiloendpoint.Organization(base, token, explicit) != "" {
 		return nil, nil
 	}

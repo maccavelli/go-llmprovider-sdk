@@ -185,18 +185,24 @@ type KiloAccount struct {
 // that bound.
 //
 // opts are kilo's: the base URL, the HTTP client and the client identity are
-// read, and an option for another provider is refused. A base URL, or a URL
-// the token embeds, from which no profile URL can be built is an error matching
-// llmprovider.ErrInvalidRequest, before any request.
+// read, and an option for another provider is refused. A base URL from which
+// no profile URL can be built is an error matching
+// llmprovider.ErrInvalidRequest, before any request. So is a token that begins
+// as a URL, "{scheme}://", unless it is "{http or https URL}:{secret}" and that
+// URL can be read: such a token is sent nowhere.
 func KiloProfile(ctx context.Context, token string, opts ...llmprovider.Option) (KiloAccount, error) {
 	st, err := llmprovider.ResolveOptions(llmprovider.ProviderKilo, opts)
 	if err != nil {
 		return KiloAccount{}, err
 	}
-	base, err := url.Parse(kiloendpoint.Resolve(st.BaseURL(), token, "").Gateway)
+	endpoints, err := kiloendpoint.Resolve(st.BaseURL(), token, "")
 	if err != nil {
-		// A URL the token embeds replaces the base URL, and one from which no
-		// URL can be built is the caller's mistake too (0107-MADR VB46).
+		// A token whose embedded URL cannot be read is sent nowhere (0107-MADR
+		// VB47).
+		return KiloAccount{}, fmt.Errorf("%w: kilo: %w", llmprovider.ErrInvalidRequest, err)
+	}
+	base, err := url.Parse(endpoints.Gateway)
+	if err != nil {
 		return KiloAccount{}, fmt.Errorf("%w: kilo: profile URL: %w", llmprovider.ErrInvalidRequest, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, kiloendpoint.Route(base, "profile"), http.NoBody)

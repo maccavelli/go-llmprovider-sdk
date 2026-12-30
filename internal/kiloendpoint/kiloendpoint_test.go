@@ -21,7 +21,10 @@ func TestResolve(t *testing.T) {
 		{"", "https://kilo.example.test/api/organizations/org-9:secret", "org-1", "https://kilo.example.test/api/gateway",
 			"https://kilo.example.test/api/organizations/org-1/models", "org-1"},
 	} {
-		e := Resolve(tc.base, tc.token, tc.org)
+		e, err := Resolve(tc.base, tc.token, tc.org)
+		if err != nil {
+			t.Errorf("Resolve(%q, %q, %q): %v", tc.base, tc.token, tc.org, err)
+		}
 		if e.Gateway != tc.wantGateway || e.Models != tc.wantModels || e.Org != tc.wantOrg {
 			t.Errorf("Resolve(%q, %q, %q) = %+v; want %q, %q, %q", tc.base, tc.token, tc.org, e,
 				tc.wantGateway, tc.wantModels, tc.wantOrg)
@@ -64,8 +67,9 @@ func TestOrganization_0080(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("Organization(%q, %q, %q) = %q; want %q", tc.base, tc.token, tc.org, got, tc.want)
 		}
-		if models := Resolve(tc.base, tc.token, tc.org).Models; (got != "") != strings.Contains(models, "/organizations/") {
-			t.Errorf("Organization(%q, %q, %q) = %q, but the listing is at %q", tc.base, tc.token, tc.org, got, models)
+		e, err := Resolve(tc.base, tc.token, tc.org)
+		if models := e.Models; err != nil || (got != "") != strings.Contains(models, "/organizations/") {
+			t.Errorf("Organization(%q, %q, %q) = %q, but the listing is at %q (%v)", tc.base, tc.token, tc.org, got, models, err)
 		}
 	}
 }

@@ -10,9 +10,11 @@
 package kiloendpoint
 
 import (
+	"errors"
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // BaseURL is Kilo Gateway's generation base.
@@ -24,6 +26,50 @@ const OrganizationHeader = "X-KILOCODE-ORGANIZATIONID"
 // tokenURLRE matches Kilo's URL-prefixed token, "{backend URL}:{secret}"
 // (kilocode auth/token.ts:9). The whole token is still the bearer.
 var tokenURLRE = regexp.MustCompile(`^(https?://[^:]+(?::\d+)?(?:/[^:]*)?):`)
+
+// urlFormRE marks a key that begins as a URL, "{scheme}://": the form of the
+// URL-prefixed token, whatever the scheme and whether it can be read.
+var urlFormRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+// ErrEmbeddedURL says that a key begins as a URL and embeds none a request can
+// go to. It carries no part of the key. A caller sends no request for it, to
+// any origin: the secret would reach one its holder did not name (0107-MADR
+// VB47).
+var ErrEmbeddedURL = errors.New("the key begins as a URL that cannot be read, so it is not sent")
+
+// embeddedURL is the URL the token names its backend by, or nil for a plain
+// key. A token is in the URL-prefixed form when, after any leading space,
+// control character or byte-order mark, it begins with "{scheme}://". One in
+// that form is ErrEmbeddedURL unless it matches tokenURLRE as it stands and
+// its URL has a host and gives a gateway URL that parses.
+func embeddedURL(token string) (*url.URL, error) {
+	trimmed := strings.TrimLeftFunc(token, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\ufeff'
+	})
+	if !urlFormRE.MatchString(trimmed) {
+		return nil, nil
+	}
+	m := tokenURLRE.FindStringSubmatch(token)
+	if m == nil {
+		return nil, ErrEmbeddedURL
+	}
+	u, err := url.Parse(m[1])
+	if err != nil || u.Host == "" {
+		return nil, ErrEmbeddedURL
+	}
+	// Route joins the host and path decoded, so what parsed can still give a
+	// URL that does not.
+	if _, err := url.Parse(Route(u, "gateway")); err != nil {
+		return nil, ErrEmbeddedURL
+	}
+	return u, nil
+}
+
+// CheckToken is ErrEmbeddedURL for a token Resolve refuses, else nil.
+func CheckToken(token string) error {
+	_, err := embeddedURL(token)
+	return err
+}
 
 // OrganizationOption is the value catalog.WithKiloOrganization carries in a
 // provider option. It is a type of this package, not of catalog, so that
@@ -63,25 +109,28 @@ type Endpoints struct {
 // with its origin and path prefix, as Kilo's client does (api/url.ts:9-30),
 // and an /api/organizations/{id} path in it names the organization when none
 // is given. An organization lists {origin}{prefix}/api/organizations/{id}/models
-// (api/models.ts:219).
-func Resolve(baseURL, token, org string) Endpoints {
+// (api/models.ts:219). A token that begins as a URL and embeds none a request
+// can go to is ErrEmbeddedURL, with no endpoints.
+func Resolve(baseURL, token, org string) (Endpoints, error) {
 	base := BaseURL
 	if baseURL != "" {
 		base = strings.TrimRight(baseURL, "/")
 	}
-	if m := tokenURLRE.FindStringSubmatch(token); m != nil {
-		if u, err := url.Parse(m[1]); err == nil && u.Host != "" {
-			base = Route(u, "gateway")
-			if org == "" {
-				org = pathOrganization(u)
-			}
+	u, err := embeddedURL(token)
+	if err != nil {
+		return Endpoints{}, err
+	}
+	if u != nil {
+		base = Route(u, "gateway")
+		if org == "" {
+			org = pathOrganization(u)
 		}
 	}
 	e := Endpoints{Gateway: base, Models: base + "/models", Org: org}
 	if u, err := url.Parse(base); err == nil && org != "" {
 		e.Models = Route(u, "organizations/"+url.PathEscape(org)) + "/models"
 	}
-	return e
+	return e, nil
 }
 
 // Organization is the organization a listing made with these inputs is for,
@@ -91,9 +140,13 @@ func Resolve(baseURL, token, org string) Endpoints {
 // none. A listing for an organization
 // authenticates, and Kilo's public one does not, so this is what decides
 // whether a credential is checked by its listing or needs the profile
-// (0080-MADR D4).
+// (0080-MADR D4). A token Resolve refuses has none: check it with CheckToken
+// first.
 func Organization(baseURL, token, org string) string {
-	e := Resolve(baseURL, token, org)
+	e, err := Resolve(baseURL, token, org)
+	if err != nil {
+		return ""
+	}
 	if e.Org != "" {
 		return e.Org
 	}

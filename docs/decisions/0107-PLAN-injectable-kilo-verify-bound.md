@@ -22,7 +22,7 @@ Add `signin.WithVerifyContext`, an experimental shared option whose function mak
 
 * `llmprovider/x/signin`: `WithVerifyContext`, its unexported value type, `VerifyKilo`'s read of it and its doc (MADR D1, D2), `verify_context_0107_test.go`, and `TestVerifyKilo_Stall_0080` in `verify_review_0080_test.go` (MADR VB-Q3, ruled).
 * `llmprovider/auth` (MADR D1b, VB-Q1 ruled): `WithRequestContext`, its unexported value type, `KiloProfile`'s read of it, the variant of `doBounded` that takes the function, its doc, `request_context_0107_test.go` and `kilo_profile_bound_0107_test.go`. ~~`internal/kiloendpoint`'s marker and `internal/signinflow`'s helper~~: dropped by the ruling (MADR D2); neither package is edited.
-* Docs in Phase 2: `CHANGELOG.md` (`[Unreleased]`, **Added**, two entries, ~~and nothing else~~ *(2026-12-29, pass 4)* and **Changed**, the behaviour changes a caller sees with neither option (VB41, VB43, VB44, VB46), as Phase 2, step 1, lists them), `docs/guides/api-standards.md` (R17's list, two names, by a dated amendment), `docs/architecture.md` (`:155`, `:1552-1562`), `README.md` (`:534-548`), `docs/README.md` (this pair's rows and statuses).
+* Docs in Phase 2: `CHANGELOG.md` (`[Unreleased]`, **Added**, two entries, ~~and nothing else~~ *(2026-12-29, pass 4)* and **Changed**, the behaviour changes a caller sees with neither option (VB41, VB43, VB44, VB46, *(pass 5)* VB47), as Phase 2, step 1, lists them), `docs/guides/api-standards.md` (R17's list, two names, by a dated amendment), `docs/architecture.md` (`:155`, `:1552-1562`), `README.md` (`:534-548`), `docs/README.md` (this pair's rows and statuses).
 * This pair: execution record, deviations, statuses.
 
 ### Out of scope
@@ -44,7 +44,7 @@ Add `signin.WithVerifyContext`, an experimental shared option whose function mak
 
 ## Ordering with 0102 and 0106
 
-* **0102** (`in-progress`, Phases 1b, 2 and 3 pending, released as `v1.38.0`). 0107 ships in that release (MADR VB-Q2), so the two commit to `main` in either order. No Go file overlaps. The shared documents (`CHANGELOG.md`, `README.md`, `docs/architecture.md`, `docs/guides/api-standards.md`, `docs/README.md`) have one writer at a time: whichever stream's phase runs second re-reads them at `HEAD` first. 0102's PLAN carries a dated cross-reference note in its Phase 3 (written 2026-12-29): its `apidiff` list gains this PLAN's two lines, its `[Unreleased]` holds this PLAN's two **Added** entries and *(2026-12-29, pass 4)* its **Changed** entries for VB41, VB43, VB44 and VB46 (Phase 2, step 1) when it writes the section, and its three-host run covers `-run '_0107$'`.
+* **0102** (`in-progress`, Phases 1b, 2 and 3 pending, released as `v1.38.0`). 0107 ships in that release (MADR VB-Q2), so the two commit to `main` in either order. No Go file overlaps. The shared documents (`CHANGELOG.md`, `README.md`, `docs/architecture.md`, `docs/guides/api-standards.md`, `docs/README.md`) have one writer at a time: whichever stream's phase runs second re-reads them at `HEAD` first. 0102's PLAN carries a dated cross-reference note in its Phase 3 (written 2026-12-29): its `apidiff` list gains this PLAN's two lines, its `[Unreleased]` holds this PLAN's two **Added** entries and *(2026-12-29, pass 4)* its **Changed** entries for VB41, VB43, VB44, VB46 and *(pass 5)* VB47 (Phase 2, step 1) when it writes the section, and its three-host run covers `-run '_0107$'`.
 * **0106** (`accepted`, approved, building after `v1.37.0`; no release, its WT-Q3). It edits the tooling this PLAN's gates run. No file overlaps except `docs/README.md`'s rows. Its commits may land on `main` before or during this PLAN; they change no package. Which version of `tools/gate.py` a gate runs is whatever `HEAD` holds, recorded in the execution record.
 
 ## Implementation Steps
@@ -89,6 +89,7 @@ Exit criterion: `make docs-check links-check markdownlint changelog-check` exit 
     * VB43: a base URL from which no profile URL can be built is such an error from `signin.VerifyKilo`, where it returned nil, and the error of v1 `auth.KiloProfile` for it now matches `llmprovider.ErrInvalidRequest`, a change of its class;
     * VB44: `signin.VerifyKilo` refuses a key holding a control character, with or without an organization;
     * VB46: a key that embeds its own URL from which no profile URL can be built is treated as VB43's base URL is, by `signin.VerifyKilo` and by `auth.KiloProfile`, whose error for it changes class the same way.
+    * *(2026-12-29, pass 5.)* VB47, a security-relevant change: a Kilo key that begins as a URL (`{scheme}://`) and is not `{http or https URL}:{secret}` with a URL that can be read is now sent nowhere. Before, the whole key, its secret included, went to the configured or the default Kilo origin. `signin.VerifyKilo`, `auth.KiloProfile`, the Kilo provider's requests and `catalog`'s listing functions refuse it with `llmprovider.ErrInvalidRequest` (`catalog.List` in `Catalog.Err`), before any request.
 
    0102's Phase 2 may have written the same section: re-read it at `HEAD` and add, never rewrite.
 2. `docs/guides/api-standards.md`: R17's list of shared options gains `signin.WithVerifyContext` (marked experimental) and `auth.WithRequestContext`, by a dated amendment citing the MADR.
@@ -177,6 +178,7 @@ Exit criterion: the coordinator holds the hand-off below.
 | VB44 | `TestVerifyContext_ControlCharKey_0107` *(pass 3)* | x/signin | 1 |
 | VB45 | `TestVerifyContext_OtherScheme_0107` *(pass 3)* | x/signin | 1 |
 | VB46 | `TestVerifyContext_EmbeddedProfileURL_0107` *(pass 4)* | x/signin | 1 |
+| VB47 | `TestVerifyContext_UnreadableEmbeddedURL_0107`, `TestVerifyContext_PlainKeys_0107`, `TestKilo_UnreadableEmbeddedURL_0107`, `TestKiloListing_UnreadableEmbeddedURL_0107` *(pass 5)* | x/signin; providers/kilo; catalog | 1 |
 | helper | `TestEventBound_0107` | x/signin | 1 |
 
 ### Plants
@@ -230,9 +232,10 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | PV47 | VB44 | tab not counted | `ControlCharKey/tab` *(pass 3)* |
 | PV48 | VB44 | the key checked only without an organization | `ControlCharKey`, `organization=org-1` *(pass 3)* |
 | PV49 | VB45 | a scheme that is not HTTP refused | `OtherScheme` *(pass 3)* |
-| PV50 | VB46 | the embedded URL's error left unclassed | `EmbeddedProfileURL`, the five refused subtests *(pass 4)* |
+| PV50 | VB46 | the embedded URL's error left unclassed | `EmbeddedProfileURL`, the five refused subtests *(pass 4; retired in pass 5, its code gone)* |
 | MUTv | VB13 | a nil verify context falls back to the parent | `NilContext`: nil and a request *(pass 4)* |
 | MUTa | VB31, VB41 | a nil request context falls back to the parent | `RequestContext_NilContext`, `RequestNilContext`: nil and a request *(pass 4)* |
+| PV51 to PV61 | VB47 | as "Phase 1, pass 5" lists them | the four VB47 tests *(pass 5)* |
 | PL-EB | helper | `eventBound.Err` returns `context.Canceled` after `end` | `TestEventBound_0107`; `EndsOnTheTestsEvent/deadline` |
 
 ### Acceptance
@@ -369,6 +372,31 @@ The delta review's findings on `eb7f5ad`. Owner's rulings (2026-12-29), quoted. 
 | `make pre-add-check` over the pass's four Go files | this macOS machine | exit 0 |
 | package tests (`x/signin`, `internal/signinflow`, `internal/kiloendpoint`, `auth`, `wizard`) | this macOS machine | exit 0 |
 | `-race -count=50`, `GOMAXPROCS=2`, `-run '_0107$\|TestVerifyKilo_Stall_0080'` | the Linux machine | exit 0 |
+| `tools/apidiff.py v1.37.0` | this macOS machine | the same two added names and nothing else |
+| `tools/gate.py` | this macOS machine | exit 0, 30 of 30 |
+| `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |
+
+### Phase 1, pass 5 (2026-12-29)
+
+The owner's ruling on the case pass 4 found (2026-12-29), quoted: "Refuse, never send (Recommended)". MADR row VB47 states the rule and the form.
+
+**The change.** `kiloendpoint.Resolve`, which every path that sends a Kilo key goes through, now returns an error for a key in the form whose URL it cannot read, so each caller has to handle it: `auth.KiloProfile`, the listing (`fetchKiloCatalog`) and the provider's request (`wire.Call.Refusal`). `signinflow.VerifyKilo` checks first (`kiloendpoint.CheckToken`), so an organization does not pass such a key on to a listing. No exported name changes.
+
+**The form, as chosen in this pass.** The ruling names the embedded-URL form and leaves its mark to the build. A key is in it when it begins with `{scheme}://` after any leading space, control character or byte-order mark. So four inputs that VB46 (pass 4) left going whole to the configured origin are now refused: an empty host, a scheme that is not HTTP, a scheme in capitals and no colon after the URL. `http` with a readable URL is unchanged. VB46's test lost those cases and its organization case now expects the refusal.
+
+**The boundary, ruled.** The owner on the form as chosen above (2026-12-29): "Accept as defined (Recommended)".
+
+**Follow-up (open, not decided here).** `catalog.List` and the Kilo provider's `ListModels` keep their degrade-to-static contract: no request, and the refusal only in `Catalog.Err` (`ListModels` returns the static list with a nil error). The wizard therefore warns, goes on with the built-in catalog and may still save such a key, which every later use then refuses.
+
+**Red.** Before the source change, on this macOS machine: 18 of 18 refused subtests of `UnreadableEmbeddedURL` failed, 7 subtests of the provider test each counted 16 requests (its eighth case, the percent sign, already sent none), and 6 of 6 listing subtests failed.
+
+**Plants.** PV51 to PV61 (the old fallback restored; leading space not trimmed; the form only `http` and `https`; the form not anchored; an empty host accepted; the joined URL not checked; `VerifyKilo`'s check removed; chat, listing and `KiloProfile` each ignoring the refusal; the error carrying the key): 11 of 11 caught by a named assertion, each failing package under 1 s. Pass 4's plants without PV50, whose code is gone: 46 of 46 caught, none by a timeout, and PV20 and PV21 again.
+
+| Gate | Host | Result |
+| :--- | :--- | :--- |
+| `make pre-add-check` over the pass's Go files | this macOS machine | exit 0 |
+| package tests (`kiloendpoint`, `signinflow`, `auth`, `x/signin`, `providers/kilo`, `catalog`, `wizard`) | this macOS machine | exit 0 |
+| `-race -count=50`, `GOMAXPROCS=2`, `-run '_0107$\|TestVerifyKilo_Stall_0080'`, over `x/signin`, `auth`, `providers/kilo`, `catalog` and `internal/kiloendpoint` (the last has no matching test) | the Linux machine | exit 0 in 28 s, after 7,265 s queued; run on the source and test files as committed, before the record edits |
 | `tools/apidiff.py v1.37.0` | this macOS machine | the same two added names and nothing else |
 | `tools/gate.py` | this macOS machine | exit 0, 30 of 30 |
 | `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |

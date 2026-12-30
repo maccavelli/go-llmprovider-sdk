@@ -73,10 +73,12 @@ var verifyLimit = signinflow.DefaultCheckLimit
 //   - an error matching llmprovider.ErrInvalidRequest, and no request, when
 //     opts hold a mistake that makes the profile unreadable whatever the
 //     key: an option for another provider, a base URL that does not parse, or
-//     a WithVerifyContext function that returns a nil context; and, found only
-//     where the profile is read, so not for a credential with an organization,
-//     a base URL, or a URL that key embeds, from which no profile URL can be
-//     built, or an auth.WithRequestContext function that returns a nil
+//     a WithVerifyContext function that returns a nil context; a key that
+//     begins as a URL, "{scheme}://", and is not "{http or https URL}:{secret}"
+//     with a URL that can be read, which is sent nowhere, with or without an
+//     organization; and, found only where the profile is read, so not for a
+//     credential with an organization, a base URL from which no profile URL can
+//     be built, or an auth.WithRequestContext function that returns a nil
 //     context. A 400 from Kilo is no such mistake: the profile could not say;
 //   - an error matching llmprovider.ErrInvalidRequest, and no request, when
 //     key holds an ASCII control character, one below 0x20 or 0x7f, such as a
