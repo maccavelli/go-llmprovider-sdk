@@ -9,6 +9,8 @@ removal and a new required field.
 
 ## [Unreleased]
 
+## [v0.1.1] - 2026-12-30
+
 ### Security
 
 - The module requires Go 1.27.5, for the standard-library advisories that

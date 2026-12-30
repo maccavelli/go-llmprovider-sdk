@@ -1599,3 +1599,14 @@ remote and `cfd563c`, the remote `main`. Over the 14 outgoing commits
 `cfd563c..7fc3236` it exited 0 (`guard-1.log`). The commit that adds this
 entry is checked the same way before the push. Steps 2 to 7 are not started.
 No push and no tag.
+
+### Phase 3, step 2 (2026-12-30)
+
+`CHANGELOG.md`: `[Unreleased]` became `## [v1.38.0] - 2026-12-30`, with a
+fresh empty `[Unreleased]` above it and the `[v1.38.0]` compare link
+`v1.37.0...v1.38.0`. `authcontract/CHANGELOG.md`: `## [v0.1.1] - 2026-12-30`
+under a fresh `[Unreleased]`; that file has no compare links, so none was
+added. `README.md`: the status line reads `v1.38.0`. `make changelog-check`
+exit 0 (55 release sections, 53 compared, 0 problems) and `make pre-add-check`
+exit 0. The date is read against `git log -1 --format=%cs` after the commit.
+No tag and no push.
