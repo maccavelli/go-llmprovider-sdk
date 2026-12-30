@@ -33,6 +33,17 @@ var refusedKeys0107 = map[string]string{
 	"a percent sign, the host":  "https://%25zz:" + secret0107,
 	"a line feed, the path":     "https://kilo.example.test/%0A:" + secret0107,
 	"an organization":           "https://kilo.example.test/%zz/api/organizations/org-0107:" + secret0107,
+	// VB48: userinfo, or an "@" after the first colon that follows "://".
+	"a user name":                    "https://u@kilo.example.test:" + secret0107,
+	"a user and password":            "https://u:pw@kilo.example.test:" + secret0107,
+	"an empty user name":             "https://@kilo.example.test:" + secret0107,
+	"an escaped at in the user":      "https://u%40x@kilo.example.test:" + secret0107,
+	"a slash in the password":        "https://u:p/w@kilo.example.test:" + secret0107,
+	"digits and a slash in it":       "https://u:12/w@kilo.example.test:" + secret0107,
+	"an at in the secret":            "https://kilo.example.test:" + secret0107 + "@x",
+	"a port and an at in the path":   "https://kilo.example.test:443/a@b:" + secret0107,
+	"a user behind a space":          " https://u@kilo.example.test:" + secret0107,
+	"an at behind a byte-order mark": "\ufeffhttps://kilo.example.test:" + secret0107 + "@x",
 }
 
 // TestVerifyContext_UnreadableEmbeddedURL_0107 (VB47): such a key is refused
@@ -102,6 +113,30 @@ func TestVerifyContext_PlainKeys_0107(t *testing.T) {
 			}
 			if got := (<-tr.seen).host; got != "base.example.test" {
 				t.Errorf("the profile was read at %q; want the configured base.example.test", got)
+			}
+		})
+	}
+}
+
+// TestVerifyContext_AtBeforeAnyColon_0107 (VB48): a URL whose "@" comes before
+// any colon past "://", or is escaped, names no user and is still sent to its
+// host.
+func TestVerifyContext_AtBeforeAnyColon_0107(t *testing.T) {
+	for name, key := range map[string]string{
+		"an at in the path":   "https://kilo.example.test/a@b:" + secret0107,
+		"an organization":     "https://kilo.example.test/api/organizations/org-0107:" + secret0107,
+		"an escaped at after": "https://kilo.example.test:" + secret0107 + "%40x",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := newTr0107("answer", 0)
+			if _, err := auth.KiloProfile(context.Background(), key, tr.client()); err != nil {
+				t.Errorf("KiloProfile = %v; want nil", err)
+			}
+			if tr.n.Load() != 1 {
+				t.Fatalf("%d requests; want 1", tr.n.Load())
+			}
+			if got := (<-tr.seen).host; got != "kilo.example.test" {
+				t.Errorf("the profile was read at %q; want kilo.example.test", got)
 			}
 		})
 	}

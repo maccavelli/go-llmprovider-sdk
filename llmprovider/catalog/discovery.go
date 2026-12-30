@@ -1776,8 +1776,9 @@ func kiloCurate(entries []kiloCatalogEntry, profile Profile, w workload) curator
 // model, for use with kilo.WithCapabilities. The catalog endpoint is public, so
 // apiKey may be empty. An empty list is a valid answer; an error means the
 // catalog was unreachable, the model is absent from it, or apiKey begins as a
-// URL that cannot be read, which is sent nowhere and matches
-// llmprovider.ErrInvalidRequest (0107-MADR VB47).
+// URL that cannot be read, or that names a user or has an "@" after its first
+// colon, which is sent nowhere and matches llmprovider.ErrInvalidRequest
+// (0107-MADR VB47, VB48).
 func KiloModelCapabilities(ctx context.Context, apiKey, model string, opts ...llmprovider.Option) ([]string, error) {
 	cfg, err := configFor(llmprovider.ProviderKilo, opts)
 	if err != nil {

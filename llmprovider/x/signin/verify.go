@@ -75,8 +75,9 @@ var verifyLimit = signinflow.DefaultCheckLimit
 //     key: an option for another provider, a base URL that does not parse, or
 //     a WithVerifyContext function that returns a nil context; a key that
 //     begins as a URL, "{scheme}://", and is not "{http or https URL}:{secret}"
-//     with a URL that can be read, which is sent nowhere, with or without an
-//     organization; and, found only where the profile is read, so not for a
+//     with a URL that can be read, or whose URL names a user or has an "@"
+//     after the first colon following "://", which is sent nowhere, with or
+//     without an organization; and, found only where the profile is read, so not for a
 //     credential with an organization, a base URL, or the URL a key embeds,
 //     from which no profile URL can be built, or an auth.WithRequestContext
 //     function that returns a nil context. A 400 from Kilo is no such mistake:

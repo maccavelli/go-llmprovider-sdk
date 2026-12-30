@@ -547,7 +547,7 @@ included, has ended (its own 10 seconds never give it); and an error matching
 `llmprovider.ErrInvalidRequest`, with no request, when `opts` are wrong (a base
 URL from which no profile URL can be built included), when the key holds a
 control character, such as a pasted newline, or when the key begins as a URL
-that cannot be read. It saves nothing.
+that cannot be read or is refused as below. It saves nothing.
 
 The 10 seconds are the default. A caller that must own the bound, a test above
 all, passes `signin.WithVerifyContext`, experimental, whose function makes the
@@ -557,7 +557,8 @@ other bound in place.
 
 A Kilo key may name its backend as `{http or https URL}:{secret}`. A key that
 begins as a URL, `{scheme}://`, and is not that form with a URL that can be
-read is sent nowhere: `VerifyKilo`, `auth.KiloProfile`, the Kilo provider's
+read is sent nowhere, and so is one whose URL names a user or that holds an `@`
+after the first colon following `://`: `VerifyKilo`, `auth.KiloProfile`, the Kilo provider's
 requests and `catalog`'s listings refuse it (`catalog.List` in `Catalog.Err`).
 
 ```go

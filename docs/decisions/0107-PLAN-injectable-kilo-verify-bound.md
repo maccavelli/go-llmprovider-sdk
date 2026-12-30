@@ -22,7 +22,7 @@ Add `signin.WithVerifyContext`, an experimental shared option whose function mak
 
 * `llmprovider/x/signin`: `WithVerifyContext`, its unexported value type, `VerifyKilo`'s read of it and its doc (MADR D1, D2), `verify_context_0107_test.go`, and `TestVerifyKilo_Stall_0080` in `verify_review_0080_test.go` (MADR VB-Q3, ruled).
 * `llmprovider/auth` (MADR D1b, VB-Q1 ruled): `WithRequestContext`, its unexported value type, `KiloProfile`'s read of it, the variant of `doBounded` that takes the function, its doc, `request_context_0107_test.go` and `kilo_profile_bound_0107_test.go`. ~~`internal/kiloendpoint`'s marker and `internal/signinflow`'s helper~~: dropped by the ruling (MADR D2); neither package is edited.
-* Docs in Phase 2: `CHANGELOG.md` (`[Unreleased]`, **Added**, two entries, ~~and nothing else~~ *(2026-12-29, pass 4)* and **Changed**, the behaviour changes a caller sees with neither option (VB41, VB43, VB44, VB46, *(pass 5)* VB47), as Phase 2, step 1, lists them), `docs/guides/api-standards.md` (R17's list, two names, by a dated amendment), `docs/architecture.md` (`:155`, `:1552-1562`), `README.md` (`:534-548`), `docs/README.md` (this pair's rows and statuses).
+* Docs in Phase 2: `CHANGELOG.md` (`[Unreleased]`, **Added**, two entries, ~~and nothing else~~ *(2026-12-29, pass 4)* and **Changed**, the behaviour changes a caller sees with neither option (VB41, VB43, VB44, VB46, *(pass 5)* VB47, *(2026-12-30, pass 6)* VB48), as Phase 2, step 1, lists them), `docs/guides/api-standards.md` (R17's list, two names, by a dated amendment), `docs/architecture.md` (`:155`, `:1552-1562`), `README.md` (`:534-548`), `docs/README.md` (this pair's rows and statuses).
 * This pair: execution record, deviations, statuses.
 
 ### Out of scope
@@ -44,7 +44,7 @@ Add `signin.WithVerifyContext`, an experimental shared option whose function mak
 
 ## Ordering with 0102 and 0106
 
-* **0102** (`in-progress`, Phases 1b, 2 and 3 pending, released as `v1.38.0`). 0107 ships in that release (MADR VB-Q2), so the two commit to `main` in either order. No Go file overlaps. The shared documents (`CHANGELOG.md`, `README.md`, `docs/architecture.md`, `docs/guides/api-standards.md`, `docs/README.md`) have one writer at a time: whichever stream's phase runs second re-reads them at `HEAD` first. 0102's PLAN carries a dated cross-reference note in its Phase 3 (written 2026-12-29): its `apidiff` list gains this PLAN's two lines, its `[Unreleased]` holds this PLAN's two **Added** entries and *(2026-12-29, pass 4)* its **Changed** entries for VB41, VB43, VB44, VB46 and *(pass 5)* VB47 (Phase 2, step 1) when it writes the section, and its three-host run covers `-run '_0107$'`.
+* **0102** (`in-progress`, Phases 1b, 2 and 3 pending, released as `v1.38.0`). 0107 ships in that release (MADR VB-Q2), so the two commit to `main` in either order. No Go file overlaps. The shared documents (`CHANGELOG.md`, `README.md`, `docs/architecture.md`, `docs/guides/api-standards.md`, `docs/README.md`) have one writer at a time: whichever stream's phase runs second re-reads them at `HEAD` first. 0102's PLAN carries a dated cross-reference note in its Phase 3 (written 2026-12-29): its `apidiff` list gains this PLAN's two lines, its `[Unreleased]` holds this PLAN's two **Added** entries and *(2026-12-29, pass 4)* its **Changed** entries for VB41, VB43, VB44, VB46, *(pass 5)* VB47 and *(2026-12-30, pass 6)* VB48 (Phase 2, step 1) when it writes the section, and its three-host run covers `-run '_0107$'`.
 * **0106** (`accepted`, approved, building after `v1.37.0`; no release, its WT-Q3). It edits the tooling this PLAN's gates run. No file overlaps except `docs/README.md`'s rows. Its commits may land on `main` before or during this PLAN; they change no package. Which version of `tools/gate.py` a gate runs is whatever `HEAD` holds, recorded in the execution record.
 
 ## Implementation Steps
@@ -90,6 +90,7 @@ Exit criterion: `make docs-check links-check markdownlint changelog-check` exit 
     * VB44: `signin.VerifyKilo` refuses a key holding a control character, with or without an organization;
     * VB46: a key that embeds its own URL from which no profile URL can be built is treated as VB43's base URL is, by `signin.VerifyKilo` and by `auth.KiloProfile`, whose error for it changes class the same way.
     * *(2026-12-29, pass 5.)* VB47, a security-relevant change: a Kilo key that begins as a URL (`{scheme}://`) and is not `{http or https URL}:{secret}` with a URL that can be read is now sent nowhere. Before, the whole key, its secret included, went to the configured or the default Kilo origin. `signin.VerifyKilo`, `auth.KiloProfile`, the Kilo provider's requests and `catalog`'s listing functions refuse it with `llmprovider.ErrInvalidRequest` (`catalog.List` in `Catalog.Err`), before any request.
+    * *(2026-12-30, pass 6.)* VB48, security-relevant, in the same entry: such a key whose URL names a user, or that holds `@` after the first `:` following `://`, is refused too. Before, `https://user:password@host:secret` sent the whole key to the host `user`. Cost: a URL with a port and `@` in its path, and a secret holding `@`, are refused.
 
    0102's Phase 2 may have written the same section: re-read it at `HEAD` and add, never rewrite.
 2. `docs/guides/api-standards.md`: R17's list of shared options gains `signin.WithVerifyContext` (marked experimental) and `auth.WithRequestContext`, by a dated amendment citing the MADR.
@@ -179,6 +180,7 @@ Exit criterion: the coordinator holds the hand-off below.
 | VB45 | `TestVerifyContext_OtherScheme_0107` *(pass 3)* | x/signin | 1 |
 | VB46 | `TestVerifyContext_EmbeddedProfileURL_0107` *(pass 4)* | x/signin | 1 |
 | VB47 | `TestVerifyContext_UnreadableEmbeddedURL_0107`, `TestVerifyContext_PlainKeys_0107`, `TestKilo_UnreadableEmbeddedURL_0107`, `TestKiloListing_UnreadableEmbeddedURL_0107` *(pass 5)* | x/signin; providers/kilo; catalog | 1 |
+| VB48 | `TestVerifyContext_UnreadableEmbeddedURL_0107`, `TestVerifyContext_AtBeforeAnyColon_0107`, `TestKilo_UnreadableEmbeddedURL_0107`, `TestKiloListing_UnreadableEmbeddedURL_0107` *(2026-12-30, pass 6)* | x/signin; providers/kilo; catalog | 1 |
 | helper | `TestEventBound_0107` | x/signin | 1 |
 
 ### Plants
@@ -236,6 +238,7 @@ Each runs on a scratch clone through `tools/plant.py`; "hang" plants pass `-time
 | MUTv | VB13 | a nil verify context falls back to the parent | `NilContext`: nil and a request *(pass 4)* |
 | MUTa | VB31, VB41 | a nil request context falls back to the parent | `RequestContext_NilContext`, `RequestNilContext`: nil and a request *(pass 4)* |
 | PV51 to PV61 | VB47 | as "Phase 1, pass 5" lists them | the four VB47 tests *(pass 5)* |
+| PV62 to PV64 | VB48 | as "Phase 1, pass 6" lists them | the VB48 refusal tests *(pass 6)* |
 | PL-EB | helper | `eventBound.Err` returns `context.Canceled` after `end` | `TestEventBound_0107`; `EndsOnTheTestsEvent/deadline` |
 
 ### Acceptance
@@ -419,6 +422,26 @@ In the same scratch clone on `b0107` at `ca634f1`. Docs and doc comments only; n
 | `tools/apidiff.py v1.37.0` | `signin.WithVerifyContext` and `auth.WithRequestContext` added, nothing else |
 
 **Phase 3 (not started)** is the hand-off to `v1.38.0`.
+
+### Phase 1, pass 6 (2026-12-30)
+
+The owner's rulings (2026-12-30), quoted in order: "Refuse userinfo, 0107 pass 6 (Recommended)"; "Refuse any @ after the URL's colon (Recommended)"; and the final boundary, "@ after first colon past :// (Recommended)". MADR row VB48 states the cases, the cost and the correction about Kilo's token formats, and was written before the code.
+
+**The change.** `kiloendpoint`'s reading of an embedded URL, which every path that sends a Kilo key goes through, now also refuses an `@` after the first `:` following `://`, and a URL that names a user. Same error, no exported name.
+
+**Red.** Before the source change, on this macOS machine, 8 of the new cases failed in each of the three refusal tests (`x/signin`, `providers/kilo`, `catalog`); the two cases behind a space or byte-order mark passed already, as VB47 refuses them.
+
+**Plants** (scratch clone): PV62 (the `@` check removed), PV63 (the user-name check removed) and PV64 (any `@` past `://` refused, caught by `TestVerifyContext_AtBeforeAnyColon_0107/an_at_in_the_path`): 3 of 3 caught by named assertions, each failing package under 1 s.
+
+**Follow-up (open, not decided here).** A user name holding `/`, `?` or `#` with no colon before the `@` has the shape of `https://h/a@b:S` and is sent to the host before that character (VB48's note).
+
+| Command (this macOS machine) | Result |
+| :--- | :--- |
+| package tests (`kiloendpoint`, `signinflow`, `auth`, `x/signin`, `providers/kilo`, `catalog`, `wizard`) | exit 0 |
+| `make pre-add-check` on the six Go files | exit 0 |
+| `tools/apidiff.py v1.37.0` | the two added names and nothing else |
+| `run-heavy -- python3 -B tools/gate.py` (before this entry was written) | exit 0, 30 of 30 |
+| `make records-check markdownlint`, `tools/recordlint.py --changed` | exit 0, run as the commit's condition |
 
 ### Owner approval (2026-12-29)
 

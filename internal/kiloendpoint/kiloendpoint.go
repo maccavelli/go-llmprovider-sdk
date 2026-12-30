@@ -32,7 +32,7 @@ var tokenURLRE = regexp.MustCompile(`^(https?://[^:]+(?::\d+)?(?:/[^:]*)?):`)
 var urlFormRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 
 // ErrEmbeddedURL says that a key begins as a URL and embeds none a request can
-// go to. It carries no part of the key. A caller sends no request for it, to
+// go to, or may go to (VB48). It carries no part of the key. A caller sends no request for it, to
 // any origin: the secret would reach one its holder did not name (0107-MADR
 // VB47).
 var ErrEmbeddedURL = errors.New("the key begins as a URL that cannot be read, so it is not sent")
@@ -40,8 +40,10 @@ var ErrEmbeddedURL = errors.New("the key begins as a URL that cannot be read, so
 // embeddedURL is the URL the token names its backend by, or nil for a plain
 // key. A token is in the URL-prefixed form when, after any leading space,
 // control character or byte-order mark, it begins with "{scheme}://". One in
-// that form is ErrEmbeddedURL unless it matches tokenURLRE as it stands and
-// its URL has a host and gives a gateway URL that parses.
+// that form is ErrEmbeddedURL unless it matches tokenURLRE as it stands, holds
+// no "@" after the first colon that follows "://" (atPastColon), and its URL
+// has a host, names no user and gives a gateway URL that parses (0107-MADR
+// VB47, VB48).
 func embeddedURL(token string) (*url.URL, error) {
 	trimmed := strings.TrimLeftFunc(token, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\ufeff'
@@ -50,11 +52,11 @@ func embeddedURL(token string) (*url.URL, error) {
 		return nil, nil
 	}
 	m := tokenURLRE.FindStringSubmatch(token)
-	if m == nil {
+	if m == nil || atPastColon(trimmed) {
 		return nil, ErrEmbeddedURL
 	}
 	u, err := url.Parse(m[1])
-	if err != nil || u.Host == "" {
+	if err != nil || u.Host == "" || u.User != nil {
 		return nil, ErrEmbeddedURL
 	}
 	// Route joins the host and path decoded, so what parsed can still give a
@@ -63,6 +65,15 @@ func embeddedURL(token string) (*url.URL, error) {
 		return nil, ErrEmbeddedURL
 	}
 	return u, nil
+}
+
+// atPastColon reports an "@" after the first colon that follows "://". tokenURLRE
+// ends the URL at that colon, so a "user:password@host" there would be read as
+// the host "user", and the key sent to it (0107-MADR VB48).
+func atPastColon(token string) bool {
+	_, rest, _ := strings.Cut(token, "://")
+	_, after, _ := strings.Cut(rest, ":")
+	return strings.Contains(after, "@")
 }
 
 // CheckToken is ErrEmbeddedURL for a token Resolve refuses, else nil.

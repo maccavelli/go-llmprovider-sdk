@@ -33,6 +33,14 @@ func TestKiloListing_UnreadableEmbeddedURL_0107(t *testing.T) {
 		"a scheme not HTTP":   "ftp://kilo.example.test:" + secret,
 		"a leading space":     "  https://kilo.example.test:" + secret,
 		"a percent sign":      "https://kilo.example.test/%25zz:" + secret,
+		"a user name":         "https://u@kilo.example.test:" + secret,
+		"a user and password": "https://u:pw@kilo.example.test:" + secret,
+		"an empty user name":  "https://@kilo.example.test:" + secret,
+		"an escaped at":       "https://u%40x@kilo.example.test:" + secret,
+		"a slash in it":       "https://u:p/w@kilo.example.test:" + secret,
+		"digits and a slash":  "https://u:12/w@kilo.example.test:" + secret,
+		"an at in the secret": "https://kilo.example.test:" + secret + "@x",
+		"a port and an at":    "https://kilo.example.test:443/a@b:" + secret,
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := new(count0107)

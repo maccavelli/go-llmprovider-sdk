@@ -38,7 +38,11 @@ A caller that passes neither option sees these:
   Kilo key that begins as a URL, `{scheme}://` (after any leading space,
   control character or byte-order mark), and is not
   `{http or https URL}:{secret}` with a URL that can be read is refused with
-  `llmprovider.ErrInvalidRequest` before any request. Before, a key of that
+  `llmprovider.ErrInvalidRequest` before any request. So is one whose URL names
+  a user (`https://user@host:secret`), or that holds an `@` after the first
+  colon following `://`: `https://user:password@host:secret` was sent to the
+  host `user`. This also refuses a URL with a port and an `@` in its path, and
+  a secret holding `@`. Before, a key of that
   form whose URL the SDK did not read, such as one with a bad escape, another
   scheme or a capital one, or no colon after the URL, went whole, secret
   included, to the configured or the default Kilo origin.
