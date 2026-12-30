@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-27
+date: 2026-12-30
 associated-madr: "0102-MADR-configurable-local-server-discovery.md"
 decision-makers: repository owner
 ---
@@ -1546,3 +1546,56 @@ package comment.
 `0107`'s two **Added** lines from branch `b0107`, which is not merged here, so
 its `apidiff` list gains `signin.WithVerifyContext` and
 `auth.WithRequestContext`. It needs the owner's word and 0107 on `main`.
+
+### Phase 3, step 1 (2026-12-30)
+
+The `v1.38.0` assembly branch holds 0102 and 0107 on `main` at `a7d6d25`
+and 0107's VB48 comment fix (`1aa6a89`). The first host run at `1aa6a89`
+passed on this macOS machine (`go test -shuffle=on ./...`, exit 0) and on the
+Linux machine (`go test -race -shuffle=on ./...`, exit 0). On the Windows
+laptop, `go test -shuffle=on ./...` exited 1: the child of
+`TestFileTokenStore_AdministratorsDefaultOwnerProcess` crashed with
+`Exception 0xc0000005` in 0103's test fixture (`opApplySDDL`). The fault was
+pre-existing, in test code only. The owner ruled "Fix it first
+(Recommended)". The fix is `7fc3236`, recorded as
+0103-PLAN-export-the-owner-permission-package.md's "Deviation, 2026-12-30".
+It adds `TestSyscallPointerArgs_0103`, a test for every OS, so the full
+suites were run again on this macOS machine and the Linux machine.
+
+Every leg below ran at `7fc3236`, one heavy run per host at a time. Logs are
+in the release run's scratch log directory, named in the last column.
+
+| Host | Command | Exit | Log |
+| :--- | :--- | :--- | :--- |
+| the Windows laptop | `run-on-host --no-wsl --with-git -- go test -shuffle=on -timeout 60m ./...` | 0, 47 packages `ok` (`llmprovider/auth` and `llmprovider/ownerperm` among them) | `leg-win-gotest.log` |
+| the Windows laptop | `run-on-host --no-wsl --with-git -- go -C authcontract test -shuffle=on ./...` | 0, 3 packages `ok` | `leg-win-authcontract.log` |
+| the Windows laptop | `run-on-host --no-wsl --with-git -- python3 -B tools/gate.py` | **2**: "gate: cannot make the scratch clone: [WinError 5] Access is denied" on a read-only `.git\objects` file of an earlier run's `gate-copy` in the user's temporary folder; no check ran | `leg-win-gate.log` |
+| this macOS machine | `run-heavy -- go test -shuffle=on -timeout 60m ./...` | 0, 47 packages `ok` | `leg-mac-gotest.log` |
+| this macOS machine | `run-heavy -- go -C authcontract test -shuffle=on ./...` | 0, 3 packages `ok` | `leg-mac-authcontract.log` |
+| this macOS machine | `run-heavy -- python3 -B tools/gate.py` | 0, "gate: 30 of 30 passed" | `leg-mac-gate.log` |
+| this macOS machine | `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0107$' ./llmprovider/x/signin ./llmprovider/auth` | 0 | `leg-mac-0107race.log` |
+| the Linux machine | `run-on-host --no-wsl --race --with-git -- go test -race -shuffle=on -timeout 90m ./...` | 0, 47 packages `ok` | `leg-linux-race.log` |
+| the Linux machine | `run-on-host --no-wsl --with-git -- go -C authcontract test -shuffle=on ./...` | 0, 3 packages `ok` | `leg-linux-authcontract.log` |
+| the Linux machine | `run-on-host --no-wsl --race --with-git -- env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0107$' ./llmprovider/x/signin ./llmprovider/auth` | 0, at the full count of 50 | `leg-linux-0107race.log` |
+
+The first run at `1aa6a89` is in `mac-gotest.log`, `first-linux-race.log`
+and `win-gotest.log`. 0103's stress repro is in `stress-before.log` and
+`stress-after.log`.
+
+**The Windows gate is not green (open; the owner's ruling is needed).** The
+failure is item 8 of 0105-PLAN-injectable-model-listing-bound.md's "Phase 4,
+pass 2": `tools/_common.py` removes the gate's copy with `shutil.rmtree` and
+no error handler, which fails on read-only git object files. It is
+pre-existing and unchanged since `v1.36.0`. Once the copy is made, that
+record's items 1 to 7 remain: `v1.37.0`'s Windows gate was "23 of 30 passed",
+and its owner's ruling, "Ship now + Windows tooling record (Recommended)",
+covered that release only. Nothing in this release touches `tools/` or
+`scripts/`. No workaround was tried, such as deleting the leftover copy on
+the laptop. The Windows evidence above is `go test`, `authcontract`, and
+0103's stress test before and after the fix.
+
+**The disclosure guard.** The global pre-push guard was fed the GitHub
+remote and `cfd563c`, the remote `main`. Over the 14 outgoing commits
+`cfd563c..7fc3236` it exited 0 (`guard-1.log`). The commit that adds this
+entry is checked the same way before the push. Steps 2 to 7 are not started.
+No push and no tag.

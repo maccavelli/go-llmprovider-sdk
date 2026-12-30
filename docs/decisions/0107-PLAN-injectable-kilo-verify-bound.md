@@ -443,6 +443,22 @@ The owner's rulings (2026-12-30), quoted in order: "Refuse userinfo, 0107 pass 6
 | `run-heavy -- python3 -B tools/gate.py` (before this entry was written) | exit 0, 30 of 30 |
 | `make records-check markdownlint`, `tools/recordlint.py --changed` | exit 0, run as the commit's condition |
 
+### Phase 3, step 3: 0102's host run (2026-12-30, cross-reference only)
+
+This entry changes no step, decision or status. Phase 3, step 3's host run
+is recorded in
+0102-PLAN-configurable-local-server-discovery.md, "Phase 3, step 1
+(2026-12-30)", at `7fc3236`. That commit is 0103's Windows fixture fix,
+which touches no file of this PLAN. The repeat-race run of this PLAN,
+`env GOMAXPROCS=2 go test -race -count=50 -timeout 60m -run '_0107$'
+./llmprovider/x/signin ./llmprovider/auth`, exited 0 on this macOS machine
+(`run-heavy`) and on the Linux machine (`run-on-host --race --with-git`), at
+the full count of 50. The full suites, `-race` on the Linux machine included,
+passed on all three hosts. The Windows `tools/gate.py` leg did not run
+(exit 2, a pre-existing tooling fault). It waits for the owner's ruling, as
+that entry records. The tag, the proxy check and Phase 4 wait for 0102's
+release.
+
 ### Owner approval (2026-12-29)
 
 Records only; no source, test, tag or release; nothing staged. The owner ruled the three open rows and approved the PLAN, quoted:
