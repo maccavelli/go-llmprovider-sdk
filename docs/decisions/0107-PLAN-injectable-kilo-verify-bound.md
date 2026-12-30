@@ -401,6 +401,25 @@ The owner's ruling on the case pass 4 found (2026-12-29), quoted: "Refuse, never
 | `tools/gate.py` | this macOS machine | exit 0, 30 of 30 |
 | `make records-check markdownlint`, `tools/recordlint.py --changed` | this macOS machine | exit 0 |
 
+### Phase 2, pass 1 (2026-12-30)
+
+In the same scratch clone on `b0107` at `ca634f1`. Docs and doc comments only; no behaviour, test, tag or release.
+
+**Changed.** `CHANGELOG.md` (`[Unreleased]`: **Added**, the two options; **Changed**, VB47 first and marked security, then VB41, VB43, VB46 and VB44); `README.md` (the two options, the new refusals of `VerifyKilo`, and the refusal of a key that begins as an unreadable URL); `docs/architecture.md` (the `auth`, `x/signin` and `internal/kiloendpoint` rows, the auth requests' 30 s bound, and `VerifyKilo`'s paragraph); `docs/guides/api-standards.md` (R17, by a dated amendment). `AGENTS.md` and `docs/README.md` needed no change: this record adds no live variable, and the pair's rows and statuses stand.
+
+**Doc comments made true.** `catalog.KiloModelCapabilities` did not name VB47's refusal; `signin.VerifyKilo` and `auth.KiloProfile` named only a base URL, not a key's embedded URL, as the source of an unbuildable profile URL (VB46).
+
+**MADR.** VB46's plant cell cited the retired PV50; it now names PV56. Run again here on a scratch clone (the joined URL's check removed): `TestVerifyContext_EmbeddedProfileURL_0107/an_organization` and three subtests of `TestVerifyContext_UnreadableEmbeddedURL_0107` fail. VB46's pass-5 amendment said the error no longer carries the embedded URL: false for a doubly escaped path, probed on the same clone before the plant, and corrected in the row. VB47's row notes the boundary as ruled. No code changed for either.
+
+| Command (this macOS machine) | Result |
+| :--- | :--- |
+| `make records-check docs-check parity-check tables-check changelog-check contract-check links-check disclosure-check markdownlint` | exit 0 |
+| `run-heavy -- make pre-add-check` on the three Go files | exit 0 |
+| `run-heavy -- python3 -B tools/gate.py` (before this entry was written) | exit 0, 30 of 30 |
+| `tools/apidiff.py v1.37.0` | `signin.WithVerifyContext` and `auth.WithRequestContext` added, nothing else |
+
+**Phase 3 (not started)** is the hand-off to `v1.38.0`.
+
 ### Owner approval (2026-12-29)
 
 Records only; no source, test, tag or release; nothing staged. The owner ruled the three open rows and approved the PLAN, quoted:

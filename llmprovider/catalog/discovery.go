@@ -1775,7 +1775,9 @@ func kiloCurate(entries []kiloCatalogEntry, profile Profile, w workload) curator
 // KiloModelCapabilities returns the supported_parameters published for one Kilo
 // model, for use with kilo.WithCapabilities. The catalog endpoint is public, so
 // apiKey may be empty. An empty list is a valid answer; an error means the
-// catalog was unreachable or the model is absent from it.
+// catalog was unreachable, the model is absent from it, or apiKey begins as a
+// URL that cannot be read, which is sent nowhere and matches
+// llmprovider.ErrInvalidRequest (0107-MADR VB47).
 func KiloModelCapabilities(ctx context.Context, apiKey, model string, opts ...llmprovider.Option) ([]string, error) {
 	cfg, err := configFor(llmprovider.ProviderKilo, opts)
 	if err != nil {

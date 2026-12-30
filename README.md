@@ -544,8 +544,21 @@ caller that must tell them apart reads the profile with `auth.KiloProfile`.
 It returns an error matching `llmprovider.ErrAuthFailure`, the profile's 401,
 when Kilo refuses the key; `ctx`'s error when your own `ctx`, a deadline
 included, has ended (its own 10 seconds never give it); and an error matching
-`llmprovider.ErrInvalidRequest`, with no request, when `opts` are wrong. It
-saves nothing.
+`llmprovider.ErrInvalidRequest`, with no request, when `opts` are wrong (a base
+URL from which no profile URL can be built included), when the key holds a
+control character, such as a pasted newline, or when the key begins as a URL
+that cannot be read. It saves nothing.
+
+The 10 seconds are the default. A caller that must own the bound, a test above
+all, passes `signin.WithVerifyContext`, experimental, whose function makes the
+context the check runs under. The profile request also carries its own 30 s
+bound, which `auth.WithRequestContext` replaces; one option alone leaves the
+other bound in place.
+
+A Kilo key may name its backend as `{http or https URL}:{secret}`. A key that
+begins as a URL, `{scheme}://`, and is not that form with a URL that can be
+read is sent nowhere: `VerifyKilo`, `auth.KiloProfile`, the Kilo provider's
+requests and `catalog`'s listings refuse it (`catalog.List` in `Catalog.Err`).
 
 ```go
 err := signin.VerifyKilo(ctx, key, "", llmprovider.WithBaseURL(base))

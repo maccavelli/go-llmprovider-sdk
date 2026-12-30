@@ -185,8 +185,8 @@ type KiloAccount struct {
 // that bound.
 //
 // opts are kilo's: the base URL, the HTTP client and the client identity are
-// read, and an option for another provider is refused. A base URL from which
-// no profile URL can be built is an error matching
+// read, and an option for another provider is refused. A base URL, or the URL
+// a token embeds, from which no profile URL can be built is an error matching
 // llmprovider.ErrInvalidRequest, before any request. So is a token that begins
 // as a URL, "{scheme}://", unless it is "{http or https URL}:{secret}" and that
 // URL can be read: such a token is sent nowhere.

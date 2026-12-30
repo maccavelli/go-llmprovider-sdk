@@ -19,6 +19,48 @@ listed under **Removed** below.)*
 
 ## [Unreleased]
 
+### Added
+
+- `signin.WithVerifyContext`, experimental like its package, a shared option
+  whose function makes the context `signin.VerifyKilo`'s check runs under.
+  Without it the check is bounded at 10 s, as before. See
+  [0107-MADR](docs/decisions/0107-MADR-injectable-kilo-verify-bound.md).
+- `auth.WithRequestContext`, a shared option whose function makes the context
+  `auth.KiloProfile`'s request runs under, in place of its 30 s bound. Without
+  it the request is bounded at 30 s, as before. No existing exported name
+  changes.
+
+### Changed
+
+A caller that passes neither option sees these:
+
+- **Security: a Kilo key whose embedded URL cannot be read is sent nowhere.** A
+  Kilo key that begins as a URL, `{scheme}://` (after any leading space,
+  control character or byte-order mark), and is not
+  `{http or https URL}:{secret}` with a URL that can be read is refused with
+  `llmprovider.ErrInvalidRequest` before any request. Before, a key of that
+  form whose URL the SDK did not read, such as one with a bad escape, another
+  scheme or a capital one, or no colon after the URL, went whole, secret
+  included, to the configured or the default Kilo origin.
+  `signin.VerifyKilo`, `auth.KiloProfile`, the Kilo provider's `Generate` and
+  `Stream`, `catalog.ListRaw` and `catalog.KiloModelCapabilities` return that
+  error; `catalog.List` carries it in `Catalog.Err` beside the static catalog,
+  and the provider's `ListModels` returns that static list. The error carries
+  no part of the key.
+- `signin.VerifyKilo` returns any error of the profile read that matches
+  `llmprovider.ErrInvalidRequest` and is not an `*llmprovider.APIError`, one
+  from your own transport included, where it returned nil.
+- A base URL from which no profile URL can be built is such an error:
+  `signin.VerifyKilo` returns it, where it returned nil, and the error
+  `auth.KiloProfile` returns for it now matches `llmprovider.ErrInvalidRequest`,
+  a change of its class.
+- A key that embeds its own URL from which no profile URL can be built is
+  treated the same way, by `signin.VerifyKilo` and by `auth.KiloProfile`, whose
+  error for it changes class too.
+- `signin.VerifyKilo` refuses a key holding an ASCII control character, such as
+  a pasted newline, with `llmprovider.ErrInvalidRequest` and no request, with
+  or without an organization.
+
 ## [v1.37.0] - 2026-12-28
 
 ### Added
