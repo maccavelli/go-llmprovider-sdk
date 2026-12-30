@@ -562,3 +562,19 @@ Not covered: an address read without a conversion (`reflect`'s `Pointer` and `Un
 **Green.** `go test -run '^TestSyscallPointer' ./llmprovider/auth` exit 0 (20 case subtests); exit 0 from both symlinked paths; the `!unix` plant exit 1, naming `zz_plant.go`. `tools/plant.py` on a scratch clone, 16 of 16 caught: the 15 of pass 2 and the generic form stored.
 
 **Not covered, found in this pass.** A conversion whose source is a type parameter (`func g[P ~unsafe.Pointer](p P)`, then `uintptr(p)`) is not flagged: a scratch plant passes. No such function is in the module's Windows build today. A follow-up, not changed here.
+
+**Pass 4, 2026-12-30: a type-parameter source (the owner's ruling: "Fix it first").** Before the `v1.38.0` tag; test code and this record only. It closes pass 3's "Not covered".
+
+| Case | Outcome |
+| --- | --- |
+| `func f[P ~unsafe.Pointer](p P)`, then `uintptr(p)`, a `syscall.Handle(p)`, or `uintptr(v.p)` of a field of type `P` | flagged, unless it is in an allowed place |
+| The same through a named constraint (`type C interface{ ~unsafe.Pointer }`), or a constraint nested in a union (`C \| ~uintptr`) | flagged |
+| A mixed constraint (`~unsafe.Pointer \| ~uintptr`) | flagged: an instantiation can hold an address. Decided here as the conservative side; the scan reads any term of the constraint and does not compute intersections |
+| `P any`, converted as `uintptr(unsafe.Pointer(&v))` | flagged (already was: the source is `unsafe.Pointer`) |
+| A named type `type ptr unsafe.Pointer` as the source | flagged (already was: its underlying type is `unsafe.Pointer`) |
+| `proc.Call(uintptr(p))` with `p` of type `P` | allowed. `GOOS=windows go build -gcflags=-m` on a scratch module reports the pointed-to local "moved to heap" for `~unsafe.Pointer`, for the mixed constraint and for the plain form alike |
+| `uintptr(p)` with `P ~uintptr`; `unsafe.Pointer(p)` with `P ~unsafe.Pointer` | allowed |
+
+**Red first (this macOS machine).** 11 new case subtests on the unchanged scan: 6 failed with 0 findings, want 1 (the type-parameter sources: plain, mixed, named, nested, `Handle`, field); the other 5 passed, as decided above.
+
+**Green.** `go test -run '^TestSyscallPointer' ./llmprovider/auth` exit 0 (31 case subtests); exit 0 from both symlinked paths; the `!unix` plant exit 1, naming `zz_plant.go`. `tools/plant.py` on a scratch clone, 24 of 24 caught: the 16 of pass 3 and 8 new ones (the six forms above, the `any` address and the named pointer type). `GOOS=windows go vet ./...` exit 0. `make pre-add-check` over the file, on the Linux machine, exit 0. `go test -count=1 ./llmprovider/auth` on the Windows laptop: exit 0, so the check has now run on a Windows host.

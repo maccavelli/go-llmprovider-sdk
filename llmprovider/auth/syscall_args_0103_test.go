@@ -41,6 +41,9 @@ import (
 //   - flagged: a conversion from unsafe.Pointer to any type that is not a
 //     pointer, a type parameter included; to a pointer or unsafe.Pointer type
 //     it is allowed;
+//   - a source is from unsafe.Pointer if its type is or underlies it, or is a
+//     type parameter whose constraint names such a type at any depth. A mixed
+//     constraint (~unsafe.Pointer | ~uintptr) counts: it can be an address;
 //   - flagged: a uintptr held across calls with runtime.KeepAlive, heap or
 //     not, because the scan cannot prove where the memory is and KeepAlive
 //     does not stop a move. The one exception is listed in pointerExceptions.
@@ -165,6 +168,17 @@ func use(...any) { runtime.KeepAlive(x); _, _ = syscall.Handle(0), unsafe.Sizeof
 		{"returned as a type parameter", `func f[T ~uintptr](p unsafe.Pointer) T { return T(p) }`, 1},
 		{"to a pointer", `func f() { use((*byte)(unsafe.Pointer(x))) }`, 0},
 		{"to a named unsafe.Pointer", `type P unsafe.Pointer; func f() { use(P(unsafe.Pointer(x))) }`, 0},
+		{"type parameter source", `func f[P ~unsafe.Pointer](p P) uintptr { return uintptr(p) }`, 1},
+		{"mixed constraint source", `func f[P ~unsafe.Pointer | ~uintptr](p P) { a := uintptr(p); use(a) }`, 1},
+		{"named constraint source", `type C interface{ ~unsafe.Pointer }; func f[P C](p P) { use(uintptr(p)) }`, 1},
+		{"nested constraint source", `type C interface{ unsafe.Pointer }; func f[P C | ~uintptr](p P) { use(uintptr(p)) }`, 1},
+		{"type parameter source to Handle", `func f[P ~unsafe.Pointer](p P) { use(syscall.Handle(p)) }`, 1},
+		{"type parameter field", `type s[P ~unsafe.Pointer] struct{ p P }; func (v s[P]) f() uintptr { return uintptr(v.p) }`, 1},
+		{"address of an any value", `func f[P any](v P) { a := uintptr(unsafe.Pointer(&v)); use(a) }`, 1},
+		{"named unsafe.Pointer source", `type ptr unsafe.Pointer; func f(p ptr) { use(uintptr(p)) }`, 1},
+		{"type parameter source in Call", `func f[P ~unsafe.Pointer](p P) { proc.Call(uintptr(p)) }`, 0},
+		{"uintptr type parameter", `func f[P ~uintptr](p P) { use(uintptr(p)) }`, 0},
+		{"type parameter to unsafe.Pointer", `func f[P ~unsafe.Pointer](p P) { use(unsafe.Pointer(p)) }`, 0},
 	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -421,12 +435,32 @@ func pointerType(t types.Type) bool {
 	return ok || basicKind(t) == types.UnsafePointer
 }
 
-// conversion records c if it converts an unsafe.Pointer to a type that is not
-// a pointer, outside the allowed places.
+// pointerSource reports whether a value of type t may be an unsafe.Pointer: t
+// underlies it, or t is a type parameter or constraint with a term that does.
+func pointerSource(t types.Type) bool {
+	switch u := t.Underlying().(type) {
+	case *types.Interface: // a type parameter's underlying type is its constraint
+		for i := range u.NumEmbeddeds() {
+			if pointerSource(u.EmbeddedType(i)) {
+				return true
+			}
+		}
+	case *types.Union:
+		for i := range u.Len() {
+			if pointerSource(u.Term(i).Type()) {
+				return true
+			}
+		}
+	}
+	return basicKind(t) == types.UnsafePointer
+}
+
+// conversion records c if it converts a pointer source to a type that is not a
+// pointer, outside the allowed places.
 func (s *pointerScan) conversion(c *ast.CallExpr, stack []ast.Node) {
 	to := s.info.Types[c.Fun]
 	if !to.IsType() || len(c.Args) != 1 || pointerType(to.Type) ||
-		basicKind(s.info.TypeOf(c.Args[0])) != types.UnsafePointer {
+		!pointerSource(s.info.TypeOf(c.Args[0])) {
 		return
 	}
 	s.seen++
